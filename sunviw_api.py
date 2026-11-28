@@ -40,6 +40,9 @@ Endpoint:
     POST /api/admin/keys/perms   -> CHỈ admin chính: đặt quyền + Chat ID Telegram cho 1 key admin phụ (xem khối "QUYỀN ADMIN PHỤ")
     GET /health                  -> CÔNG KHAI, chỉ {"ok":true} (healthcheck). Health đầy đủ: GET /api/admin/health (admin chính, header X-Admin-Token)
     GET /api/admin               -> trang quản trị: MỘT ô nhập key, server tự nhận diện admin chính / admin phụ / key người dùng / key không tồn tại — tạo / xóa (tích chọn nhiều key) / xem key, MỌI key gắn HWID thiết bị (1 key dùng được N thiết bị), hiện lần dùng gần nhất, KHÔNG hiện ở trang chủ (xem khối "CONFIG KEY / ADMIN")
+    CỔNG ADMIN (xem khối "CỔNG DUYỆT THIẾT BỊ VÀO TRANG ADMIN"): đường dẫn admin chỉ là VỎ "Đang chờ admin duyệt"; giao diện thật nằm ở <đường dẫn admin>/ui và CHỈ phát cho thiết bị admin chính đã duyệt
+                                  (tab "Cổng admin"). Admin chính mở khóa máy mình bằng mật khẩu ở ô "Admin chính" của vỏ. Tắt cổng: SUNVIW_ADMIN_GATE=0.
+    CHAT LC79 (tab "Chat LC79", quyền "chat"): tk + mk MÃ HÓA khi lưu · khung giờ chat · giới hạn N tin / giờ · tự nối lại khi gửi lỗi · bộ nội dung lưu sẵn (preset): POST /api/admin/chat/preset
     POST /api/admin/keys/add-time -> CỘNG GIỜ cho key (nút "+1 giờ" ở trang /api/admin; admin chính + admin phụ): {"key"|"keys":[...], "amount": N, "unit": "hour"|"day"|"week"|"month"} (hoặc "hours": N kiểu cũ) · tối đa 365 ngày mỗi lần · admin phụ chỉ key mình tạo · key hết hạn được tính lại từ bây giờ
     POST /api/key/check          -> tool xác thực + GẮN THIẾT BỊ + KÍCH HOẠT (lần đầu dùng thành công mới bắt đầu tính hạn) cho key người dùng: {"key":"...","hwid":"..."} (hoặc header X-HWID) -> {"ok":true,"het_han":<epoch>,"con_lai_giay":N}
     POST /api/history/clear      -> XÓA LỊCH SỬ DỰ ĐOÁN hiển thị: {"game":"sun"|"hittxthuong"|"hittxmd5"|"hitclub"|"all"} (nút "Xóa lịch sử" ở panel /api/html). CHỈ ẩn lich_su + số liệu đúng/sai đã hiển thị bằng 1 mốc phiên (file riêng),
@@ -3803,6 +3806,9 @@ def ensure_poller():
     _ab_boot = globals().get("ab_boot")           # AUTO CƯỢC LC79: nạp phiên đã lưu (khối định nghĩa ở gần cuối file)
     if _ab_boot:
         _ab_boot()
+    _ch_boot = globals().get("ch_boot")           # AUTO CHAT LC79: nạp tk + cấu hình đã lưu, nối WebSocket, chạy bộ hẹn giờ chat tự động
+    if _ch_boot:
+        _ch_boot()
 
 
 def _acc_rows(rows, n=10):
@@ -5392,6 +5398,9 @@ def _cors(resp):
     tok = getattr(flask_g, "_new_dev_tok", None)
     if tok:                                             # cấp token thiết bị (xem _panel_access)
         resp.set_cookie(DEV_COOKIE, tok, max_age=2 * 365 * 86400, httponly=True, samesite="Lax", secure=_is_https(), path="/")
+    atok = getattr(flask_g, "_new_adm_tok", None)
+    if atok:                                            # token thiết bị của CỔNG ADMIN (xem _ag_access)
+        resp.set_cookie(AG_COOKIE, atok, max_age=2 * 365 * 86400, httponly=True, samesite="Lax", secure=_is_https(), path="/")
     return resp
 
 
@@ -5490,7 +5499,7 @@ def _on_exception(e):
     if isinstance(e, _HTTPExc):
         if e.code == 405:
             e = _NotFound()                              # sai method cũng 404: không lộ đường nào có thật
-        if e.code == 404 and request.path not in ("/api/html", "/api/html/ui", "/api/panel/status"):     # 2 đường này trả 404 có chủ ý cho thiết bị bị ban -> không tính là dò quét
+        if e.code == 404 and request.path not in ("/api/html", "/api/html/ui", "/api/panel/status", "/api/admin/ui", "/api/admin/gate/status"):     # 2 đường này trả 404 có chủ ý cho thiết bị bị ban -> không tính là dò quét
             _pg_strike(client_ip(), 1)
         if e.code == 413:
             return _json({"ok": False, "loi": "payload qua lon"}, 413)
@@ -5593,6 +5602,7 @@ PERM_CATALOG = (   # id, nhãn, nơi áp dụng, mặc định
     ("notice", "Gửi thông báo tới tool", "panel", False),
     ("revenue", "Xem doanh thu", "panel", False),
     ("autocuoc", "Xem / dừng auto cược", "panel", False),
+    ("chat", "Chat LC79 tự động (nhiều tk · chat tự động · lịch sử chat)", "panel", False),
     ("botcfg", "Cấu hình bot (game, giá, link, CSKH, box...)", "panel", False),
 )
 PERM_IDS = tuple(p[0] for p in PERM_CATALOG)
@@ -6931,6 +6941,1248 @@ def api_admin_notice_delete():
     return _json({"ok": True, "da_go": len(cur) - len(keep)})
 
 
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+# 💬 AUTO CHAT LC79 — gộp từ lc79_chat.py · tab "Chat LC79" ở panel admin (/api/admin) · quyền "chat"
+#    · Admin CHÍNH luôn dùng được; admin phụ chỉ dùng khi admin chính tích quyền "chat" (tab Key -> bấm key admin phụ).
+#    · Tài khoản mặc định gắn cứng (đã CHE bằng XOR+base64 trong code — không còn dạng chữ thường; đổi bằng biến môi trường LC79CHAT_USER / LC79CHAT_PASS. Ai có file code vẫn giải được -> muốn an toàn thật hãy đặt biến môi trường rồi xóa 2 chuỗi _CH_DEF_*_MASK).
+#    · Thêm được NHIỀU tài khoản cùng chat. TÀI KHOẢN + MẬT KHẨU tk thêm sau được MÃ HÓA (Fernet) trước khi ghi file: khóa lấy từ SUNVIW_SECRET (>= 24 ký tự) nếu có, không thì tự sinh file khóa riêng (LC79CHAT_KEY_PATH, quyền 600) — không còn lưu chữ thường nào.
+#      Admin phụ chỉ thấy tên tk DẠNG CHE (vd Da****82) với tk không phải do mình thêm; mật khẩu KHÔNG BAO GIỜ trả ra API. Lịch sử chỉ lưu id nội bộ của tk, không lưu tên đăng nhập.
+#    · Mở rộng: khung giờ chat (giờ VN) · giới hạn N tin / giờ · tự nối lại khi gửi lỗi liên tiếp · lưu nhiều bộ nội dung (preset) để nạp nhanh.
+#    · Chat tự động: nội dung (mỗi dòng 1 tin) + delay (5s/10s/20s/30s/1p/5p/10p… hoặc tự nhập) — đã BẬT thì chạy liên tục (kể cả khi server restart) cho tới khi admin TẮT.
+#    · Lịch sử: 500 tin gần nhất (tin mình gửi + tin người khác trong phòng) — nguồn là các WebSocket đang kết nối.
+#    · Biến môi trường: LC79CHAT=0 (tắt hẳn) · LC79CHAT_PATH / LC79CHAT_HIST_PATH (file lưu) · LC79_CHAT_WS (URL websocket) · LC79_CHAT_ROOM (phòng, mặc định GENERAL)
+#    ⚠ Chạy trong tiến trình server -> dùng 1 worker (gunicorn --workers 1 --threads 8); có khoá file chống 2 worker cùng chat.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+import random as _random  # noqa: E402
+
+CH_ENABLED = _env_bool("LC79CHAT", True)
+CH_PATH = os.environ.get("LC79CHAT_PATH", _data_path("lc79_chat.json"))
+CH_HIST_PATH = os.environ.get("LC79CHAT_HIST_PATH", _data_path("lc79_chat_hist.json"))
+CH_LOCK_PATH = CH_PATH + ".lock"
+CH_WS_URL = os.environ.get("LC79_CHAT_WS", "wss://wchat.tele68.com/chat/?EIO=4&transport=websocket").strip()
+CH_ROOM = os.environ.get("LC79_CHAT_ROOM", "GENERAL").strip() or "GENERAL"
+CH_NS = "/chat"
+CH_ORIGIN = "https://play.lc79x.bet"
+CH_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+CH_HEADERS = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": CH_UA, "Origin": CH_ORIGIN, "Referer": CH_ORIGIN + "/"}
+CH_P = {"cp": "R", "cl": "R", "pf": "web"}
+_CH_DEF_USER_MASK = "hnIFJ9gPYw4="
+_CH_DEF_PASS_MASK = "hiJEdNsMagw="
+
+
+def _ch_unmask(b64):
+    """Giải chuỗi che (XOR với keystream SHA-256 + base64). Chỉ để code không chứa mật khẩu dạng chữ — KHÔNG phải mã hóa thật."""
+    raw = base64.b64decode(b64)
+    ks = hashlib.sha256(b"sunviw-ch-def:v1").digest()
+    return bytes(c ^ ks[i % 32] for i, c in enumerate(raw)).decode("utf-8")
+
+
+CH_DEF_USER = (os.environ.get("LC79CHAT_USER") or _ch_unmask(_CH_DEF_USER_MASK)).strip()
+CH_DEF_PASS = os.environ.get("LC79CHAT_PASS") or _ch_unmask(_CH_DEF_PASS_MASK)
+CH_HIST_KEEP = 500                  # số tin giữ trong lịch sử
+CH_MIN_GAP = 1.2                    # giây tối thiểu giữa 2 tin CỦA CÙNG 1 TÀI KHOẢN (gửi dồn quá nhanh dễ bị server chặn / khóa chat)
+CH_MAX_ACC = 10                     # số tài khoản tối đa
+CH_MAX_MSGS = 50                    # số tin tối đa trong danh sách chat tự động
+CH_MSG_MAX = 300                    # độ dài tối đa 1 tin
+CH_DELAY_MIN, CH_DELAY_MAX = 3, 86400
+_CH_ID_RE = re.compile(r"[0-9a-f]{8}")
+
+_ch_lock = threading.RLock()
+_ch_state = {"cfg": None, "auto": None}
+_ch_accs = {}                       # id -> ChAcc
+_ch_order = []                      # thứ tự hiển thị / luân phiên
+_ch_hist = _collections.deque(maxlen=CH_HIST_KEEP)
+_ch_hist_ver = [0]
+_ch_hist_dirty = [False]
+_ch_seq = [0]
+_ch_seen = _collections.OrderedDict()      # khóa tin đã ghi -> thời điểm (chống ghi trùng khi nhiều tk cùng nhận 1 tin)
+_ch_own_pend = []                          # [(text, t)] tin mình vừa gửi — để nhận ra bản "dội lại" từ server mà không ghi 2 lần
+_ch_raw = _collections.deque(maxlen=40)    # sự kiện thô server gửi (chỉ admin chính xem — để dò định dạng khi nhà cái đổi)
+_ch_logs = _collections.deque(maxlen=80)
+_ch_leader = {"ok": None, "fd": None}
+_ch_boot_lock = threading.Lock()
+_ch_boot_done = [False]
+_ch_save_t = [0.0]
+_ch_auto_ts = _collections.deque(maxlen=5000)   # thời điểm các tin do CHAT TỰ ĐỘNG đã gửi (để áp giới hạn N tin / giờ)
+_ch_orphans = []                                # bản ghi tk đã mã hóa nhưng không giải được (đổi khóa) — giữ nguyên để khỏi mất
+CH_KEY_PATH = os.environ.get("LC79CHAT_KEY_PATH", _data_path("lc79_chat.key"))
+CH_PRESET_MAX = 20                              # số bộ nội dung lưu sẵn tối đa
+CH_HEAL_AFTER = 3                               # gửi lỗi liên tiếp N lần -> tk tự nối lại
+_ch_ferns = {"l": None}
+
+
+def _ch_log(msg):
+    _ch_logs.append({"t": int(time.time()), "m": str(msg)[:200]})
+
+
+# ───────────── MÃ HÓA TÀI KHOẢN + MẬT KHẨU TRƯỚC KHI GHI FILE ─────────────
+def _ch_fernets():
+    """Danh sách khóa Fernet: [0] dùng để MÃ HÓA, tất cả dùng để GIẢI MÃ (đổi SUNVIW_SECRET sau này vẫn đọc được dữ liệu cũ nếu file khóa còn).
+    Có SUNVIW_SECRET (>= 24 ký tự) -> dùng nó. Không có -> tự sinh file khóa riêng CH_KEY_PATH (quyền 600). Thiếu thư viện cryptography -> [] (không lưu gì xuống đĩa)."""
+    if _ch_ferns["l"] is not None:
+        return _ch_ferns["l"]
+    out = []
+    try:
+        from cryptography.fernet import Fernet
+    except Exception:  # noqa: BLE001
+        _ch_ferns["l"] = out
+        return out
+
+    def mk(mat):
+        return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"sunviw-ch:" + mat).digest()))
+
+    sec = os.environ.get("SUNVIW_SECRET", "")
+    if len(sec) >= 24:
+        out.append(mk(sec.encode("utf-8")))
+    kf = None
+    try:
+        with open(CH_KEY_PATH, "rb") as f:
+            kf = f.read().strip()
+    except OSError:
+        kf = None
+    if not kf or len(kf) < 32:
+        kf = None
+        if not out:                                   # chưa có SUNVIW_SECRET -> tự sinh khóa riêng
+            cand = secrets.token_urlsafe(48).encode("ascii")
+            try:
+                fd = os.open(CH_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(cand)
+                kf = cand
+            except OSError as e:
+                _ch_log(f"không tạo được file khóa mã hóa: {e}")
+    if kf:
+        out.append(mk(kf))
+    _ch_ferns["l"] = out
+    return out
+
+
+def _ch_enc(user, pw):
+    """(tài khoản, mật khẩu) -> chuỗi mã hóa; không mã hóa được -> \"\"."""
+    fs = _ch_fernets()
+    if not fs or not user or not pw:
+        return ""
+    try:
+        return fs[0].encrypt(json.dumps({"u": user, "p": pw}, ensure_ascii=False).encode("utf-8")).decode("ascii")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _ch_dec(tok):
+    """-> (tài khoản, mật khẩu) hoặc (\"\", \"\") nếu không giải được."""
+    for f in _ch_fernets():
+        try:
+            o = json.loads(f.decrypt(str(tok).encode("ascii")).decode("utf-8"))
+            if isinstance(o, dict) and isinstance(o.get("u"), str) and isinstance(o.get("p"), str):
+                return o["u"], o["p"]
+        except Exception:  # noqa: BLE001
+            continue
+    return "", ""
+
+
+def _ch_mask(s):
+    """Che tên tk: Abc12345 -> Ab****45."""
+    s = str(s or "")
+    return (s[:2] + "*" * max(2, len(s) - 4) + s[-2:]) if len(s) > 4 else "*" * len(s)
+
+
+# ───────────── ĐĂNG NHẬP (tách từ lc79_chat.py) ─────────────
+def _ch_http(method, url, params=None, jwt=None, body=None, timeout=12):
+    """HTTP bằng urllib -> (status, json|None, raw)."""
+    if params:
+        url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+    h = dict(CH_HEADERS)
+    if jwt:
+        h["Authorization"] = "Bearer " + jwt
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            st, raw = r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        st = e.code
+        try:
+            raw = e.read().decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            raw = ""
+    try:
+        js = json.loads(raw) if raw else None
+    except ValueError:
+        js = None
+    return st, js, raw
+
+
+def _ch_login(username, password):
+    """Đăng nhập LC79 -> (jwt, nick, lỗi). jwt = "" nếu thất bại."""
+    pw_md5 = hashlib.md5(password.encode("utf-8")).hexdigest()
+    access_token, nick = "", username
+    try:                                                         # BƯỚC 1: accessToken + nickName
+        st, g, _ = _ch_http("GET", "https://apifo88daigia.tele68.com/api", {"c": "3", "un": username, "pw": pw_md5, **CH_P, "at": ""})
+        if st == 200 and isinstance(g, dict):
+            access_token = g.get("accessToken") or ""
+            sk = g.get("sessionKey") or ""
+            if sk:
+                try:
+                    dec = base64.b64decode(sk + "=" * (-len(sk) % 4)).decode("utf-8", errors="ignore")
+                    m = re.search(r'"nicknam[eE]"\s*:\s*"([^"]+)"', dec, re.I)
+                    if m:
+                        nick = m.group(1)
+                except Exception:  # noqa: BLE001
+                    pass
+            if nick == username:
+                nick = g.get("nickName") or g.get("username") or username
+    except Exception:  # noqa: BLE001
+        pass
+    full = {"username": username, "password": password, "nickName": nick, "accessToken": access_token, "isLogin": bool(access_token), "money": 0}   # BƯỚC 2: JWT
+    for body in ([{"nickName": nick, "accessToken": access_token}] if access_token else []) + [full]:
+        try:
+            st, d, _ = _ch_http("POST", "https://wlb.tele68.com/v1/lobby/auth/login", {**CH_P, "at": ""}, body=body)
+        except Exception as e:  # noqa: BLE001
+            return "", nick, f"Không kết nối được LC79 ({type(e).__name__})"
+        if st == 200 and isinstance(d, dict) and d.get("token"):
+            remote = d.get("remoteLoginResp") or {}
+            return d["token"], remote.get("nickName", nick), ""
+    return "", nick, "Sai tên đăng nhập / mật khẩu (hoặc LC79 từ chối đăng nhập)"
+
+
+def _ch_jwt_exp(jwt):
+    try:
+        p = jwt.split(".")[1]
+        return int(json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).get("exp") or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+# ───────────── LÀM SẠCH / BIẾN TRONG NỘI DUNG ─────────────
+def _ch_clean_line(s):
+    """1 dòng chat: chuẩn hóa Unicode, bỏ ký tự điều khiển / xuống dòng (giữ ZWJ của emoji), gộp khoảng trắng."""
+    if not isinstance(s, str):
+        return ""
+    s = unicodedata.normalize("NFC", s).replace("\r", " ").replace("\n", " ")
+    s = "".join(ch for ch in s if ch == "\u200d" or unicodedata.category(ch)[0] != "C")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _ch_clean_user(s):
+    s = str(s or "").strip()
+    return s if re.fullmatch(r"[A-Za-z0-9_.@-]{3,32}", s) else ""
+
+
+def _ch_render(t, acc=None, n=0):
+    """Thay biến: {gio} {ngay} (giờ VN) · {tk} (nick tk gửi) · {stt} (số thứ tự tin) · xoay chữ {a|b|c} (mỗi lần chọn ngẫu nhiên 1 từ — giúp các tin không bị trùng y hệt)."""
+    t0 = time.gmtime(time.time() + 7 * 3600)
+    t = t.replace("{gio}", time.strftime("%H:%M:%S", t0)).replace("{ngay}", time.strftime("%d/%m/%Y", t0))
+    t = t.replace("{stt}", str(n)).replace("{tk}", (acc.nick if acc else "") or "")
+    t = re.sub(r"\{([^{}|]+(?:\|[^{}|]+)+)\}", lambda m: _random.choice(m.group(1).split("|")), t)
+    return _ch_clean_line(t)[:CH_MSG_MAX]
+
+
+def _ch_cfg_default():
+    return {"msgs": [], "delay": 30, "mode": "all", "order": "seq", "diff": False, "stop_n": 0, "stop_min": 0, "conn": True,
+            "win_on": False, "win_from": 480, "win_to": 1320, "max_hour": 0, "presets": []}
+
+
+def _ch_hm(v):
+    """'HH:MM' hoặc số phút trong ngày -> phút (0..1439); sai -> None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v) if v == v and 0 <= v <= 1439 else None
+    m = re.fullmatch(r"\s*([01]?\d|2[0-3]):([0-5]\d)\s*", str(v or ""))
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def _ch_in_window(cfg, now):
+    """Giờ VN hiện tại có nằm trong khung giờ chat không (hỗ trợ khung qua đêm, vd 22:00 -> 02:00)."""
+    tm = time.gmtime(now + 7 * 3600)
+    cur = tm.tm_hour * 60 + tm.tm_min
+    a, b = int(cfg.get("win_from", 0)), int(cfg.get("win_to", 1439))
+    return (a <= cur <= b) if a <= b else (cur >= a or cur <= b)
+
+
+def _ch_clean_cfg(b, base):
+    """-> (cfg, lỗi). Chỉ ghi đè các trường có trong b."""
+    cfg = dict(base)
+    if "msgs" in b:
+        raw = b["msgs"]
+        if isinstance(raw, str):
+            raw = raw.split("\n")
+        if not isinstance(raw, list) or len(raw) > CH_MAX_MSGS * 4:
+            return None, "danh sách tin không hợp lệ"
+        out = []
+        for x in raw:
+            t = _ch_clean_line(x)
+            if not t:
+                continue
+            if len(t) > CH_MSG_MAX:
+                return None, f"mỗi tin tối đa {CH_MSG_MAX} ký tự"
+            out.append(t)
+        if len(out) > CH_MAX_MSGS:
+            return None, f"tối đa {CH_MAX_MSGS} tin"
+        cfg["msgs"] = out
+    if "delay" in b:
+        d = _nt_num(b["delay"], CH_DELAY_MIN, CH_DELAY_MAX)
+        if d is None:
+            return None, f"delay từ {CH_DELAY_MIN} giây đến 24 giờ"
+        cfg["delay"] = int(round(d))
+    if "mode" in b:
+        if b["mode"] not in ("all", "rotate"):
+            return None, "chế độ tài khoản không hợp lệ"
+        cfg["mode"] = b["mode"]
+    if "order" in b:
+        if b["order"] not in ("seq", "rand"):
+            return None, "thứ tự tin không hợp lệ"
+        cfg["order"] = b["order"]
+    for k in ("diff", "conn", "win_on"):
+        if k in b:
+            if not isinstance(b[k], bool):
+                return None, "giá trị bật/tắt không hợp lệ"
+            cfg[k] = b[k]
+    for k in ("win_from", "win_to"):
+        if k in b:
+            v = _ch_hm(b[k])
+            if v is None:
+                return None, "giờ phải dạng HH:MM"
+            cfg[k] = v
+    if "max_hour" in b:
+        v = _nt_num(b["max_hour"], 0, 3600)
+        if v is None:
+            return None, "giới hạn tin / giờ từ 0 đến 3600 (0 = không giới hạn)"
+        cfg["max_hour"] = int(v)
+    if "presets" in b:
+        pl = b["presets"]
+        if not isinstance(pl, list) or len(pl) > CH_PRESET_MAX:
+            return None, "danh sách bộ nội dung không hợp lệ"
+        out = []
+        for p in pl:
+            if not isinstance(p, dict):
+                return None, "bộ nội dung không hợp lệ"
+            nm = _ch_clean_line(p.get("n"))[:30]
+            ms, _e = _ch_clean_cfg({"msgs": p.get("m")}, {}) if nm else (None, "")
+            if not nm or not ms or not ms.get("msgs"):
+                continue
+            out.append({"n": nm, "m": ms["msgs"]})
+        cfg["presets"] = out
+    for k, hi in (("stop_n", 100000), ("stop_min", 10080)):
+        if k in b:
+            v = _nt_num(b[k], 0, hi)
+            if v is None:
+                return None, f"{k} phải từ 0 đến {hi}"
+            cfg[k] = int(v)
+    return cfg, ""
+
+
+# ───────────── LỊCH SỬ ─────────────
+def _ch_hist_add(src, nick, text, ts=None, acc="", ok=True, room=None):
+    with _ch_lock:
+        _ch_seq[0] += 1
+        _ch_hist.append({"i": _ch_seq[0], "t": int(ts or time.time()), "src": src, "nick": str(nick or "?")[:40], "text": str(text)[:CH_MSG_MAX * 2],
+                         "acc": acc, "ok": bool(ok), "room": (room or CH_ROOM)[:20]})
+        _ch_hist_ver[0] += 1
+        _ch_hist_dirty[0] = True
+
+
+_CH_TXT = ("content", "message", "msg", "text", "body")
+_CH_NICK = ("nickName", "nickname", "displayName", "display_name", "userName", "username", "name", "fromName", "senderName", "uname", "playerName", "sender", "from", "user", "author")
+_CH_ID = ("id", "_id", "messageId", "msgId", "mid", "chatId")
+_CH_TS = ("createdAt", "created_at", "createTime", "time", "timestamp", "ts", "sentAt", "date", "created")
+
+
+def _ch_ts(v):
+    """Thời điểm (epoch giây) từ số (giây / mili giây) hoặc chuỗi ISO; không đọc được -> 0."""
+    try:
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            v = float(v)
+            if v > 1e12:
+                v /= 1000.0
+            return v if v > 1e9 else 0
+        if isinstance(v, str) and v:
+            if v.replace(".", "", 1).isdigit():
+                return _ch_ts(float(v))
+            return _calendar.timegm(time.strptime(v.replace("Z", "").split(".")[0].replace("T", " ")[:19], "%Y-%m-%d %H:%M:%S"))
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
+def _ch_pick_nick(d, depth=0):
+    for k in _CH_NICK:
+        v = d.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+        if isinstance(v, dict) and depth < 2:
+            r = _ch_pick_nick(v, depth + 1)
+            if r:
+                return r
+    return ""
+
+
+def _ch_extract(o, depth=0, out=None):
+    """Tìm các tin nhắn trong payload server gửi (định dạng chưa biết trước): dict có trường nội dung (content / message / text…) = 1 tin; duyệt cả list lồng nhau (lịch sử khi vào phòng)."""
+    if out is None:
+        out = []
+    if depth > 5 or len(out) >= 600:
+        return out
+    if isinstance(o, list):
+        for x in o[:600]:
+            _ch_extract(x, depth + 1, out)
+    elif isinstance(o, dict):
+        txt = None
+        for k in _CH_TXT:
+            v = o.get(k)
+            if isinstance(v, str) and v.strip():
+                txt = v.strip()
+                break
+        if txt is not None:
+            mid = ""
+            for k in _CH_ID:
+                v = o.get(k)
+                if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v):
+                    mid = str(v)[:64]
+                    break
+            ts = 0
+            for k in _CH_TS:
+                if k in o:
+                    ts = _ch_ts(o[k])
+                    if ts:
+                        break
+            out.append({"nick": _ch_pick_nick(o) or "?", "text": txt, "ts": ts or time.time(), "mid": mid, "room": o.get("room") if isinstance(o.get("room"), str) else None})
+        else:
+            for v in o.values():
+                if isinstance(v, (dict, list)):
+                    _ch_extract(v, depth + 1, out)
+    return out
+
+
+def _ch_names():
+    with _ch_lock:
+        s = set()
+        for a in _ch_accs.values():
+            s.add(a.user.lower())
+            if a.nick:
+                s.add(a.nick.lower())
+        return s
+
+
+def _ch_ingest(acc, name, payload):
+    """Ghi các tin server gửi về vào lịch sử (bỏ trùng: nhiều tk cùng nhận 1 tin / bản dội lại của tin mình vừa gửi)."""
+    now = time.time()
+    try:
+        _ch_raw.append({"t": int(now), "acc": acc.user, "ev": str(name)[:40], "body": json.dumps(payload, ensure_ascii=False)[:400]})
+    except Exception:  # noqa: BLE001
+        pass
+    msgs = _ch_extract(payload)
+    if not msgs:
+        return
+    own = _ch_names()
+    for m in msgs:
+        key = ("id:" + m["mid"]) if m["mid"] else ("tx:" + m["nick"].lower() + "|" + m["text"])
+        with _ch_lock:
+            t0 = _ch_seen.get(key)
+            if t0 is not None and (m["mid"] or now - t0 < 8):
+                continue
+            _ch_seen[key] = now
+            _ch_seen.move_to_end(key)
+            while len(_ch_seen) > 3000:
+                _ch_seen.popitem(last=False)
+            is_own = m["nick"].lower() in own
+            if is_own:
+                _ch_own_pend[:] = [p for p in _ch_own_pend if p[1] >= now - 60]
+                hit = next((p for p in _ch_own_pend if p[0] == m["text"]), None)
+                if hit:                                                # bản dội lại của tin mình vừa gửi -> đã ghi lúc gửi, bỏ qua
+                    _ch_own_pend.remove(hit)
+                    continue
+        _ch_hist_add("me" if is_own else "in", m["nick"], m["text"], m["ts"], acc=(acc.id if is_own else ""), room=m["room"])
+
+
+def _ch_save_hist():
+    with _ch_lock:
+        data = {"v": 1, "items": list(_ch_hist)}
+        _ch_hist_dirty[0] = False
+    try:
+        tmp = CH_HIST_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, CH_HIST_PATH)
+    except OSError as e:
+        _ch_hist_dirty[0] = True
+        _ch_log(f"không ghi được lịch sử: {e}")
+
+
+# ───────────── TÀI KHOẢN + WEBSOCKET ─────────────
+class ChAcc:
+    """1 tài khoản LC79: tự đăng nhập (lấy JWT), giữ 1 WebSocket Socket.IO /chat, tự nối lại khi rớt, gửi tin lên phòng."""
+
+    def __init__(self, aid, user, pw, on=True, default=False, by=""):
+        self.id, self.user, self.pw, self.on, self.default, self.by = aid, user, pw, bool(on), bool(default), by
+        self.nick = user
+        self.jwt, self.exp = "", 0
+        self.ws = None
+        self.ready = threading.Event()          # đã vào namespace /chat
+        self.stop = False
+        self.gen = 0                            # tăng mỗi lần start/halt -> vòng lặp cũ tự dừng
+        self.noauth = False
+        self.joined_once = False
+        self.status = "off"
+        self.err = ""
+        self.sent = self.fail = 0
+        self.fstreak = 0                        # số lần gửi lỗi liên tiếp -> tới CH_HEAL_AFTER thì tự nối lại
+        self.last_heal = 0.0
+        self.last_send = 0.0
+        self.last_rx = 0.0
+        self.ping_to = 55.0
+        self.thread = None
+        self.lock = threading.Lock()            # đăng nhập
+        self.slock = threading.Lock()           # gửi tin
+
+    # ── vòng đời ──
+    def start(self):
+        if not self.on or not self.pw:
+            return
+        t = self.thread
+        if t is not None and t.is_alive() and not self.stop:
+            return
+        self.stop = False
+        self.gen += 1
+        self.thread = threading.Thread(target=self._loop, args=(self.gen,), daemon=True, name="lc79-chat-" + self.id)
+        self.thread.start()
+
+    def halt(self):
+        self.stop = True
+        self.gen += 1
+        self.ready.clear()
+        ws = self.ws
+        if ws is not None:
+            try:
+                ws.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self.status = "off"
+
+    def reconnect(self):
+        self.halt()
+        self.jwt, self.exp = "", 0
+        self.start()
+
+    def _jwt(self, force=False):
+        with self.lock:
+            if not force and self.jwt and not (self.exp and time.time() > self.exp - 300):
+                return self.jwt
+            if not self.pw:
+                self.err = "chưa có mật khẩu"
+                return ""
+            jwt, nick, err = _ch_login(self.user, self.pw)
+            if not jwt:
+                self.err = err
+                _ch_log(f"[{self.user}] đăng nhập thất bại: {err}")
+                return ""
+            self.jwt, self.nick, self.exp = jwt, (nick or self.user), _ch_jwt_exp(jwt)
+            self.err = ""
+            return jwt
+
+    def _loop(self, gen):
+        try:
+            import websocket as _wsl
+        except ImportError:
+            self.status, self.err = "error", "thiếu thư viện websocket-client (pip install websocket-client)"
+            return
+        fails = 0
+        while not self.stop and gen == self.gen:
+            self.ready.clear()
+            self.joined_once = False
+            self.status = "login"
+            jwt = self._jwt(force=fails >= 2)
+            if not jwt:                                         # sai mật khẩu / LC79 từ chối -> đợi lâu hơn, không dội liên tục (dễ khóa tk)
+                self.status = "error"
+                fails += 1
+                for _ in range(int(min(20.0 * fails, 180.0) * 2)):
+                    if self.stop or gen != self.gen:
+                        break
+                    time.sleep(0.5)
+                continue
+            self.status = "connecting"
+            hdr = ["User-Agent: " + CH_UA]
+            if not self.noauth:
+                hdr.append("Authorization: Bearer " + jwt)
+            ws = _wsl.WebSocketApp(CH_WS_URL, header=hdr, on_message=self._on_msg, on_error=self._on_err, on_close=self._on_close)
+            self.ws = ws
+            self.last_rx = time.time()
+            threading.Thread(target=self._watch, args=(ws, gen), daemon=True).start()
+            try:
+                ws.run_forever(ping_interval=0, origin=CH_ORIGIN)     # Origin qua tham số origin (không đưa vào header để khỏi gửi trùng 2 Origin)
+            except Exception as e:  # noqa: BLE001
+                self.err = f"WS lỗi: {type(e).__name__}"[:120]
+            self.ready.clear()
+            if self.stop or gen != self.gen:
+                break
+            self.status = "connecting"
+            if self.joined_once:
+                fails = 0
+            else:
+                fails += 1
+                self.noauth = not self.noauth
+            time.sleep(min(2.0 + fails, 10.0))
+        if gen == self.gen:
+            self.status = "off"
+
+    def _watch(self, ws, gen):
+        """Server im lặng quá ping_to giây (kết nối chết mà không báo) -> đóng để vòng lặp nối lại."""
+        while not self.stop and gen == self.gen and self.ws is ws:
+            time.sleep(5)
+            if self.ws is not ws or self.stop or gen != self.gen:
+                return
+            if time.time() - self.last_rx > self.ping_to:
+                _ch_log(f"[{self.user}] server im lặng quá lâu — nối lại")
+                try:
+                    ws.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                return
+
+    def _on_err(self, *a):
+        self.err = ("WS lỗi: " + str(a[-1] if a else ""))[:120]
+
+    def _on_close(self, *a):
+        self.ready.clear()
+        if not self.stop:
+            self.status = "connecting"
+            _ch_log(f"[{self.user}] mất kết nối chat — đang nối lại")
+
+    def _on_msg(self, *a):
+        msg = a[-1] if a else None
+        ws = a[0] if len(a) > 1 else self.ws
+        if not isinstance(msg, str) or not msg:
+            return
+        self.last_rx = time.time()
+        t = msg[0]
+        try:
+            if t == "0":                                       # Engine.IO open -> xin vào namespace /chat
+                try:
+                    o = json.loads(msg[1:])
+                    self.ping_to = min(120.0, max(30.0, (float(o.get("pingInterval", 25000)) + float(o.get("pingTimeout", 20000))) / 1000.0 + 10.0))
+                except Exception:  # noqa: BLE001
+                    pass
+                if self.noauth or not self.jwt:
+                    ws.send("40" + CH_NS + ",")
+                else:
+                    ws.send("40" + CH_NS + "," + json.dumps({"token": self.jwt}, separators=(",", ":")))
+            elif msg == "2":                                   # ping -> pong
+                ws.send("3")
+            elif msg.startswith("40"):                         # đã vào namespace
+                if msg.startswith("40" + CH_NS) or msg.startswith("40{") or msg == "40":
+                    self.joined_once = True
+                    self.status, self.err = "online", ""
+                    self.ready.set()
+                    _ch_log(f"[{self.user}] đã vào phòng chat")
+            elif msg.startswith("41"):                         # server ngắt namespace
+                ws.close()
+            elif msg.startswith("44"):                         # connect_error (token sai / hết hạn) -> đăng nhập lại ở vòng sau
+                self.err = ("Server từ chối vào phòng chat: " + msg[:80])[:120]
+                _ch_log(f"[{self.user}] {self.err}")
+                self.jwt, self.exp = "", 0
+                ws.close()
+            elif msg.startswith("43"):                         # ack
+                if DEBUG_CH:
+                    _ch_log(f"[{self.user}] ack {msg[2:][:100]}")
+            elif msg.startswith("42"):
+                body = msg[2:]
+                if body.startswith(CH_NS + ","):
+                    body = body[len(CH_NS) + 1:]
+                body = body.lstrip("0123456789")
+                ev = json.loads(body)
+                if not (isinstance(ev, list) and ev):
+                    return
+                name = str(ev[0])
+                payload = ev[1] if len(ev) == 2 else ev[1:]
+                if "error" in name.lower() or "fail" in name.lower():
+                    self.err = f"{name}: {json.dumps(payload, ensure_ascii=False)}"[:120]
+                    _ch_log(f"[{self.user}] server {self.err}")
+                else:
+                    _ch_ingest(self, name, payload)
+        except Exception as e:  # noqa: BLE001
+            if DEBUG_CH:
+                _ch_log(f"[{self.user}] lỗi xử lý gói: {type(e).__name__}: {e}")
+
+    # ── gửi ──
+    def send(self, text):
+        """Gửi 1 tin lên phòng -> (ok, thông báo). Giữ khoảng cách tối thiểu CH_MIN_GAP giữa 2 tin của tk này."""
+        if not (self.on and self.ready.is_set()):
+            return False, "chưa online"
+        pkt = "42" + CH_NS + "," + json.dumps(["chat", {"type": "TEXT", "room": CH_ROOM, "content": text}], ensure_ascii=False, separators=(",", ":"))
+        with self.slock:
+            w = CH_MIN_GAP - (time.time() - self.last_send)
+            if w > 0:
+                time.sleep(min(w, CH_MIN_GAP))
+            try:
+                self.ws.send(pkt)
+            except Exception as e:  # noqa: BLE001
+                self.fail += 1
+                self.fstreak += 1
+                self.err = f"gửi lỗi: {type(e).__name__}"[:120]
+                _ch_hist_add("me", self.nick, text, acc=self.id, ok=False)
+                if self.fstreak >= CH_HEAL_AFTER and time.time() - self.last_heal > 60:
+                    self.last_heal, self.fstreak = time.time(), 0
+                    _ch_log(f"[{self.user}] gửi lỗi liên tiếp — tự nối lại")
+                    threading.Thread(target=self.reconnect, daemon=True).start()
+                return False, self.err
+            self.fstreak = 0
+            self.sent += 1
+            self.last_send = time.time()
+        with _ch_lock:
+            _ch_own_pend.append((text, self.last_send))
+            del _ch_own_pend[:-50]
+        _ch_hist_add("me", self.nick, text, acc=self.id)
+        return True, "đã gửi"
+
+    def view(self, mask=False):
+        st = self.status if self.on else "off"
+        if self.on and not self.pw:
+            st = "nopw"
+        if st == "connecting" and self.ready.is_set():
+            st = "online"
+        uu = _ch_mask(self.user) if mask else self.user
+        nn = (uu if (mask and self.nick.lower() == self.user.lower()) else self.nick)
+        return {"id": self.id, "user": uu, "nick": nn, "on": self.on, "status": st, "err": self.err[:120], "sent": self.sent, "fail": self.fail,
+                "last": int(self.last_send) or None, "def": self.default, "by": self.by}
+
+
+DEBUG_CH = os.environ.get("LC79_DEBUG", "") == "1"
+
+
+def _ch_order_accs():
+    with _ch_lock:
+        return [_ch_accs[i] for i in _ch_order if i in _ch_accs]
+
+
+# ───────────── LƯU / NẠP ─────────────
+def _ch_dump():
+    with _ch_lock:
+        accs = []
+        for a in _ch_order_accs():
+            r = {"id": a.id, "on": a.on, "by": a.by, "def": a.default}
+            if not a.default:
+                enc = _ch_enc(a.user, a.pw) if a.pw else ""
+                if enc:
+                    r["enc"] = enc                           # tài khoản + mật khẩu nằm trong 1 chuỗi mã hóa — file không có chữ thường nào
+                else:
+                    r["user"] = a.user                       # không mã hóa được (thiếu cryptography / không ghi được khóa) -> chỉ lưu tên tk, KHÔNG lưu mật khẩu
+            accs.append(r)
+        accs.extend(dict(o) for o in _ch_orphans)            # bản ghi không giải được (đổi khóa) — giữ nguyên, cắm lại khóa cũ là đọc lại được
+        au = _ch_state["auto"]
+        return {"v": 2, "cfg": dict(_ch_state["cfg"]), "accs": accs,
+                "auto": {k: au.get(k) for k in ("on", "stop_n", "stop_at", "since", "run_sent", "ptr", "rot")}}
+
+
+def _ch_save(force=False):
+    now = time.time()
+    if not force and now - _ch_save_t[0] < 1.0:
+        return
+    _ch_save_t[0] = now
+    try:
+        data = _ch_dump()
+        tmp = CH_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, CH_PATH)
+    except OSError as e:
+        _ch_log(f"không ghi được cấu hình chat: {e}")
+
+
+def _ch_auto_default():
+    return {"on": False, "next": 0.0, "since": 0, "run_sent": 0, "ptr": 0, "rot": 0, "stop_n": 0, "stop_at": 0, "why": "", "wait": ""}
+
+
+def _ch_load():
+    """Nạp cấu hình + tài khoản + lịch sử đã lưu; luôn đảm bảo có tk mặc định."""
+    cfg, au = _ch_cfg_default(), _ch_auto_default()
+    try:
+        with open(CH_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:  # noqa: BLE001
+        d = {}
+    if isinstance(d, dict):
+        c, _e = _ch_clean_cfg(d.get("cfg") if isinstance(d.get("cfg"), dict) else {}, cfg)
+        cfg = c or cfg
+        sa = d.get("auto") if isinstance(d.get("auto"), dict) else {}
+        for k in ("run_sent", "ptr", "rot", "stop_n", "stop_at", "since"):
+            v = sa.get(k)
+            if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+                au[k] = v
+        au["on"] = sa.get("on") is True and bool(cfg["msgs"])
+        if au["on"] and au["stop_at"] and au["stop_at"] <= time.time():
+            au["on"], au["why"] = False, "hết giờ hẹn"
+        au["next"] = time.time() + 3.0
+        for r in d.get("accs") or []:
+            try:
+                if not isinstance(r, dict) or not _CH_ID_RE.fullmatch(str(r.get("id") or "")):
+                    continue
+                dflt = r.get("def") is True
+                if dflt:
+                    user, pw = CH_DEF_USER, CH_DEF_PASS
+                elif r.get("enc"):
+                    user, pw = _ch_dec(r["enc"])
+                    if not user:
+                        _ch_orphans.append(r)                # không giải mã được (đổi khóa / mất file khóa) -> giữ nguyên để không mất
+                        continue
+                else:                                        # định dạng cũ: user chữ thường + pw_enc (khóa SUNVIW_SECRET)
+                    user, pw = r.get("user"), _ab_decrypt(r.get("pw_enc") or "")
+                user = _ch_clean_user(user)
+                if not user or len(_ch_accs) >= CH_MAX_ACC:
+                    continue
+                a = ChAcc(r["id"], user, pw, r.get("on") is not False, dflt, str(r.get("by") or "")[:40])
+                _ch_accs[a.id] = a
+                _ch_order.append(a.id)
+            except Exception:  # noqa: BLE001
+                continue
+    if not any(a.default for a in _ch_accs.values()):
+        a = ChAcc("def00000", CH_DEF_USER, CH_DEF_PASS, True, True, "")
+        _ch_accs[a.id] = a
+        _ch_order.insert(0, a.id)
+    _ch_state["cfg"], _ch_state["auto"] = cfg, au
+    try:
+        with open(CH_HIST_PATH, "r", encoding="utf-8") as f:
+            h = json.load(f)
+        for it in (h.get("items") if isinstance(h, dict) else None) or []:
+            if isinstance(it, dict) and isinstance(it.get("text"), str) and isinstance(it.get("i"), int) and it.get("src") in ("me", "in"):
+                _ch_hist.append({"i": it["i"], "t": int(it.get("t") or 0), "src": it["src"], "nick": str(it.get("nick") or "?")[:40], "text": it["text"][:CH_MSG_MAX * 2],
+                                 "acc": (str(it.get("acc")) if _CH_ID_RE.fullmatch(str(it.get("acc") or "")) else ""), "ok": it.get("ok") is not False, "room": str(it.get("room") or CH_ROOM)[:20]})
+        _ch_seq[0] = max([x["i"] for x in _ch_hist] or [0])
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def ch_is_leader():
+    """Chỉ MỘT worker được giữ WebSocket chat + chạy chat tự động (khoá file) -> không bao giờ 2 tiến trình cùng chat."""
+    if _ch_leader["ok"] is not None:
+        return _ch_leader["ok"]
+    if fcntl is None:
+        _ch_leader["ok"] = True
+        return True
+    try:
+        fd = open(CH_LOCK_PATH, "a+")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _ch_leader["fd"] = fd
+        _ch_leader["ok"] = True
+    except Exception:  # noqa: BLE001
+        _ch_leader["ok"] = False
+    return _ch_leader["ok"]
+
+
+def ch_boot():
+    """Gọi 1 lần (ensure_poller / lần đầu admin mở tab chat): nạp dữ liệu, nối WebSocket các tk đang bật, chạy bộ hẹn giờ chat tự động."""
+    if _ch_boot_done[0]:
+        return
+    with _ch_boot_lock:
+        if _ch_boot_done[0]:
+            return
+        _ch_boot_done[0] = True
+        if not CH_ENABLED or not ch_is_leader():
+            return
+        _ch_load()
+        if _ch_state["cfg"]["conn"]:
+            for a in _ch_order_accs():
+                a.start()
+        threading.Thread(target=_ch_sched_loop, daemon=True, name="lc79-chat-sched").start()
+        atexit.register(lambda: (_ch_save(True), _ch_save_hist()))
+        if _ch_state["auto"]["on"]:
+            _ch_log("Chat tự động đang BẬT từ trước -> tự chạy tiếp")
+
+
+# ───────────── CHAT TỰ ĐỘNG ─────────────
+def _ch_auto_stop(why):
+    """Gọi khi đang giữ _ch_lock."""
+    _ch_state["auto"].update(on=False, why=why)
+    _ch_log("Chat tự động dừng: " + why)
+
+
+def _ch_auto_set(on):
+    with _ch_lock:
+        au, cfg, now = _ch_state["auto"], _ch_state["cfg"], time.time()
+        if on:
+            if not cfg["msgs"]:
+                return False, "chưa có nội dung chat tự động (mỗi dòng 1 tin)"
+            au.update(on=True, since=int(now), next=now, run_sent=0, ptr=0, rot=0, why="", stop_n=cfg["stop_n"], stop_at=int(now + cfg["stop_min"] * 60) if cfg["stop_min"] else 0)
+            if not cfg["conn"]:                                    # bật tự động mà đang tắt kết nối -> tự bật kết nối
+                cfg["conn"] = True
+                for a in _ch_order_accs():
+                    a.start()
+        else:
+            au.update(on=False, why="admin tắt")
+    _ch_save(True)
+    return True, ""
+
+
+def _ch_tick():
+    with _ch_lock:
+        au, cfg, now = _ch_state["auto"], _ch_state["cfg"], time.time()
+        if not au["on"] or now < au["next"]:
+            return
+        msgs = list(cfg["msgs"])
+        if au["stop_at"] and now >= au["stop_at"]:
+            return _ch_auto_stop("hết giờ hẹn")
+        if au["stop_n"] and au["run_sent"] >= au["stop_n"]:
+            return _ch_auto_stop(f"đã gửi đủ {au['stop_n']} tin")
+        if not msgs:
+            return _ch_auto_stop("danh sách tin trống")
+        if cfg.get("win_on") and not _ch_in_window(cfg, now):      # ngoài khung giờ -> đứng chờ (vẫn BẬT, không tính lượt)
+            au["next"], au["wait"] = now + 15.0, "ngoài khung giờ chat"
+            return
+        mh = int(cfg.get("max_hour") or 0)
+        room = None
+        if mh:
+            while _ch_auto_ts and _ch_auto_ts[0] < now - 3600:
+                _ch_auto_ts.popleft()
+            room = mh - len(_ch_auto_ts)
+            if room <= 0:
+                au["next"], au["wait"] = now + 20.0, f"đạt giới hạn {mh} tin / giờ"
+                return
+        accs = [a for a in _ch_order_accs() if a.on and a.ready.is_set()]
+        if not accs:                                                  # chưa tk nào online -> thử lại sau vài giây, KHÔNG tính là 1 lượt
+            au["next"], au["wait"] = now + 3.0, "chưa có tk nào online"
+            return
+        au["wait"] = ""
+        au["next"] = now + cfg["delay"]
+        if cfg["mode"] == "rotate":
+            targets = [accs[au["rot"] % len(accs)]]
+            au["rot"] += 1
+        else:
+            targets = accs
+        if room is not None and len(targets) > room:
+            targets = targets[:room]
+        base = au["ptr"]
+        one = _random.choice(msgs) if cfg["order"] == "rand" else msgs[base % len(msgs)]
+        plan = []
+        for i, a in enumerate(targets):
+            if cfg["diff"]:
+                m = _random.choice(msgs) if cfg["order"] == "rand" else msgs[(base + i) % len(msgs)]
+            else:
+                m = one
+            plan.append((a, m))
+        au["ptr"] = base + (len(targets) if cfg["diff"] else 1)
+        n0 = au["run_sent"]
+    sent = 0
+    for i, (a, m) in enumerate(plan):
+        if i:
+            time.sleep(0.4)
+        ok, _info = a.send(_ch_render(m, a, n0 + sent + 1))
+        if ok:
+            sent += 1
+            with _ch_lock:
+                _ch_auto_ts.append(time.time())
+    with _ch_lock:
+        au["run_sent"] += sent
+    _ch_save()
+
+
+def _ch_sched_loop():
+    last = 0.0
+    while True:
+        time.sleep(0.5)
+        try:
+            _ch_tick()
+            now = time.time()
+            if now - last >= 5.0:
+                last = now
+                if _ch_hist_dirty[0]:
+                    _ch_save_hist()
+        except Exception as e:  # noqa: BLE001
+            _ch_log(f"bộ hẹn giờ lỗi: {type(e).__name__}: {e}")
+
+
+# ───────────── API ADMIN (quyền "chat") ─────────────
+def _ch_need():
+    s, err = _need_perm("chat")
+    if err:
+        return None, err
+    ch_boot()
+    if not CH_ENABLED:
+        return None, _json({"ok": False, "loi": "Chat LC79 đang tắt (biến môi trường LC79CHAT=0)."}, 503)
+    if not ch_is_leader():
+        return None, _json({"ok": False, "loi": "Tiến trình này không giữ chat (đang chạy nhiều worker) — chạy gunicorn với 1 worker."}, 503)
+    return s, None
+
+
+def _ch_bad(msg, code=400):
+    return _json({"ok": False, "loi": msg}, code)
+
+
+def _ch_view(s):
+    now = time.time()
+    with _ch_lock:
+        out = {"ok": True, "now": now, "room": CH_ROOM, "cfg": dict(_ch_state["cfg"]), "auto": dict(_ch_state["auto"]), "accs": [a.view(mask=(s["r"] != "main" and a.by != s["n"])) for a in _ch_order_accs()],
+               "lim": {"delay": [CH_DELAY_MIN, CH_DELAY_MAX], "msgs": CH_MAX_MSGS, "msg_len": CH_MSG_MAX, "acc": CH_MAX_ACC, "hist": CH_HIST_KEEP},
+               "save_pw": bool(_ch_fernets())}
+        hist = list(_ch_hist)
+    cnt = _collections.Counter(h["nick"] for h in hist if h["src"] == "in")
+    out["stats"] = {"total": len(hist), "me": sum(1 for h in hist if h["src"] == "me"), "in": sum(1 for h in hist if h["src"] == "in"),
+                    "hour": sum(1 for h in hist if h["t"] >= now - 3600), "top": [[n, c] for n, c in cnt.most_common(5)]}
+    if s["r"] == "main":                                                  # dữ liệu gỡ lỗi (có thể chứa nội dung thô của server) — chỉ admin chính
+        out["debug"] = {"raw": list(_ch_raw)[-25:], "logs": list(_ch_logs)[-40:]}
+    return out
+
+
+@app.route("/api/admin/chat")
+def api_admin_chat():
+    s, err = _ch_need()
+    if err:
+        return err
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/history")
+def api_admin_chat_history():
+    """Lịch sử chat (mới nhất trước, tối đa 500). ?ver=N: không đổi kể từ lần trước -> {same:true} cho nhẹ."""
+    s, err = _ch_need()
+    if err:
+        return err
+    try:
+        ver = int(request.args.get("ver", "-1"))
+    except ValueError:
+        ver = -1
+    with _ch_lock:
+        cur = _ch_hist_ver[0]
+        if ver == cur:
+            return _json({"ok": True, "same": True, "ver": cur})
+        items = list(_ch_hist)[::-1]
+    return _json({"ok": True, "ver": cur, "items": items})
+
+
+@app.route("/api/admin/chat/send", methods=["POST"])
+def api_admin_chat_send():
+    """Gửi 1 tin ngay. Body: {"text": "...", "from": "all" | "<id tk>"}."""
+    s, err = _ch_need()
+    if err:
+        return err
+    if not _rate_ok(f"chsend:{s['sh']}", 60):
+        return _too_many()
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return _ch_bad("dữ liệu gửi lên không hợp lệ")
+    text = _ch_clean_line(b.get("text"))
+    if not text:
+        return _ch_bad("chưa nhập nội dung")
+    if len(text) > CH_MSG_MAX:
+        return _ch_bad(f"tối đa {CH_MSG_MAX} ký tự")
+    frm = b.get("from")
+    accs = [a for a in _ch_order_accs() if a.on and a.ready.is_set()]
+    if isinstance(frm, str) and frm != "all":
+        accs = [a for a in accs if a.id == frm]
+    if not accs:
+        return _ch_bad("không có tài khoản nào đang online để gửi", 409)
+    sent = fail = 0
+    for i, a in enumerate(accs):
+        ok, _info = a.send(_ch_render(text, a, i + 1))
+        sent, fail = sent + (1 if ok else 0), fail + (0 if ok else 1)
+    _audit("chat_send", by=s["n"], sent=sent, fail=fail, text=text[:40])
+    return _json(dict(_ch_view(s), sent=sent, fail=fail))
+
+
+@app.route("/api/admin/chat/cfg", methods=["POST"])
+def api_admin_chat_cfg():
+    """Lưu cấu hình chat tự động: {"msgs": [...], "delay": giây, "mode": "all"|"rotate", "order": "seq"|"rand", "diff": bool, "stop_n": int, "stop_min": int, "conn": bool}."""
+    s, err = _ch_need()
+    if err:
+        return err
+    if not _rate_ok(f"chcfg:{s['sh']}", 30):
+        return _too_many()
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return _ch_bad("dữ liệu gửi lên không hợp lệ")
+    with _ch_lock:
+        cfg, e = _ch_clean_cfg(b, _ch_state["cfg"])
+        if cfg is None:
+            return _ch_bad(e)
+        was_conn = _ch_state["cfg"]["conn"]
+        _ch_state["cfg"] = cfg
+        au = _ch_state["auto"]
+        if au["on"]:                                                   # đang chạy: áp delay mới ngay + cập nhật hạn dừng
+            au["next"] = min(au["next"], time.time() + cfg["delay"])
+            au["stop_n"] = cfg["stop_n"]
+            au["stop_at"] = (au["since"] + cfg["stop_min"] * 60) if cfg["stop_min"] else 0
+            if not cfg["msgs"]:
+                _ch_auto_stop("danh sách tin trống")
+    if cfg["conn"] != was_conn:
+        for a in _ch_order_accs():
+            (a.start() if cfg["conn"] else a.halt())
+    _ch_save(True)
+    _audit("chat_cfg", by=s["n"], delay=cfg["delay"], n=len(cfg["msgs"]), mode=cfg["mode"])
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/auto", methods=["POST"])
+def api_admin_chat_auto():
+    """Bật / tắt chat tự động: {"on": true|false}. Đã bật thì chạy liên tục (kể cả khi server restart) tới khi tắt."""
+    s, err = _ch_need()
+    if err:
+        return err
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict) or not isinstance(b.get("on"), bool):
+        return _ch_bad('cần {"on": true|false}')
+    ok, e = _ch_auto_set(b["on"])
+    if not ok:
+        return _ch_bad(e)
+    _audit("chat_auto", by=s["n"], on=b["on"])
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/acc/add", methods=["POST"])
+def api_admin_chat_acc_add():
+    s, err = _ch_need()
+    if err:
+        return err
+    if not _rate_ok(f"chacc:{s['sh']}", 10):
+        return _too_many()
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return _ch_bad("dữ liệu gửi lên không hợp lệ")
+    user, pw = _ch_clean_user(b.get("user")), b.get("pass")
+    if not user:
+        return _ch_bad("Tài khoản 3-32 ký tự (chữ, số, . _ - @)")
+    if not isinstance(pw, str) or not (1 <= len(pw) <= 64):
+        return _ch_bad("Mật khẩu 1-64 ký tự")
+    with _ch_lock:
+        if len(_ch_accs) >= CH_MAX_ACC:
+            return _ch_bad(f"Tối đa {CH_MAX_ACC} tài khoản", 409)
+        if any(a.user.lower() == user.lower() for a in _ch_accs.values()):
+            return _ch_bad("Tài khoản này đã có trong danh sách", 409)
+        a = ChAcc(secrets.token_hex(4), user, pw, True, False, s["n"])
+        _ch_accs[a.id] = a
+        _ch_order.append(a.id)
+        conn = _ch_state["cfg"]["conn"]
+    if conn:
+        a.start()
+    _ch_save(True)
+    _audit("chat_acc_add", by=s["n"], user=user)
+    return _json(dict(_ch_view(s), luu=bool(_ch_fernets())))
+
+
+def _ch_acc_of(s, b, need_own=False):
+    """-> (tk, lỗi). need_own: admin phụ chỉ được đụng tk do chính mình thêm (admin chính đụng được tất cả)."""
+    aid = b.get("id") if isinstance(b, dict) else None
+    with _ch_lock:
+        a = _ch_accs.get(aid) if isinstance(aid, str) else None
+    if a is None:
+        return None, _ch_bad("không thấy tài khoản", 404)
+    if need_own and s["r"] != "main" and a.by != s["n"]:
+        return None, _ch_bad("chỉ admin chính hoặc người đã thêm tk này mới sửa / xóa được", 403)
+    return a, None
+
+
+@app.route("/api/admin/chat/acc/toggle", methods=["POST"])
+def api_admin_chat_acc_toggle():
+    s, err = _ch_need()
+    if err:
+        return err
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict) or not isinstance(b.get("on"), bool):
+        return _ch_bad("dữ liệu gửi lên không hợp lệ")
+    a, e = _ch_acc_of(s, b)
+    if e:
+        return e
+    a.on = b["on"]
+    if a.on:
+        if _ch_state["cfg"]["conn"]:
+            a.start()
+    else:
+        a.halt()
+    _ch_save(True)
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/acc/delete", methods=["POST"])
+def api_admin_chat_acc_delete():
+    s, err = _ch_need()
+    if err:
+        return err
+    b = request.get_json(silent=True)
+    a, e = _ch_acc_of(s, b, need_own=True)
+    if e:
+        return e
+    if a.default:
+        return _ch_bad("Không xóa được tài khoản mặc định (chỉ tắt được)", 400)
+    a.halt()
+    with _ch_lock:
+        _ch_accs.pop(a.id, None)
+        if a.id in _ch_order:
+            _ch_order.remove(a.id)
+    _ch_save(True)
+    _audit("chat_acc_del", by=s["n"], user=a.user)
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/acc/reconnect", methods=["POST"])
+def api_admin_chat_acc_reconnect():
+    s, err = _ch_need()
+    if err:
+        return err
+    if not _rate_ok(f"chrc:{s['sh']}", 20):
+        return _too_many()
+    a, e = _ch_acc_of(s, request.get_json(silent=True))
+    if e:
+        return e
+    if a.on:
+        a.reconnect()
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/preset", methods=["POST"])
+def api_admin_chat_preset():
+    """Lưu / xóa bộ nội dung chat soạn sẵn: {"act": "save", "name": "...", "msgs": [...]} · {"act": "delete", "name": "..."}."""
+    s, err = _ch_need()
+    if err:
+        return err
+    if not _rate_ok(f"chpre:{s['sh']}", 30):
+        return _too_many()
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return _ch_bad("dữ liệu gửi lên không hợp lệ")
+    name = _ch_clean_line(b.get("name"))[:30]
+    if not name:
+        return _ch_bad("chưa nhập tên bộ nội dung")
+    act = b.get("act")
+    with _ch_lock:
+        pre = [dict(p) for p in (_ch_state["cfg"].get("presets") or [])]
+        if act == "save":
+            c, e = _ch_clean_cfg({"msgs": b.get("msgs")}, {})
+            if c is None:
+                return _ch_bad(e)
+            if not c.get("msgs"):
+                return _ch_bad("bộ nội dung đang trống")
+            pre = [p for p in pre if p["n"].lower() != name.lower()]
+            if len(pre) >= CH_PRESET_MAX:
+                return _ch_bad(f"tối đa {CH_PRESET_MAX} bộ nội dung — xóa bớt rồi lưu lại", 409)
+            pre.append({"n": name, "m": c["msgs"]})
+        elif act == "delete":
+            n0 = len(pre)
+            pre = [p for p in pre if p["n"].lower() != name.lower()]
+            if len(pre) == n0:
+                return _ch_bad("không thấy bộ nội dung này", 404)
+        else:
+            return _ch_bad('act phải là "save" hoặc "delete"')
+        _ch_state["cfg"]["presets"] = pre
+    _ch_save(True)
+    _audit("chat_preset", by=s["n"], act=act, name=name[:20])
+    return _json(_ch_view(s))
+
+
+@app.route("/api/admin/chat/history/clear", methods=["POST"])
+def api_admin_chat_history_clear():
+    """CHỈ ADMIN CHÍNH: xóa toàn bộ lịch sử chat."""
+    s, err = _ch_need()
+    if err:
+        return err
+    if s["r"] != "main":
+        _audit("perm_denied", role=s["r"], perm="chat_clear")
+        return _ch_bad("chỉ admin chính mới xóa được lịch sử", 403)
+    with _ch_lock:
+        _ch_hist.clear()
+        _ch_hist_ver[0] += 1
+        _ch_hist_dirty[0] = True
+    _ch_save_hist()
+    _audit("chat_hist_clear", by=s["n"])
+    return _json(_ch_view(s))
+
+
 _PANEL_ONLY = {"/api/ips", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}   # CHỈ panel đã duyệt / admin chính — key khách KHÔNG bao giờ được gọi
 
 
@@ -7016,12 +8268,308 @@ ADMIN_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-
              "connect-src 'self'; img-src data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
-@app.route("/api/admin")
-def api_admin_page():
-    resp = Response(ADMIN_HTML, content_type="text/html; charset=utf-8")
+# ═══════════════════════════════════════════════════════════════════════════
+#  🛂  CỔNG DUYỆT THIẾT BỊ VÀO TRANG ADMIN  —  CHỈNH Ở ĐÂY
+# ═══════════════════════════════════════════════════════════════════════════
+#   Giống cách /api/html hoạt động: đường dẫn admin (/<ADMIN_SLUG>) chỉ trả VỎ — khung "Đang chờ admin duyệt" + mã thiết bị, KHÔNG chứa giao diện / mã điều khiển.
+#   Giao diện thật ở /<ADMIN_SLUG>/ui chỉ phát cho thiết bị đã được admin CHÍNH duyệt (token ngẫu nhiên do server cấp, cookie HttpOnly `sv_at`) — còn lại 404 như trang không tồn tại.
+#   · Duyệt / từ chối / gỡ: tab "Cổng admin" (CHỈ admin chính; admin phụ không thấy tab này kể cả có quyền "devices").
+#   · Admin chính mở khóa máy của mình bằng MẬT KHẨU ADMIN CHÍNH ở mục "Admin chính" trên vỏ (có chống dò mật khẩu như đăng nhập thường) -> máy đó được duyệt ngay.
+#   · Admin phụ: máy phải được duyệt TRƯỚC thì mới thấy trang đăng nhập; đăng nhập bằng key cũng bị chặn nếu máy chưa duyệt (đăng nhập bằng mật khẩu admin chính không bị chặn).
+#   · SUNVIW_ADMIN_GATE=0 tắt cổng (về cách cũ: mở thẳng giao diện). SUNVIW_ADMIN_DEV_PATH = file lưu danh sách thiết bị (mặc định <DATA_DIR>/sunviw_admin_devices.json).
+AG_ENABLED = _env_bool("SUNVIW_ADMIN_GATE", True)
+AG_PATH = os.environ.get("SUNVIW_ADMIN_DEV_PATH", _data_path("sunviw_admin_devices.json"))
+AG_COOKIE = "sv_at"
+AG_MAX_DEV = 300
+AG_MAX_PENDING_IP = 5
+AG_TOUCH = 60
+_ag_lock = threading.RLock()
+
+
+def _ag_load():
+    try:
+        with open(AG_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("devs"), dict):
+            return d
+    except Exception:  # noqa: BLE001
+        pass
+    return {"devs": {}}
+
+
+def _ag_save(d):
+    try:
+        tmp = AG_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, AG_PATH)
+        return True
+    except OSError:
+        return False
+
+
+def _ag_th(t):
+    return hashlib.sha256(("sunviw-admtok:" + str(t)).encode("utf-8")).hexdigest()
+
+
+def _ag_req_tok():
+    return (request.headers.get("X-Admin-Device") or request.cookies.get(AG_COOKIE) or "").strip()[:96]
+
+
+def _ag_issue(rec):
+    t = secrets.token_urlsafe(32)                       # 256-bit ngẫu nhiên; server chỉ lưu SHA-256
+    rec["tok"] = _ag_th(t)
+    flask_g._new_adm_tok = t                            # _cors đặt cookie vào response
+
+
+def _ag_access(hw, ip, ua, create=True, set_st=None, by=""):
+    """Trạng thái thiết bị với trang admin: 'approved' | 'pending' | 'denied' | 'limit' | 'none' (chưa có và create=False).
+    Danh tính = TOKEN do server cấp (HWID chỉ ghi lại để admin nhận ra máy, vì HWID do client tự gửi nên giả được).
+    Không có token hợp lệ: chỉ nối lại bản ghi CHỜ DUYỆT cùng HWID (cấp token mới); bản ghi đã duyệt KHÔNG nhận lại bằng HWID -> máy mất cookie phải xin duyệt lại.
+    set_st (approved/denied): ghi trạng thái cho thiết bị này (dùng khi admin chính mở khóa bằng mật khẩu)."""
+    now = int(time.time())
+    tok = _ag_req_tok()
+    th = _ag_th(tok) if tok else ""
+    ua = str(ua or "")[:120]
+    with _ag_lock:
+        d = _ag_load()
+        devs = d["devs"]
+        k, reissue = None, False
+        if th:
+            for kk, vv in devs.items():
+                if vv.get("tok") and hmac.compare_digest(str(vv["tok"]), th):
+                    k = kk
+                    break
+        if k is None and hw and (create or set_st):
+            for kk, vv in devs.items():
+                if vv.get("hw") == hw and vv.get("st") == "pending":
+                    k, reissue = kk, True
+                    break
+        if k is not None:
+            rec = devs[k]
+            ch = False
+            if reissue:
+                _ag_issue(rec)
+                ch = True
+            if hw and rec.get("hw") != hw and rec.get("st") == "pending":
+                rec["hw"] = hw
+                ch = True
+            if now - int(rec.get("last") or 0) >= AG_TOUCH:
+                rec["last"], rec["ip"], rec["ua"] = now, ip, ua
+                ch = True
+            if set_st:
+                rec["st"], rec["dec_at"], rec["dec_by"] = set_st, now, by
+                ch = True
+            if ch:
+                _ag_save(d)
+            return rec.get("st") if rec.get("st") in ("approved", "pending", "denied") else "pending"
+        if not (create or set_st):
+            return "none"
+        if not set_st:
+            if sum(1 for v in devs.values() if v.get("st") == "pending" and v.get("ip") == ip) >= AG_MAX_PENDING_IP:
+                return "limit"
+        if len(devs) >= AG_MAX_DEV:
+            old = [x for x, v in devs.items() if v.get("st") == "pending"]
+            if not old:
+                return "limit"
+            del devs[min(old, key=lambda x: devs[x].get("last") or 0)]
+        k = secrets.token_hex(4)
+        while k in devs:
+            k = secrets.token_hex(4)
+        rec = devs[k] = {"st": set_st or "pending", "hw": hw or "", "first": now, "last": now, "ip": ip, "ua": ua}
+        if set_st:
+            rec["dec_at"], rec["dec_by"] = now, by
+        _ag_issue(rec)
+        _ag_save(d)
+        return rec["st"]
+
+
+def _ag_approved():
+    """Request này đến từ thiết bị đã được duyệt vào trang admin chưa (cổng tắt -> luôn True). Không tạo yêu cầu mới."""
+    if not AG_ENABLED:
+        return True
+    hw, _a, _f = req_hw_ids()
+    return _ag_access(hw or "", client_ip(), request.headers.get("User-Agent", ""), create=False) == "approved"
+
+
+_AG_MSG = {"approved": "Thiết bị đã được duyệt.", "pending": "Đang chờ admin chính duyệt thiết bị này.", "denied": "Admin chính đã từ chối thiết bị này.",
+           "limit": "Mạng này đã gửi quá nhiều yêu cầu chờ duyệt — nhờ admin xử lý bớt rồi thử lại."}
+
+ADMIN_SHELL = r"""<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#07080d">
+<title>SUNVIW</title>
+<style>
+html{background:#07080d}body{margin:0;min-height:100vh;display:grid;place-items:center;color:#e8eaf3;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.b{max-width:380px;width:100%;text-align:center;padding:28px;box-sizing:border-box}.gi{font-size:34px;margin-bottom:8px}.mu{color:#8a90a8}.c{margin-top:16px;font-size:13px;color:#8a90a8}
+.sp{width:30px;height:30px;border:3px solid #2a3050;border-top-color:#f2b33d;border-radius:50%;margin:0 auto 14px;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+details{margin-top:26px;font-size:13px;color:#8a90a8;text-align:left}summary{cursor:pointer;text-align:center}
+input{margin-top:10px;width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #2a3050;background:#0e1018;color:#e8eaf3;font:inherit}
+button{margin-top:10px;width:100%;padding:10px 14px;border-radius:10px;border:0;background:#f2b33d;color:#1a1305;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.6}
+</style></head><body><div class="b"><div id="b"><div class="sp"></div></div>
+<details id="d"><summary>Admin chính</summary><input id="pw" type="password" autocomplete="off" placeholder="Mật khẩu admin chính" spellcheck="false"><button id="ul" type="button">Mở khóa thiết bị này</button><div id="um" class="mu" style="margin-top:8px"></div></details></div>
+<script>
+(function(){
+/*__HWID_JS__*/
+const BASE=location.pathname.replace(/\/+$/,'');
+const B=document.getElementById('b');let done=false,busy=false,last='';
+const M={pending:['<div class="sp"></div>','Đang chờ admin duyệt','Yêu cầu truy cập của thiết bị này đã được gửi tới admin chính. Trang tự mở ngay khi được duyệt.'],
+ denied:['<div class="gi">⛔</div>','Thiết bị bị từ chối','Admin chính đã từ chối thiết bị này.'],
+ limit:['<div class="gi">⚠️</div>','Quá nhiều yêu cầu chờ duyệt','Mạng này đã gửi quá nhiều yêu cầu. Hãy nhờ admin xử lý bớt rồi thử lại.'],
+ error:['<div class="gi">⚠️</div>','Chưa kết nối được','Đang thử lại…']};
+function view(st){const k=M[st]?st:'error';if(last===k)return;last=k;const t=M[k];B.innerHTML=t[0]+'<b>'+t[1]+'</b><p class="mu">'+t[2]+'</p><div class="c">Mã thiết bị: '+HWID.slice(0,8)+'…'+HWID.slice(-4)+'</div>'}
+function fake404(){done=true;document.open();document.write('<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n');document.close()}
+async function tick(){
+  if(done||busy)return;busy=true;
+  try{
+    const r=await fetch(BASE+'/gate/status',{cache:'no-store',headers:HWID_HDR,credentials:'same-origin'});
+    if(r.status===404){fake404();return}
+    const j=await r.json().catch(()=>({}));
+    if(j.status==='approved'){done=true;location.replace(BASE+'/ui');return}
+    view(j.status);
+  }catch(e){view('error')}finally{busy=false}
+}
+const ul=document.getElementById('ul'),pw=document.getElementById('pw'),um=document.getElementById('um');
+async function unlock(){
+  const v=pw.value;if(!v){um.textContent='Nhập mật khẩu admin chính.';return}
+  ul.disabled=true;um.textContent='';
+  try{
+    const r=await fetch(BASE+'/gate/unlock',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},HWID_HDR),credentials:'same-origin',body:JSON.stringify({password:v})});
+    const j=await r.json().catch(()=>({}));
+    if(j.ok){pw.value='';um.textContent='Đã mở khóa — đang vào…';tick()}else um.textContent=j.loi||'Sai mật khẩu.';
+  }catch(e){um.textContent='Không kết nối được server.'}finally{ul.disabled=false}
+}
+ul.onclick=unlock;pw.onkeydown=e=>{if(e.key==='Enter')unlock()};
+tick();setInterval(tick,3000);
+})();
+</script></body></html>
+"""
+ADMIN_SHELL = ADMIN_SHELL.replace("/*__HWID_JS__*/", HWID_JS)
+
+
+def _admin_resp(html):
+    resp = Response(html, content_type="text/html; charset=utf-8")
     resp.headers["Content-Security-Policy"] = ADMIN_CSP
     resp.headers["X-Robots-Tag"] = "noindex, nofollow"
     return resp
+
+
+@app.route("/api/admin")
+def api_admin_page():
+    """VỎ công khai (cổng bật): chỉ khung chờ duyệt + ô mở khóa của admin chính. Cổng tắt: giao diện đầy đủ như cũ."""
+    return _admin_resp(ADMIN_SHELL if AG_ENABLED else ADMIN_HTML)
+
+
+@app.route("/api/admin/ui")
+def api_admin_ui():
+    """Giao diện admin ĐẦY ĐỦ — chỉ thiết bị đã được admin chính duyệt (token cookie do server cấp); còn lại 404 như trang không tồn tại."""
+    if AG_ENABLED:
+        hw, _a, _f = req_hw_ids()
+        ip = client_ip()
+        if not _rate_ok(f"agui:{hw or ip}:{ip}", 60):
+            return _too_many()
+        if _ag_access(hw or "", ip, request.headers.get("User-Agent", ""), create=False) != "approved":
+            abort(404)
+    return _admin_resp(ADMIN_HTML)
+
+
+@app.route("/api/admin/gate/status", methods=["GET", "POST"])
+def api_admin_gate_status():
+    """Vỏ hỏi 3 giây / lần: gửi yêu cầu duyệt (lần đầu) và đọc trạng thái. Không cần đăng nhập."""
+    if not AG_ENABLED:
+        abort(404)
+    hw, _a, _f = req_hw_ids(request.get_json(silent=True) or {})
+    if not hw:
+        abort(404)                                      # không có HWID = không phải vỏ thật -> 404
+    ip = client_ip()
+    if not _rate_ok(f"ags:{hw}:{ip}", 90):
+        return _too_many()
+    st = _ag_access(hw, ip, request.headers.get("User-Agent", ""), create=True)
+    return _json({"ok": st == "approved", "status": st, "loi": _AG_MSG.get(st, "")}, 429 if st == "limit" else 200)
+
+
+@app.route("/api/admin/gate/unlock", methods=["POST"])
+def api_admin_gate_unlock():
+    """Admin CHÍNH tự duyệt máy đang dùng bằng mật khẩu admin chính: {"password": "..."}. Có chống dò mật khẩu (khóa IP khi sai nhiều lần)."""
+    if not AG_ENABLED:
+        abort(404)
+    ip = client_ip()
+    b = request.get_json(silent=True) or {}
+    hw, _a, _f = req_hw_ids(b)
+    if not hw:
+        abort(404)
+    w = _rl_wait(ip)
+    if w:
+        return _json({"ok": False, "loi": f"Nhập sai quá nhiều, thử lại sau {w} giây."}, 429)
+    if not _rate_ok(f"agu:{ip}", 10) or not _rate_ok("agu-all", 300):      # PBKDF2 200k vòng / lần -> chặn dội mật khẩu làm cạn CPU
+        return _too_many()
+    raw = str(b.get("password") or "")[:128]
+    if not (raw and ADMIN_PASS_HASH and hmac.compare_digest(_pw_hash(raw), ADMIN_PASS_HASH)):
+        _rl_fail(ip)
+        _audit("gate_unlock_fail")
+        return _json({"ok": False, "loi": "Sai mật khẩu."}, 403)
+    _rl_reset(ip)
+    st = _ag_access(hw, ip, request.headers.get("User-Agent", ""), create=True, set_st="approved", by=ADMIN_MAIN_NAME)
+    _audit("gate_unlock_ok")
+    return _json({"ok": st == "approved", "status": st})
+
+
+def _ag_main_only():
+    s, err = _need_admin()
+    if err:
+        return None, err
+    if s["r"] != "main":
+        _audit("perm_denied", role=s["r"], perm="admin_gate")
+        return None, _json({"ok": False, "loi": "chỉ admin chính"}, 403)
+    return s, None
+
+
+@app.route("/api/admin/gate/list")
+def api_admin_gate_list():
+    s, err = _ag_main_only()
+    if err:
+        return err
+    with _ag_lock:
+        devs = _ag_load()["devs"]
+    rows = [{"id": k, "hw": v.get("hw", ""), "st": v.get("st"), "first": v.get("first"), "last": v.get("last"), "ip": v.get("ip"), "ua": v.get("ua", ""),
+             "dec_at": v.get("dec_at"), "dec_by": v.get("dec_by")} for k, v in devs.items()]
+    order = {"pending": 0, "approved": 1, "denied": 2}
+    rows.sort(key=lambda r: (order.get(r["st"], 9), -(r["last"] or 0)))
+    return _json({"ok": True, "enabled": AG_ENABLED, "devices": rows})
+
+
+@app.route("/api/admin/gate/act", methods=["POST"])
+def api_admin_gate_act():
+    """Admin chính duyệt / từ chối / gỡ thiết bị: {"ids": ["..."], "act": "approve"|"deny"|"remove"}."""
+    s, err = _ag_main_only()
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    act = b.get("act")
+    ids = b.get("ids") if isinstance(b.get("ids"), list) else [b.get("id")]
+    ids = list(dict.fromkeys(i for i in ids[:300] if isinstance(i, str) and re.fullmatch(r"[0-9a-f]{8}", i)))
+    if act not in ("approve", "deny", "remove") or not ids:
+        return _json({"ok": False, "loi": "dữ liệu không hợp lệ"}, 400)
+    now, n = int(time.time()), 0
+    with _ag_lock:
+        d = _ag_load()
+        for i in ids:
+            rec = d["devs"].get(i)
+            if not rec:
+                continue
+            if act == "remove":
+                del d["devs"][i]
+            else:
+                rec["st"], rec["dec_at"], rec["dec_by"] = ("approved" if act == "approve" else "denied"), now, s["n"]
+            n += 1
+        if not n:
+            return _json({"ok": False, "loi": "không thấy thiết bị"}, 404)
+        if not _ag_save(d):
+            return _json({"ok": False, "loi": "không ghi được file thiết bị admin"}, 500)
+    _audit("admin_gate_" + act, by=s["n"], n=n)
+    return _json({"ok": True, "n": n})
 
 
 @app.route("/api/admin/login", methods=["POST"])
@@ -7050,6 +8598,8 @@ def api_admin_login():
         if rec:                                          # key admin phụ
             if _is_expired(rec, now):
                 return _json({"ok": False, "kind": "sub", "loi": "Key này đã hết hạn."}, 403)
+            if not _ag_approved():                       # CỔNG ADMIN: máy chưa được admin chính duyệt thì key admin phụ cũng không đăng nhập được
+                return _json({"ok": False, "kind": "sub", "gate": True, "loi": "Thiết bị này chưa được admin chính duyệt vào trang admin."}, 403)
             if not hw:
                 return _json({"ok": False, "kind": "sub", "loi": "Thiếu mã thiết bị (HWID) — hãy mở trang admin bằng trình duyệt, hoặc tool phải gửi header X-HWID."}, 400)
             fresh = False
@@ -8345,6 +9895,13 @@ textarea.in{font:inherit;color:inherit}
 .ntk.min .ntk-b{display:none}.ntk.min{width:auto}
 .ntk{transition:opacity .15s}.ntk.fade{opacity:.18;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.cxb{display:inline-flex;align-items:center;justify-content:center;height:32px;min-width:44px;padding:0 13px;border-radius:99px;border:1px solid var(--ln);background:var(--pn);font-size:13px;font-weight:500}
+.cxb:hover{border-color:var(--mu)}.cxb.on{background:var(--ac2);color:var(--ac);border-color:var(--ac);font-weight:700}
+.cxa{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 4px;border-top:1px solid var(--ln)}.cxa:first-child{border-top:0}
+.cxh{max-height:520px;overflow:auto;border-radius:12px}
+.cxr{display:grid;grid-template-columns:84px minmax(0,1fr);gap:2px 10px;padding:8px 6px;border-top:1px solid var(--ln)}.cxr:first-child{border-top:0}
+.cxr .tm{color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;padding-top:2px}.cxr .tx{white-space:pre-wrap;word-break:break-word}
+.cxr.me{background:color-mix(in srgb,var(--ac) 7%,transparent);border-radius:8px}
 </style></head><body>
 <div id="app"></div><dialog id="dg"></dialog><div id="ts"></div>
 <script>
@@ -8362,6 +9919,7 @@ I.bell=ic('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 2
 I.pwr=ic('<path d="M12 3v9"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/>');
 I.bot=ic('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14h.01M15 14h.01"/>');
 I.mega=ic('<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a4 4 0 0 1 0 6"/>');
+I.chat=ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
 let S=null;try{S=JSON.parse(sessionStorage.getItem('as')||'null')}catch(e){}
 let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'sun',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
 const isM=()=>S&&S.role==='main',can=p=>!!S&&(S.role==='main'||(S.perms||[]).includes(p)),sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -8566,7 +10124,7 @@ function vOs(){if(!OS)return'<div class="cd"><div class="em">Đang tải…</div
   return `<div class="cd"><div class="hd"><h2>Off server theo từng bàn</h2><button class="gh dg" type="button" data-a="osall" data-v="1">Tắt tất cả</button><button class="gh" type="button" data-a="osall" data-v="0">Bật tất cả</button></div>
   <div class="s mu" style="line-height:1.6">Bàn nào OFF thì <b>chỉ tool dùng bàn đó</b> không lấy được dự đoán (nhận lỗi 503) — các bàn còn lại chạy bình thường. Server vẫn quét dữ liệu &amp; tính dự đoán; panel của thiết bị đã duyệt và admin chính vẫn xem được. Auto cược LC tự ngừng đặt cược mới khi <b>LC · MD5</b> OFF.</div></div>${OS.games.map(osGame).join('')}`}
 async function osSet(body,msg,okMsg){if(!await ask(msg,'Xác nhận'))return;const j=await api('/api/admin/offserver',body);if(j.ok){OS=j;paint();toast(okMsg)}else toast(j.loi||'Lỗi',1)}
-const TABS=[['ov','Tổng quan','home'],['keys','Key','key'],['mk','Tạo key','plus'],['pv','Thiết bị','dev','devices'],['ac','Auto cược','bet','autocuoc'],['rv','Doanh thu','rev','revenue'],['nt','Thông báo tool','bell','notice'],['os','Off server','pwr','offserver'],['bt','Bot Tele','bot','botcfg'],['bc','Broadcast','mega','broadcast']];
+const TABS=[['ov','Tổng quan','home'],['keys','Key','key'],['mk','Tạo key','plus'],['pv','Thiết bị','dev','devices'],['ac','Auto cược','bet','autocuoc'],['rv','Doanh thu','rev','revenue'],['nt','Thông báo tool','bell','notice'],['cx','Chat LC79','chat','chat'],['ag','Cổng admin','dev','main'],['os','Off server','pwr','offserver'],['bt','Bot Tele','bot','botcfg'],['bc','Broadcast','mega','broadcast']];
 function shell(){const m=isM(),tabs=TABS.filter(t=>!t[3]||can(t[3]));if(!tabs.some(t=>t[0]===V))V='ov';
  $('#app').innerHTML=`<div id="sh"><nav><div class="lg"><i>${I.key}</i>SUNVIW</div>${tabs.map(t=>`<button class="n${V===t[0]?' on':''}" data-v="${t[0]}">${I[t[2]]}<span>${t[1]}</span>${t[0]==='pv'?'<span class="bg" id="pvb" hidden></span>':''}</button>`).join('')}<div class="sp"></div><button class="n" data-a="th">${I.th}<span>Giao diện</span></button><button class="n" data-a="out">${I.out}<span>Đăng xuất</span></button></nav>
  <main><div class="tp"><h1 id="ttl"></h1>${can('offserver')?`<button class="gh" id="osb" type="button" data-a="osgo" aria-label="Off server theo từng bàn"><i class="osd" id="osd"></i><span class="s" id="osl">Server</span></button>`:''}<span class="ch">${m?'Admin chính':'Admin phụ · '+esc(S.name)}</span></div><div id="vw"></div></main></div>`}
@@ -8575,10 +10133,111 @@ function paint(){if(!$('#vw'))return;const t=TABS.find(x=>x[0]===V);$('#ttl').te
  const pend=PV.filter(x=>x.trang_thai==='pending').length,pb=$('#pvb');if(pb){pb.hidden=!pend;pb.textContent=pend}
  const od=$('#osd');if(od&&OS){od.className='osd'+(OS.off?' off':OS.any?' part':'');$('#osl').textContent=OS.off?'Off: tất cả bàn':OS.any?'Off '+OS.n_off+'/'+OS.tables.length+' bàn':'Server online'}
  const f=document.activeElement,keep=f&&f.id==='fq'?f.selectionStart:-1;
- if((V==='bt'||V==='bc')&&$('#vw>.keep')&&$('#vw>.keep').dataset.v===V)return;
+ if((V==='bt'||V==='bc'||V==='cx')&&$('#vw>.keep')&&$('#vw>.keep').dataset.v===V)return;
  if(V==='nt'&&$('#ntf')){ntList();return}
- $('#vw').innerHTML=({ov:vOv,keys:renderKeys,mk:vMk,pv:vPv,ac:vAc,rv:vRv,nt:vNt,os:vOs,bt:vBt,bc:vBc}[V]||vOv)();FL=new Set();if(V==='nt')ntPrev();
+ $('#vw').innerHTML=({ov:vOv,keys:renderKeys,mk:vMk,pv:vPv,ac:vAc,rv:vRv,nt:vNt,cx:vCx,ag:vAg,os:vOs,bt:vBt,bc:vBc}[V]||vOv)();FL=new Set();if(V==='nt')ntPrev();if(V==='cx')cxMount();
  if(keep>=0){const q=$('#fq');if(q){q.focus();q.setSelectionRange(keep,keep)}}}
+/* ── Cổng admin: duyệt thiết bị được mở trang admin (CHỈ admin chính) ── */
+let AG=null,AGL=false;
+async function loadAg(){AGL=true;const j=await api('/api/admin/gate/list');AGL=false;AG=(S&&j.ok)?j:{ok:false,devices:[],loi:j.loi};if(S)paint()}
+const AGS={pending:['wait','Chờ duyệt'],approved:['ok','Đã duyệt'],denied:['ex','Từ chối']};
+function vAg(){if(AG===null&&!AGL)loadAg();const l=(AG&&AG.devices)||[],p=l.filter(x=>x.st==='pending').length;
+ return `<div class="cd"><div class="hd"><h2>Thiết bị được mở trang admin</h2>${p?`<button class="pr sm" data-a="adgall">Duyệt cả ${p} máy chờ</button>`:''}<button class="gh" data-a="adgrf">${I.rf}</button></div>
+ <div class="s mu" style="margin-bottom:10px">Ai mở đường dẫn admin cũng chỉ thấy khung "Đang chờ admin duyệt". Máy được duyệt mới nhận giao diện admin (admin phụ cũng cần máy đã duyệt mới đăng nhập được bằng key). ${AG&&AG.enabled===false?'<b class="noc">Cổng đang TẮT (SUNVIW_ADMIN_GATE=0).</b>':''}</div>
+ ${AG===null?'<div class="em">Đang tải…</div>':l.length?l.map(x=>`<div class="rw" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto"><div><b>${esc(shw(x.hw||x.id))}</b> <span class="bd ${(AGS[x.st]||['',''])[0]}">${esc((AGS[x.st]||['',x.st])[1])}</span><div class="s mu">${esc((x.ua||'').slice(0,70))}</div></div><div class="s mu">IP ${esc(x.ip||'?')}<br>${x.last?ago(x.last):''}${x.dec_by?' · '+esc(x.dec_by):''}</div><div class="ra">${x.st!=='approved'?`<button class="pr sm" data-a="adgok" data-v="${esc(x.id)}">Duyệt</button>`:''}${x.st==='pending'?`<button class="gh sm" data-a="adgno" data-v="${esc(x.id)}">Từ chối</button>`:''}<button class="gh dg sm" data-a="adgrm" data-v="${esc(x.id)}">Gỡ</button></div></div>`).join(''):'<div class="em">Chưa có thiết bị nào.</div>'}</div>`}
+async function agAct(b){const a=b.dataset.a,v=b.dataset.v;
+ if(a==='adgrf'){await loadAg();return toast('Đã làm mới')}
+ let ids,act;
+ if(a==='adgall'){ids=((AG&&AG.devices)||[]).filter(x=>x.st==='pending').map(x=>x.id);act='approve'}
+ else{ids=[v];act=a==='adgok'?'approve':a==='adgno'?'deny':'remove';if(act==='remove'&&!await ask('Gỡ thiết bị này? Máy đó phải xin duyệt lại mới mở được trang admin.','Gỡ'))return}
+ const j=await api('/api/admin/gate/act',{ids,act});if(j.ok){await loadAg();toast('Đã xử lý '+j.n+' thiết bị')}else toast(j.loi||'Lỗi',1)}
+/* ── Chat LC79 tự động (quyền chat) · nhiều tài khoản · tự động theo delay · lịch sử 500 tin ── */
+let CX=null,CXH=[],CXV=-1,CXF={who:'all'},CXFILL=false,CXOFF=0,CXLOAD=false;
+const cxHm=m=>String(Math.floor((m||0)/60)).padStart(2,'0')+':'+String((m||0)%60).padStart(2,'0');
+const CXP=[5,10,20,30,60,300,600,1800,3600],cxSh=s=>s<60?s+'s':s<3600?(s/60)+'p':(s/3600)+'h';
+const CXS={online:['ok','Online'],connecting:['wait','Đang nối'],login:['wait','Đăng nhập'],error:['ex','Lỗi'],off:['','Tắt'],nopw:['ex','Thiếu mật khẩu']};
+function vCx(){return `<div class="keep" data-v="cx">
+ <div class="cd"><div class="hd"><h2>Tài khoản chat</h2><span id="cxst" class="s mu"></span><button class="gh" data-a="cxrf" aria-label="Làm mới">${I.rf}</button></div>
+  <div id="cxacc"><div class="em">Đang tải…</div></div>
+  <div class="tb" style="margin:12px 0 0"><input class="in" id="cxu" maxlength="32" placeholder="Tài khoản LC79" autocomplete="off" spellcheck="false"><input class="in" id="cxp" type="password" maxlength="64" placeholder="Mật khẩu" autocomplete="new-password"><button class="pr" data-a="cxadd">${I.plus} Thêm tk</button></div>
+  <div class="s mu" style="margin-top:6px">Tích ô bên trái tk để bật / tắt tk đó (tk bật sẽ giữ kết nối chat, tự chat và ghi lịch sử). Thêm nhiều tk để cùng nhắn.</div></div>
+ <div class="cd"><div class="hd"><h2>Gửi ngay</h2><select class="in" id="cxfrom"></select></div>
+  <div class="tb"><input class="in" id="cxq" maxlength="300" placeholder="Gõ nội dung rồi Enter để chat…" style="flex:1;min-width:200px" autocomplete="off"><button class="pr" data-a="cxsend">Gửi</button></div>
+  <div class="s mu">Biến: <span class="mono">{gio}</span> <span class="mono">{ngay}</span> <span class="mono">{tk}</span> <span class="mono">{stt}</span> · xoay chữ: <span class="mono">{chào|hello|hi}</span> (mỗi lần gửi chọn ngẫu nhiên 1 từ → các tin không bị trùng y hệt).</div></div>
+ <div class="cd"><div class="hd"><h2>Chat tự động</h2><span id="cxauto"></span></div>
+  <textarea class="in" id="cxm" rows="5" style="width:100%;height:auto;padding:10px 12px;resize:vertical" placeholder="Soạn nội dung — mỗi dòng là 1 tin nhắn…"></textarea>
+  <div class="s mu" style="margin:10px 0 6px">Delay giữa các lượt chat</div>
+  <div class="cp" id="cxpre">${CXP.map(s=>`<button class="cxb" data-a="cxd" data-v="${s}">${cxSh(s)}</button>`).join('')}</div>
+  <div class="tb"><input class="in" id="cxdv" type="number" min="1" step="any" style="width:110px" aria-label="Delay tùy chọn"><select class="in" id="cxdu"><option value="1">giây</option><option value="60">phút</option><option value="3600">giờ</option></select><span class="s mu" style="align-self:center">hoặc tự nhập delay tùy ý (từ 3 giây)</span></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:6px">
+   <label class="s"><span class="mu">Khi có nhiều tài khoản</span><select class="in" id="cxmode" style="${IW}"><option value="all">Mọi tk cùng chat mỗi lượt</option><option value="rotate">Mỗi lượt 1 tk (xoay vòng)</option></select></label>
+   <label class="s"><span class="mu">Thứ tự tin</span><select class="in" id="cxord" style="${IW}"><option value="seq">Theo thứ tự (lặp lại)</option><option value="rand">Ngẫu nhiên</option></select></label>
+   <label class="s"><span class="mu">Tự tắt sau N tin (0 = không)</span><input class="in" id="cxsn" type="number" min="0" max="100000" style="${IW}"></label>
+   <label class="s"><span class="mu">Tự tắt sau N phút (0 = không)</span><input class="in" id="cxsm" type="number" min="0" max="10080" style="${IW}"></label></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px">
+   <label class="s" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cxwin"> Chỉ chat trong khung giờ (giờ VN)</label>
+   <label class="s"><span class="mu">Từ giờ</span><input class="in" id="cxwf" type="time" style="${IW}"></label>
+   <label class="s"><span class="mu">Đến giờ</span><input class="in" id="cxwt" type="time" style="${IW}"></label>
+   <label class="s"><span class="mu">Tối đa N tin / giờ (0 = không giới hạn)</span><input class="in" id="cxmh" type="number" min="0" max="3600" style="${IW}"></label></div>
+  <div class="tb" style="margin-top:10px"><select class="in" id="cxpset" style="min-width:200px"></select><button class="gh" data-a="cxpl">Nạp bộ này</button><button class="gh" data-a="cxps">Lưu nội dung đang soạn thành bộ…</button><button class="gh dg" data-a="cxpd">Xóa bộ</button></div>
+  <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:10px"><label class="s" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cxdiff"> Mỗi tk một tin khác nhau (khi cùng chat)</label><label class="s" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cxconn"> Giữ kết nối chat (để ghi lịch sử người khác chat)</label></div>
+  <div class="da" style="justify-content:space-between"><span class="s mu">Đã bật thì chạy liên tục (kể cả khi server khởi động lại) cho tới khi bạn bấm tắt.</span><span style="display:flex;gap:8px"><button class="gh" data-a="cxsave">Lưu cấu hình</button><button class="pr" id="cxtog" data-a="cxtog">▶ BẬT tự động</button></span></div></div>
+ <div class="cd"><div class="hd"><h2>Lịch sử chat</h2><span class="s mu" id="cxhn"></span><button class="gh" data-a="cxcsv">Xuất CSV</button><button class="gh dg" data-a="cxclr" id="cxclr" hidden>Xóa lịch sử</button></div>
+  <div class="tb"><div class="cp" style="margin:0">${[['all','Tất cả'],['me','Của tôi'],['in','Người khác']].map(x=>`<button class="cxb${CXF.who===x[0]?' on':''}" data-a="cxw" data-v="${x[0]}">${x[1]}</button>`).join('')}</div><input class="in" id="cxfq" placeholder="Tìm trong lịch sử…" style="flex:1;min-width:160px" autocomplete="off"></div>
+  <div id="cxstat" class="s mu" style="margin-bottom:8px"></div>
+  <div id="cxhist" class="cxh"></div></div>
+ <details class="cd" id="cxdbgw" hidden><summary><b>Gỡ lỗi (chỉ admin chính)</b> <span class="s mu">— sự kiện thô server gửi + nhật ký kết nối</span></summary><div id="cxdbg" class="s mono" style="margin-top:10px;word-break:break-all"></div></details></div>`}
+function cxDyn(){if(!CX||V!=='cx'||!$('#cxacc'))return;
+ const ac=CX.accs.filter(a=>a.on),on=ac.filter(a=>a.status==='online').length;
+ $('#cxst').textContent=on+'/'+ac.length+' tk online · phòng '+CX.room;
+ $('#cxacc').innerHTML=CX.accs.map(a=>{const s=CXS[a.status]||['',a.status];return `<div class="cxa"><input type="checkbox" data-cxon="${esc(a.id)}"${a.on?' checked':''} aria-label="Bật tài khoản"><div><div class="kc"><b>${esc(a.user)}</b>${a.nick&&a.nick!==a.user?`<span class="s mu">(${esc(a.nick)})</span>`:''}<span class="bd ${s[0]}">${s[1]}</span>${a.def?'<span class="bd">Mặc định</span>':''}</div><div class="s mu">Đã gửi ${a.sent}${a.fail?' · lỗi '+a.fail:''}${a.last?' · '+esc(ago(a.last)):''}${a.err?' · <span class="noc">'+esc(a.err)+'</span>':''}</div></div><div style="display:flex;gap:6px"><button class="gh" data-a="cxrc" data-v="${esc(a.id)}" title="Kết nối lại">${I.rf}</button>${a.def?'':`<button class="gh dg" data-a="cxdel" data-v="${esc(a.id)}" title="Xóa">${I.del}</button>`}</div></div>`}).join('')||'<div class="em">Chưa có tài khoản.</div>';
+ const fs=$('#cxfrom'),cv=fs.value;fs.innerHTML='<option value="all">Từ tất cả tk đang bật</option>'+ac.map(a=>`<option value="${esc(a.id)}">${esc(a.user)}</option>`).join('');if([...fs.options].some(o=>o.value===cv))fs.value=cv;
+ const ps=$('#cxpset');if(ps){const pv=ps.value,pl=(CX.cfg.presets||[]);ps.innerHTML='<option value="">— Bộ nội dung đã lưu ('+pl.length+') —</option>'+pl.map((p,i)=>`<option value="${i}">${esc(p.n)} (${p.m.length} tin)</option>`).join('');if([...ps.options].some(o=>o.value===pv))ps.value=pv}
+ const au=CX.auto;$('#cxauto').innerHTML=au.on?`<span class="bd ok">ĐANG TỰ ĐỘNG</span> <span class="s mu">đã gửi ${au.run_sent} tin · lượt kế sau <b id="cxcd">…</b>${au.wait?` · <span class="noc">${esc(au.wait)}</span>`:''}</span>`:`<span class="bd">Đang tắt</span>${au.why?` <span class="s mu">(${esc(au.why)})</span>`:''}`;
+ const tg=$('#cxtog');tg.textContent=au.on?'⏹ TẮT tự động':'▶ BẬT tự động';tg.style.background=au.on?'var(--no)':'';
+ const st=CX.stats;$('#cxstat').textContent='Tổng '+st.total+' tin · của tôi '+st.me+' · người khác '+st.in+' · 1 giờ qua '+st.hour+(st.top.length?' · hay chat nhất: '+st.top.map(x=>x[0]+' ('+x[1]+')').join(', '):'');
+ $('#cxclr').hidden=!isM();const dw=$('#cxdbgw');dw.hidden=!(isM()&&CX.debug);
+ if(CX.debug){const d=CX.debug,tm=t=>new Date(t*1000).toLocaleTimeString('vi-VN',{hour12:false});$('#cxdbg').innerHTML='<b>Nhật ký</b><br>'+(d.logs.slice().reverse().map(x=>esc(tm(x.t))+' '+esc(x.m)).join('<br>')||'—')+'<br><br><b>Sự kiện thô gần nhất</b><br>'+(d.raw.slice().reverse().map(x=>esc(tm(x.t))+' ['+esc(x.acc)+'] <b>'+esc(x.ev)+'</b> '+esc(x.body)).join('<br>')||'—')}}
+function cxSetDelay(s){const u=s>=3600&&s%3600===0?3600:s>=60&&s%60===0?60:1;$('#cxdv').value=s/u;$('#cxdu').value=u;cxHi()}
+const cxDel=()=>Math.round((+$('#cxdv').value||0)*(+$('#cxdu').value||1));
+function cxHi(){const s=cxDel();document.querySelectorAll('#cxpre [data-a=cxd]').forEach(b=>b.classList.toggle('on',+b.dataset.v===s))}
+function cxFill(){if(!CX||!$('#cxm'))return;const c=CX.cfg;$('#cxm').value=c.msgs.join('\n');cxSetDelay(c.delay);$('#cxmode').value=c.mode;$('#cxord').value=c.order;$('#cxdiff').checked=!!c.diff;$('#cxsn').value=c.stop_n||0;$('#cxsm').value=c.stop_min||0;$('#cxconn').checked=!!c.conn;$('#cxwin').checked=!!c.win_on;$('#cxwf').value=cxHm(c.win_from);$('#cxwt').value=cxHm(c.win_to);$('#cxmh').value=c.max_hour||0;CXFILL=true}
+const cxBody=()=>({msgs:$('#cxm').value.split('\n').map(x=>x.trim()).filter(Boolean),delay:cxDel(),mode:$('#cxmode').value,order:$('#cxord').value,diff:$('#cxdiff').checked,stop_n:+$('#cxsn').value||0,stop_min:+$('#cxsm').value||0,conn:$('#cxconn').checked,win_on:$('#cxwin').checked,win_from:$('#cxwf').value||'00:00',win_to:$('#cxwt').value||'23:59',max_hour:+$('#cxmh').value||0});
+function cxHist(){const el=$('#cxhist');if(!el)return;const ql=(($('#cxfq')||{}).value||'').toLowerCase(),a=cxVis();
+ $('#cxhn').textContent=a.length+'/'+CXH.length+' tin (giữ tối đa '+(CX?CX.lim.hist:500)+')';const td=new Date().toDateString();
+ el.innerHTML=a.length?a.map(h=>{const d=new Date(h.t*1000),tm=d.toDateString()===td?d.toLocaleTimeString('vi-VN',{hour12:false}):d.toLocaleString('vi-VN',{hour12:false,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  return `<div class="cxr ${h.src}"><span class="tm">${esc(tm)}</span><div><b>${esc(h.nick)}</b>${h.src==='me'?` <span class="bd ${h.ok?'ok':'ex'}">${h.ok?'tôi':'gửi lỗi'}</span>`:''}${CX&&h.room&&h.room!==CX.room?` <span class="bd">${esc(h.room)}</span>`:''}<div class="tx">${esc(h.text)}</div></div></div>`}).join(''):'<div class="em">Chưa có tin nào.</div>'}
+function cxVis(){const ql=(($('#cxfq')||{}).value||'').toLowerCase();return CXH.filter(h=>(CXF.who==='all'||h.src===CXF.who)&&(!ql||(h.nick+' '+h.text).toLowerCase().includes(ql)))}
+async function loadCxH(){const j=await api('/api/admin/chat/history?ver='+CXV);if(S&&j.ok&&!j.same){CXV=j.ver;CXH=j.items;cxHist()}}
+async function loadCx(){if(CXLOAD)return;CXLOAD=true;try{const j=await api('/api/admin/chat');if(!S)return;if(!j.ok){const e=$('#cxacc');if(e&&V==='cx')e.innerHTML=`<div class="em">${esc(j.loi||'Lỗi')}</div>`;return}
+  CX=j;CXOFF=j.now-Date.now()/1000;if(V==='cx'&&$('#cxacc')){if(!CXFILL)cxFill();cxDyn()}await loadCxH()}finally{CXLOAD=false}}
+function cxMount(){CXFILL=false;CXV=-1;if(CX){cxFill();cxDyn();cxHist()}loadCx()}
+async function cxAct(b){const a=b.dataset.a,v=b.dataset.v;
+ if(a==='cxrf'){await loadCx();return toast('Đã làm mới')}
+ if(a==='cxd'){cxSetDelay(+v);return}
+ if(a==='cxpl'){const i=$('#cxpset').value,p=i===''?null:(CX.cfg.presets||[])[+i];if(!p)return toast('Chọn 1 bộ nội dung',1);$('#cxm').value=p.m.join('\n');return toast('Đã nạp "'+p.n+'" — bấm Lưu cấu hình để áp dụng')}
+ if(a==='cxps'){const m=$('#cxm').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!m.length)return toast('Chưa có nội dung để lưu',1);const nm=(prompt('Tên bộ nội dung:')||'').trim();if(!nm)return;b.disabled=true;const j=await api('/api/admin/chat/preset',{act:'save',name:nm,msgs:m});b.disabled=false;if(j.ok){CX=j;cxDyn();toast('Đã lưu bộ "'+nm+'"')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxpd'){const i=$('#cxpset').value,p=i===''?null:(CX.cfg.presets||[])[+i];if(!p)return toast('Chọn 1 bộ để xóa',1);if(!await ask('Xóa bộ nội dung "'+p.n+'"?','Xóa'))return;const j=await api('/api/admin/chat/preset',{act:'delete',name:p.n});if(j.ok){CX=j;cxDyn();toast('Đã xóa')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxw'){CXF.who=v;document.querySelectorAll('[data-a=cxw]').forEach(x=>x.classList.toggle('on',x.dataset.v===v));cxHist();return}
+ if(a==='cxadd'){const u=$('#cxu').value.trim(),p=$('#cxp').value;if(!u||!p)return toast('Nhập tài khoản và mật khẩu',1);b.disabled=true;const j=await api('/api/admin/chat/acc/add',{user:u,pass:p});b.disabled=false;
+  if(j.ok){$('#cxu').value='';$('#cxp').value='';CX=j;cxDyn();toast('Đã thêm '+u+(j.luu?'':' — chưa mã hóa / lưu được (thiếu thư viện cryptography hoặc không ghi được file khóa) nên tk này chỉ lưu trong RAM, restart sẽ mất'),!j.luu)}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxdel'){const x=CX&&CX.accs.find(z=>z.id===v);if(!await ask('Xóa tài khoản '+(x?x.user:'')+' khỏi danh sách chat?','Xóa'))return;const j=await api('/api/admin/chat/acc/delete',{id:v});if(j.ok){CX=j;cxDyn();toast('Đã xóa')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxrc'){const j=await api('/api/admin/chat/acc/reconnect',{id:v});if(j.ok){CX=j;cxDyn();toast('Đang kết nối lại')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxsend'){const t=$('#cxq').value.trim();if(!t)return toast('Chưa nhập nội dung',1);b.disabled=true;const j=await api('/api/admin/chat/send',{text:t,from:$('#cxfrom').value});b.disabled=false;
+  if(j.ok){$('#cxq').value='';CX=Object.assign(CX||{},j);cxDyn();toast('Đã gửi '+j.sent+' tin'+(j.fail?' · lỗi '+j.fail:''),!j.sent);loadCxH()}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxsave'){b.disabled=true;const j=await api('/api/admin/chat/cfg',cxBody());b.disabled=false;if(j.ok){CX=j;cxFill();cxDyn();toast('Đã lưu cấu hình')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxtog'){const on=!(CX&&CX.auto.on);b.disabled=true;
+  if(on){const s=await api('/api/admin/chat/cfg',cxBody());if(!s.ok){b.disabled=false;return toast(s.loi||'Lỗi',1)}}
+  const j=await api('/api/admin/chat/auto',{on});b.disabled=false;if(j.ok){CX=j;if(on)cxFill();cxDyn();toast(on?'Đã BẬT chat tự động':'Đã TẮT chat tự động')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='cxcsv'){const rows=[['thoi_gian','nguon','nick','noi_dung']].concat(cxVis().map(h=>[new Date(h.t*1000).toISOString(),h.src==='me'?'toi':'nguoi_khac',h.nick,h.text]));
+  const u=URL.createObjectURL(new Blob(['\ufeff'+rows.map(x=>x.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='lich-su-chat-lc79.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),2000);return}
+ if(a==='cxclr'){if(!await ask('Xóa toàn bộ lịch sử chat đã lưu?','Xóa hết'))return;const j=await api('/api/admin/chat/history/clear',{});if(j.ok){CX=j;CXV=-1;await loadCxH();cxDyn();toast('Đã xóa lịch sử')}else toast(j.loi||'Lỗi',1)}}
+document.addEventListener('change',async e=>{const t=e.target;if(t.id==='cxdu'){cxHi();return}
+ if(t.dataset&&t.dataset.cxon){const j=await api('/api/admin/chat/acc/toggle',{id:t.dataset.cxon,on:t.checked});if(j.ok){CX=j;cxDyn()}else{toast(j.loi||'Lỗi',1);t.checked=!t.checked}}});
+document.addEventListener('input',e=>{if(e.target.id==='cxfq')cxHist();if(e.target.id==='cxdv')cxHi()});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.shiftKey)return;const id=e.target.id;if(id==='cxq'||id==='cxp'){e.preventDefault();const b=document.querySelector(id==='cxq'?'[data-a=cxsend]':'[data-a=cxadd]');if(b&&!b.disabled)b.click()}});
+setInterval(()=>{const e=$('#cxcd');if(e&&CX&&CX.auto.on){const s=Math.max(0,Math.ceil(CX.auto.next-(Date.now()/1000+CXOFF)));e.textContent=s>=60?Math.floor(s/60)+'p '+(s%60)+'s':s+'s'}},1000);
+setInterval(()=>{if(S&&V==='cx'&&$('#cxacc')&&!document.hidden&&can('chat'))loadCx()},3000);
 /* ── Bot Telegram: giá / link game / cấu hình (quyền botcfg) · Broadcast (quyền broadcast) · phân quyền admin phụ (chỉ admin chính) ── */
 let BCD='';
 const DLB={1:'1 ngày',3:'3 ngày',7:'1 tuần',30:'1 tháng',60:'2 tháng',90:'3 tháng'};
@@ -8648,7 +10307,7 @@ function cbPrev(){const a=+($('#cba')||{}).value||0,u=$('#cbu').value;CF.ba=a;CF
 async function addT(keys,amount,unit){const j=await api('/api/admin/keys/add-time',{keys,amount,unit});
  if(j.ok){for(const k in j.ket_qua){const r=KEYS.find(x=>x.key===k);if(r)Object.assign(r,j.ket_qua[k])}FL=new Set(Object.keys(j.ket_qua));paint();toast('Đã cộng '+norm(j.giay)+' cho '+j.da_cong+' key'+(j.bo_qua?' (bỏ qua '+j.bo_qua+')':''));return true}toast(j.loi||'Lỗi',1);return false}
 async function act(b){const d=b.dataset,a=d.a,k=d.k,w=d.w,v=d.v,tb=d.t;
-  if(a&&a.slice(0,2)==='nt')return ntAct(b);
+  if(a&&a.slice(0,2)==='nt')return ntAct(b);if(a&&a.slice(0,2)==='cx')return cxAct(b);if(a&&a.slice(0,3)==='adg')return agAct(b);
   if(a&&a.slice(0,2)==='tb')return btAct(b);if(a&&a.slice(0,2)==='br')return brAct(b);if(a==='pms')return pmAct(b);
  if(a==='add'){const ok=await addT([k],+d.h,d.u||'hour'),dl=$('#dg');if(ok&&dl.open&&dl.dataset.k===k)openKey(k);return}
  if(a==='badd')return addT([...SEL],1,'hour');
