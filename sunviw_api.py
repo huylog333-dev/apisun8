@@ -417,8 +417,8 @@ SUN_SEND_GAP = 0.6          # giây giữa các message khởi tạo
 
 # ---- AUTO LOGIN: tự đăng nhập + tự thay token ----
 SUNWIN_AUTO_LOGIN = _env_bool("SUNWIN_AUTO_LOGIN", True)
-SUNWIN_USERNAME = os.environ.get("SUNWIN_USERNAME", 'Dark1382')
-SUNWIN_PASSWORD = os.environ.get("SUNWIN_PASSWORD", 'D1382010')
+SUNWIN_USERNAME = os.environ.get("SUNWIN_USERNAME", "")     # không còn gắn cứng tk/mk trong code (sun_login_with_password chưa làm được, tool chạy bằng refreshToken)
+SUNWIN_PASSWORD = os.environ.get("SUNWIN_PASSWORD", "")
 # Địa chỉ API đăng nhập (IDdomainURL của web). Để TRỐNG = tự tìm giống web: cfg.azhkthg1.com/distributor -> acs?command=get-bid -> config.services.id
 SUNWIN_AUTH_URL = os.environ.get("SUNWIN_AUTH_URL", "")
 SUNWIN_HOST_DOMAIN = os.environ.get("SUNWIN_HOST_DOMAIN", "https://cfg.azhkthg1.com/")
@@ -7444,6 +7444,7 @@ class ChAcc:
         self.fstreak = 0                        # số lần gửi lỗi liên tiếp -> tới CH_HEAL_AFTER thì tự nối lại
         self.last_heal = 0.0
         self.rej = 0                            # số lần server từ chối tin liên tiếp (event exception)
+        self.last_text = ""                     # nội dung tin gửi gần nhất (để log khi bị từ chối)
         self.last_rej = 0.0
         self.last_send = 0.0
         self.last_rx = 0.0
@@ -7587,7 +7588,7 @@ class ChAcc:
                     self.joined_once = True
                     self.status, self.err = "online", ""
                     self.ready.set()
-                    _ch_log(f"[{self.user}] đã vào phòng chat")
+                    _ch_log(f"[{self.user}] đã vào phòng chat (phòng={CH_ROOM})")
             elif msg.startswith("41"):                         # server ngắt namespace
                 ws.close()
             elif msg.startswith("44"):                         # connect_error (token sai / hết hạn) -> đăng nhập lại ở vòng sau
@@ -7608,7 +7609,15 @@ class ChAcc:
                     return
                 name = str(ev[0])
                 payload = ev[1] if len(ev) == 2 else ev[1:]
-                if name.lower() in ("exception", "exceptions") or "error" in name.lower() or "fail" in name.lower():
+                if name == "chat-result":                          # server trả lời mỗi tin mình gửi: {"oke": true} = đã lên phòng
+                    _ch_ingest(self, name, payload)                # ghi vào "sự kiện thô" để admin thấy server có xác nhận hay không
+                    if isinstance(payload, dict) and payload.get("oke") is True:
+                        self.rej = 0                               # chỉ khi server XÁC NHẬN mới reset bộ đếm bị từ chối
+                        self.confirmed = getattr(self, "confirmed", 0) + 1
+                    else:
+                        _ch_log(f"[{self.user}] chat-result khác oke:true -> {json.dumps(payload, ensure_ascii=False)[:100]}")
+                        self._rejected()
+                elif name.lower() in ("exception", "exceptions") or "error" in name.lower() or "fail" in name.lower():
                     self.err = f"{name}: {json.dumps(payload, ensure_ascii=False)}"[:120]
                     _ch_log(f"[{self.user}] server {self.err}")
                     try:                                           # chỉ ghi "sự kiện thô" cho admin dò — KHÔNG đưa vào lịch sử (trường "message" sẽ bị nhận nhầm thành 1 tin chat)
@@ -7636,6 +7645,7 @@ class ChAcc:
                     break
         self.sent = max(0, self.sent - 1)
         self.fail += 1
+        _ch_log(f"[{self.user}] tin BỊ TỪ CHỐI · phòng={CH_ROOM} · dài {len(self.last_text)} ký tự · nội dung: {self.last_text[:80]!r}")
         now = time.time()
         self.rej = (self.rej + 1) if now - self.last_rej < 180 else 1
         self.last_rej = now
@@ -7654,6 +7664,7 @@ class ChAcc:
             w = CH_MIN_GAP - (time.time() - self.last_send)
             if w > 0:
                 time.sleep(min(w, CH_MIN_GAP))
+            self.last_text = text
             try:
                 self.ws.send(pkt)
             except Exception as e:  # noqa: BLE001
@@ -7770,12 +7781,14 @@ def _ch_load():
                 user = _ch_clean_user(user)
                 if not user or len(_ch_accs) >= CH_MAX_ACC:
                     continue
+                if any(x.user.lower() == user.lower() for x in _ch_accs.values()):
+                    continue                                 # trùng tên tk (vd tk mặc định + tk thêm tay cùng Dark1382) -> chỉ nạp 1 lần, tránh 2 kết nối / gửi mỗi tin 2 lần
                 a = ChAcc(r["id"], user, pw, r.get("on") is not False, dflt, str(r.get("by") or "")[:40])
                 _ch_accs[a.id] = a
                 _ch_order.append(a.id)
             except Exception:  # noqa: BLE001
                 continue
-    if not any(a.default for a in _ch_accs.values()):
+    if not any(a.default for a in _ch_accs.values()) and not any(x.user.lower() == CH_DEF_USER.lower() for x in _ch_accs.values()):
         a = ChAcc("def00000", CH_DEF_USER, CH_DEF_PASS, True, True, "")
         _ch_accs[a.id] = a
         _ch_order.insert(0, a.id)
@@ -13790,7 +13803,7 @@ def _sec_report():
     if AB_SAVE_PW and not _ab_fernet():
         w.append("AUTOBET_SAVE_PW=1 nhung thieu SUNVIW_SECRET (>= 24 ky tu) hoac thu vien cryptography -> mat khau LC79 se KHONG duoc luu xuong dia")
     if SUNWIN_ENABLED:
-        _miss = [k for k in ("SUNWIN_WS_URL", "SUNWIN_INFO", "SUNWIN_SIGNATURE", "SUNWIN_USERNAME", "SUNWIN_PASSWORD", "SUNWIN_REFRESH_TOKEN") if not os.environ.get(k)]
+        _miss = [k for k in ("SUNWIN_WS_URL", "SUNWIN_INFO", "SUNWIN_SIGNATURE", "SUNWIN_REFRESH_TOKEN") if not os.environ.get(k)]
         if _miss:
             w.append("Sun.Win: chua dat " + " / ".join(_miss) + " -> token / tai khoan Sun.Win dang nam trong code (nen chuyen sang Railway Variables)")
     if not (os.environ.get("LC_MD5_API_URL") or os.environ.get("TELE68_API_URL")) or not os.environ.get("LC_HU_API_URL"):
