@@ -7112,12 +7112,26 @@ def _ch_http(method, url, params=None, jwt=None, body=None, timeout=12):
     return st, js, raw
 
 
+def _ch_jwt_keys(jwt):
+    """Tên các claim trong JWT (KHÔNG lấy giá trị) — để so JWT trên Railway với JWT chạy ở máy."""
+    try:
+        p = jwt.split(".")[1]
+        return sorted(json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).keys())
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _ch_login(username, password):
     """Đăng nhập LC79 -> (jwt, nick, lỗi). jwt = "" nếu thất bại."""
     pw_md5 = hashlib.md5(password.encode("utf-8")).hexdigest()
     access_token, nick = "", username
     try:                                                         # BƯỚC 1: accessToken + nickName
-        st, g, _ = _ch_http("GET", "https://apifo88daigia.tele68.com/api", {"c": "3", "un": username, "pw": pw_md5, **CH_P, "at": ""})
+        st, g, raw1 = _ch_http("GET", "https://apifo88daigia.tele68.com/api", {"c": "3", "un": username, "pw": pw_md5, **CH_P, "at": ""})
+        if not (st == 200 and isinstance(g, dict) and g.get("accessToken")):
+            # TRƯỚC ĐÂY chỗ này im lặng bỏ qua -> JWT dự phòng (không có accessToken) vẫn vào được phòng nhưng gửi tin bị 400 "Send Message Error".
+            # Rất hay xảy ra khi chạy trên Railway (IP datacenter bị nhà cái / Cloudflare chặn), còn chạy ở máy (IP nhà) thì bước 1 vẫn qua.
+            _snip = " ".join((raw1 or "")[:70].split())
+            _ch_log(f"[{username}] ⚠ bước 1 (lấy accessToken) THẤT BẠI: HTTP {st} · {_snip}")
         if st == 200 and isinstance(g, dict):
             access_token = g.get("accessToken") or ""
             sk = g.get("sessionKey") or ""
@@ -7131,8 +7145,8 @@ def _ch_login(username, password):
                     pass
             if nick == username:
                 nick = g.get("nickName") or g.get("username") or username
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        _ch_log(f"[{username}] ⚠ bước 1 (lấy accessToken) lỗi mạng: {type(e).__name__}")
     full = {"username": username, "password": password, "nickName": nick, "accessToken": access_token, "isLogin": bool(access_token), "money": 0}   # BƯỚC 2: JWT
     for body in ([{"nickName": nick, "accessToken": access_token}] if access_token else []) + [full]:
         try:
@@ -7141,6 +7155,7 @@ def _ch_login(username, password):
             return "", nick, f"Không kết nối được LC79 ({type(e).__name__})"
         if st == 200 and isinstance(d, dict) and d.get("token"):
             remote = d.get("remoteLoginResp") or {}
+            _ch_log(f"[{username}] đăng nhập OK · accessToken={'có' if access_token else 'KHÔNG (JWT dự phòng, có thể không chat được)'} · claim JWT: {','.join(_ch_jwt_keys(d['token']))[:90]}")
             return d["token"], remote.get("nickName", nick), ""
     return "", nick, "Sai tên đăng nhập / mật khẩu (hoặc LC79 từ chối đăng nhập)"
 
@@ -7428,6 +7443,8 @@ class ChAcc:
         self.sent = self.fail = 0
         self.fstreak = 0                        # số lần gửi lỗi liên tiếp -> tới CH_HEAL_AFTER thì tự nối lại
         self.last_heal = 0.0
+        self.rej = 0                            # số lần server từ chối tin liên tiếp (event exception)
+        self.last_rej = 0.0
         self.last_send = 0.0
         self.last_rx = 0.0
         self.ping_to = 55.0
@@ -7501,9 +7518,7 @@ class ChAcc:
                     time.sleep(0.5)
                 continue
             self.status = "connecting"
-            hdr = ["User-Agent: " + CH_UA]
-            if not self.noauth:
-                hdr.append("Authorization: Bearer " + jwt)
+            hdr = ["User-Agent: " + CH_UA, "Authorization: Bearer " + jwt]      # luôn kèm token — nối ẩn danh thì đọc được phòng nhưng gửi tin sẽ bị 400
             ws = _wsl.WebSocketApp(CH_WS_URL, header=hdr, on_message=self._on_msg, on_error=self._on_err, on_close=self._on_close)
             self.ws = ws
             self.last_rx = time.time()
@@ -7519,8 +7534,7 @@ class ChAcc:
             if self.joined_once:
                 fails = 0
             else:
-                fails += 1
-                self.noauth = not self.noauth
+                fails += 1                                       # vào phòng thất bại -> vòng sau (fails >= 2) tự đăng nhập lại lấy JWT mới
             time.sleep(min(2.0 + fails, 10.0))
         if gen == self.gen:
             self.status = "off"
@@ -7562,10 +7576,10 @@ class ChAcc:
                     self.ping_to = min(120.0, max(30.0, (float(o.get("pingInterval", 25000)) + float(o.get("pingTimeout", 20000))) / 1000.0 + 10.0))
                 except Exception:  # noqa: BLE001
                     pass
-                if self.noauth or not self.jwt:
-                    ws.send("40" + CH_NS + ",")
-                else:
-                    ws.send("40" + CH_NS + "," + json.dumps({"token": self.jwt}, separators=(",", ":")))
+                if not self.jwt:                                   # không có token -> không vào ẩn danh, đóng để vòng lặp đăng nhập lại
+                    ws.close()
+                    return
+                ws.send("40" + CH_NS + "," + json.dumps({"token": self.jwt}, separators=(",", ":")))
             elif msg == "2":                                   # ping -> pong
                 ws.send("3")
             elif msg.startswith("40"):                         # đã vào namespace
@@ -7594,14 +7608,41 @@ class ChAcc:
                     return
                 name = str(ev[0])
                 payload = ev[1] if len(ev) == 2 else ev[1:]
-                if "error" in name.lower() or "fail" in name.lower():
+                if name.lower() in ("exception", "exceptions") or "error" in name.lower() or "fail" in name.lower():
                     self.err = f"{name}: {json.dumps(payload, ensure_ascii=False)}"[:120]
                     _ch_log(f"[{self.user}] server {self.err}")
+                    try:                                           # chỉ ghi "sự kiện thô" cho admin dò — KHÔNG đưa vào lịch sử (trường "message" sẽ bị nhận nhầm thành 1 tin chat)
+                        _ch_raw.append({"t": int(time.time()), "acc": self.user, "ev": name[:40], "body": json.dumps(payload, ensure_ascii=False)[:400]})
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self._rejected()
                 else:
                     _ch_ingest(self, name, payload)
         except Exception as e:  # noqa: BLE001
             if DEBUG_CH:
                 _ch_log(f"[{self.user}] lỗi xử lý gói: {type(e).__name__}: {e}")
+
+    def _rejected(self):
+        """Server báo lỗi sau khi gửi (vd {"status":400,"message":"Send Message Error"}): tin gần nhất KHÔNG lên phòng.
+        Trước đây bị tính là "đã gửi" nên chat tự động cứ chạy mà không tin nào lên + không bao giờ tự sửa.
+        Giờ: đánh dấu tin lỗi, đếm lỗi; lỗi liên tiếp -> bỏ JWT cũ, đăng nhập lại từ đầu và nối lại."""
+        with _ch_lock:
+            for it in reversed(_ch_hist):
+                if it.get("src") == "me" and it.get("acc") == self.id and it.get("ok"):
+                    if time.time() - it.get("t", 0) <= 30:
+                        it["ok"] = False
+                        _ch_hist_ver[0] += 1
+                        _ch_hist_dirty[0] = True
+                    break
+        self.sent = max(0, self.sent - 1)
+        self.fail += 1
+        now = time.time()
+        self.rej = (self.rej + 1) if now - self.last_rej < 180 else 1
+        self.last_rej = now
+        if self.rej >= CH_HEAL_AFTER and time.time() - self.last_heal > 60:
+            self.last_heal, self.rej = time.time(), 0
+            _ch_log(f"[{self.user}] server từ chối tin {CH_HEAL_AFTER} lần liên tiếp — đăng nhập lại từ đầu")
+            threading.Thread(target=self.reconnect, daemon=True).start()
 
     # ── gửi ──
     def send(self, text):
