@@ -767,7 +767,7 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
     # AF: bẻ final riêng
-        "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,   # bộ backtest 300 ván (ALL cao nhất + ALL nhiều ván nhất): KHÔNG bẻ final chế độ nào
+        "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,   # bộ backtest 300 ván (ALL cao nhất + ALL nhiều ván nhất): KHÔNG bẻ final chế độ nào
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
 })))
@@ -6945,7 +6945,7 @@ def api_admin_notice_delete():
 # 💬 AUTO CHAT LC79 — gộp từ lc79_chat.py · tab "Chat LC79" ở panel admin (/api/admin) · quyền "chat"
 #    · Admin CHÍNH luôn dùng được; admin phụ chỉ dùng khi admin chính tích quyền "chat" (tab Key -> bấm key admin phụ).
 #    · Tài khoản mặc định gắn cứng (đã CHE bằng XOR+base64 trong code — không còn dạng chữ thường; đổi bằng biến môi trường LC79CHAT_USER / LC79CHAT_PASS. Ai có file code vẫn giải được -> muốn an toàn thật hãy đặt biến môi trường rồi xóa 2 chuỗi _CH_DEF_*_MASK).
-#    · Thêm được NHIỀU tài khoản cùng chat. TÀI KHOẢN + MẬT KHẨU tk thêm sau được MÃ HÓA (Fernet) trước khi ghi file: khóa lấy từ SUNVIW_SECRET (>= 24 ký tự) nếu có, không thì tự sinh file khóa riêng (LC79CHAT_KEY_PATH, quyền 600) — không còn lưu chữ thường nào.
+#    · Thêm được NHIỀU tài khoản cùng chat (tối đa 50, đổi bằng LC79CHAT_MAX_ACC; delay tối thiểu 1 giây, mỗi lượt gửi SONG SONG từ mọi tk; nối tk cách nhau LC79CHAT_START_GAP giây). TÀI KHOẢN + MẬT KHẨU tk thêm sau được MÃ HÓA (Fernet) trước khi ghi file: khóa lấy từ SUNVIW_SECRET (>= 24 ký tự) nếu có, không thì tự sinh file khóa riêng (LC79CHAT_KEY_PATH, quyền 600) — không còn lưu chữ thường nào.
 #      Admin phụ chỉ thấy tên tk DẠNG CHE (vd Da****82) với tk không phải do mình thêm; mật khẩu KHÔNG BAO GIỜ trả ra API. Lịch sử chỉ lưu id nội bộ của tk, không lưu tên đăng nhập.
 #    · Mở rộng: khung giờ chat (giờ VN) · giới hạn N tin / giờ · tự nối lại khi gửi lỗi liên tiếp · lưu nhiều bộ nội dung (preset) để nạp nhanh.
 #    · Chat tự động: nội dung (mỗi dòng 1 tin) + delay (5s/10s/20s/30s/1p/5p/10p… hoặc tự nhập) — đã BẬT thì chạy liên tục (kể cả khi server restart) cho tới khi admin TẮT.
@@ -6980,11 +6980,14 @@ def _ch_unmask(b64):
 CH_DEF_USER = (os.environ.get("LC79CHAT_USER") or _ch_unmask(_CH_DEF_USER_MASK)).strip()
 CH_DEF_PASS = os.environ.get("LC79CHAT_PASS") or _ch_unmask(_CH_DEF_PASS_MASK)
 CH_HIST_KEEP = 500                  # số tin giữ trong lịch sử
-CH_MIN_GAP = 1.2                    # giây tối thiểu giữa 2 tin CỦA CÙNG 1 TÀI KHOẢN (gửi dồn quá nhanh dễ bị server chặn / khóa chat)
-CH_MAX_ACC = 10                     # số tài khoản tối đa
+CH_MIN_GAP = max(0.0, min(5.0, _env_num("LC79CHAT_MIN_GAP", 0.9, float)))   # giây tối thiểu giữa 2 tin CỦA CÙNG 1 TÀI KHOẢN (< delay tối thiểu 1s để không làm trễ lượt; gửi dồn quá nhanh dễ bị server chặn / khóa chat)
+CH_MAX_ACC = max(1, min(100, _env_num("LC79CHAT_MAX_ACC", 50, int)))   # số tài khoản tối đa (trước là 10, nay 50; đổi bằng biến môi trường LC79CHAT_MAX_ACC)
+CH_START_GAP = max(0.0, min(5.0, _env_num("LC79CHAT_START_GAP", 0.4, float)))  # giây nghỉ giữa 2 tk khi nối hàng loạt (tránh 50 tk cùng đăng nhập LC79 một lúc)
 CH_MAX_MSGS = 50                    # số tin tối đa trong danh sách chat tự động
 CH_MSG_MAX = 300                    # độ dài tối đa 1 tin
-CH_DELAY_MIN, CH_DELAY_MAX = 3, 86400
+CH_DELAY_MIN, CH_DELAY_MAX = 1, 86400                                  # delay tối thiểu 1 giây (trước là 3)
+CH_REJ_STOP = max(0, _env_num("LC79CHAT_REJ_STOP", 10, int))            # chat tự động tự TẮT khi server từ chối N tin liền nhau mà không tin nào được nhận (0 = không tự tắt)
+_ch_rejrun = [0]                                                        # số tin bị từ chối liên tiếp (mọi tk) — có tin được xác nhận thì về 0
 _CH_ID_RE = re.compile(r"[0-9a-f]{8}")
 
 _ch_lock = threading.RLock()
@@ -7184,16 +7187,18 @@ def _ch_clean_user(s):
 
 
 def _ch_render(t, acc=None, n=0):
-    """Thay biến: {gio} {ngay} (giờ VN) · {tk} (nick tk gửi) · {stt} (số thứ tự tin) · xoay chữ {a|b|c} (mỗi lần chọn ngẫu nhiên 1 từ — giúp các tin không bị trùng y hệt)."""
+    """Thay biến: {gio} {ngay} (giờ VN) · {tk} (nick tk gửi) · {stt} (số thứ tự tin) · {so:a-b} (số ngẫu nhiên từ a đến b, vd {so:10-99}) ·
+    xoay chữ {a|b|c} (mỗi lần chọn ngẫu nhiên 1 từ — giúp các tin không bị trùng y hệt)."""
     t0 = time.gmtime(time.time() + 7 * 3600)
     t = t.replace("{gio}", time.strftime("%H:%M:%S", t0)).replace("{ngay}", time.strftime("%d/%m/%Y", t0))
     t = t.replace("{stt}", str(n)).replace("{tk}", (acc.nick if acc else "") or "")
+    t = re.sub(r"\{so:(\d{1,9})-(\d{1,9})\}", lambda m: str(_random.randint(min(int(m.group(1)), int(m.group(2))), max(int(m.group(1)), int(m.group(2))))), t)
     t = re.sub(r"\{([^{}|]+(?:\|[^{}|]+)+)\}", lambda m: _random.choice(m.group(1).split("|")), t)
     return _ch_clean_line(t)[:CH_MSG_MAX]
 
 
 def _ch_cfg_default():
-    return {"msgs": [], "delay": 30, "mode": "all", "order": "seq", "diff": False, "stop_n": 0, "stop_min": 0, "conn": True,
+    return {"msgs": [], "delay": 30, "delay_max": 0, "mode": "all", "order": "seq", "diff": False, "stop_n": 0, "stop_min": 0, "conn": True,
             "win_on": False, "win_from": 480, "win_to": 1320, "max_hour": 0, "presets": []}
 
 
@@ -7240,6 +7245,15 @@ def _ch_clean_cfg(b, base):
         if d is None:
             return None, f"delay từ {CH_DELAY_MIN} giây đến 24 giờ"
         cfg["delay"] = int(round(d))
+    if "delay_max" in b:                                                   # delay NGẪU NHIÊN: mỗi lượt chờ ngẫu nhiên trong [delay, delay_max] giây (0 = cố định) — nhìn "người" hơn, ít bị bắt nhịp
+        dm = _nt_num(b["delay_max"], 0, CH_DELAY_MAX)
+        if dm is None:
+            return None, "delay ngẫu nhiên tối đa từ 0 (tắt) đến 24 giờ"
+        cfg["delay_max"] = int(round(dm))
+        if cfg["delay_max"] and cfg["delay_max"] <= cfg["delay"]:
+            return None, "delay ngẫu nhiên tối đa phải lớn hơn delay tối thiểu (hoặc để 0)"
+    elif cfg.get("delay_max") and cfg["delay_max"] <= cfg["delay"]:         # chỉ đổi delay mà delay_max cũ thành vô lý -> tắt random thay vì báo lỗi
+        cfg["delay_max"] = 0
     if "mode" in b:
         if b["mode"] not in ("all", "rotate"):
             return None, "chế độ tài khoản không hợp lệ"
@@ -7613,6 +7627,7 @@ class ChAcc:
                     _ch_ingest(self, name, payload)                # ghi vào "sự kiện thô" để admin thấy server có xác nhận hay không
                     if isinstance(payload, dict) and payload.get("oke") is True:
                         self.rej = 0                               # chỉ khi server XÁC NHẬN mới reset bộ đếm bị từ chối
+                        _ch_rejrun[0] = 0
                         self.confirmed = getattr(self, "confirmed", 0) + 1
                     else:
                         _ch_log(f"[{self.user}] chat-result khác oke:true -> {json.dumps(payload, ensure_ascii=False)[:100]}")
@@ -7645,6 +7660,7 @@ class ChAcc:
                     break
         self.sent = max(0, self.sent - 1)
         self.fail += 1
+        _ch_rejrun[0] += 1
         _ch_log(f"[{self.user}] tin BỊ TỪ CHỐI · phòng={CH_ROOM} · dài {len(self.last_text)} ký tự · nội dung: {self.last_text[:80]!r}")
         now = time.time()
         self.rej = (self.rej + 1) if now - self.last_rej < 180 else 1
@@ -7682,7 +7698,7 @@ class ChAcc:
             self.last_send = time.time()
         with _ch_lock:
             _ch_own_pend.append((text, self.last_send))
-            del _ch_own_pend[:-50]
+            del _ch_own_pend[:-max(50, CH_MAX_ACC * 8)]            # đủ chứa tin của hết các tk trong vài lượt liền (50 tk × delay 1s) để vẫn nhận ra bản dội lại
         _ch_hist_add("me", self.nick, text, acc=self.id)
         return True, "đã gửi"
 
@@ -7741,7 +7757,7 @@ def _ch_save(force=False):
 
 
 def _ch_auto_default():
-    return {"on": False, "next": 0.0, "since": 0, "run_sent": 0, "ptr": 0, "rot": 0, "stop_n": 0, "stop_at": 0, "why": "", "wait": ""}
+    return {"on": False, "next": 0.0, "since": 0, "run_sent": 0, "ptr": 0, "rot": 0, "stop_n": 0, "stop_at": 0, "why": "", "wait": "", "last_m": -1}
 
 
 def _ch_load():
@@ -7822,6 +7838,53 @@ def ch_is_leader():
     return _ch_leader["ok"]
 
 
+def _ch_start_many(accs):
+    """Nối nhiều tk: 3 tk đầu nối ngay, các tk còn lại cách nhau CH_START_GAP giây (trong 1 luồng nền) — 50 tk không cùng đăng nhập LC79 một lúc nên ít bị chặn / quá tải."""
+    accs = list(accs)
+    for a in accs[:3]:
+        a.start()
+    rest = accs[3:]
+    if not rest:
+        return
+    if not CH_START_GAP:
+        for a in rest:
+            a.start()
+        return
+
+    def _run():
+        for a in rest:
+            time.sleep(CH_START_GAP)
+            try:
+                a.start()
+            except Exception as e:  # noqa: BLE001
+                _ch_log(f"nối tk lỗi: {type(e).__name__}: {e}")
+
+    threading.Thread(target=_run, daemon=True, name="lc79-chat-start").start()
+
+
+def _ch_send_batch(plan, n0=0, wait=20.0):
+    """Gửi 1 lượt SONG SONG: plan = [(tk, nội dung)] -> list bool (True = đã gửi).
+    Trước đây gửi lần lượt, mỗi tk cách 0.4s => 50 tk mất ~20s/lượt, delay 1 giây không thể đúng. Mỗi tk có khóa gửi + CH_MIN_GAP riêng nên chạy song song vẫn an toàn."""
+    res = [False] * len(plan)
+
+    def one(i, a, m):
+        try:
+            res[i] = bool(a.send(_ch_render(m, a, n0 + i + 1))[0])
+        except Exception as e:  # noqa: BLE001
+            _ch_log(f"gửi lỗi: {type(e).__name__}: {e}")
+
+    if len(plan) == 1:
+        one(0, *plan[0])
+        return res
+    ths = [threading.Thread(target=one, args=(i, a, m), daemon=True, name="lc79-chat-tx") for i, (a, m) in enumerate(plan)]
+    for t in ths:
+        t.start()
+    end = time.time() + wait
+    for t in ths:
+        t.join(max(0.0, end - time.time()))
+    return res
+
+
 def ch_boot():
     """Gọi 1 lần (ensure_poller / lần đầu admin mở tab chat): nạp dữ liệu, nối WebSocket các tk đang bật, chạy bộ hẹn giờ chat tự động."""
     if _ch_boot_done[0]:
@@ -7834,8 +7897,7 @@ def ch_boot():
             return
         _ch_load()
         if _ch_state["cfg"]["conn"]:
-            for a in _ch_order_accs():
-                a.start()
+            _ch_start_many(_ch_order_accs())
         threading.Thread(target=_ch_sched_loop, daemon=True, name="lc79-chat-sched").start()
         atexit.register(lambda: (_ch_save(True), _ch_save_hist()))
         if _ch_state["auto"]["on"]:
@@ -7855,15 +7917,31 @@ def _ch_auto_set(on):
         if on:
             if not cfg["msgs"]:
                 return False, "chưa có nội dung chat tự động (mỗi dòng 1 tin)"
-            au.update(on=True, since=int(now), next=now, run_sent=0, ptr=0, rot=0, why="", stop_n=cfg["stop_n"], stop_at=int(now + cfg["stop_min"] * 60) if cfg["stop_min"] else 0)
+            _ch_rejrun[0] = 0
+            au.update(on=True, since=int(now), next=now, run_sent=0, ptr=0, rot=0, why="", last_m=-1, stop_n=cfg["stop_n"], stop_at=int(now + cfg["stop_min"] * 60) if cfg["stop_min"] else 0)
             if not cfg["conn"]:                                    # bật tự động mà đang tắt kết nối -> tự bật kết nối
                 cfg["conn"] = True
-                for a in _ch_order_accs():
-                    a.start()
+                _ch_start_many(_ch_order_accs())
         else:
             au.update(on=False, why="admin tắt")
     _ch_save(True)
     return True, ""
+
+
+def _ch_rand_idx(n, k, avoid=-1):
+    """k chỉ số tin ngẫu nhiên trong n tin: không trùng nhau trong cùng 1 lượt (nếu đủ tin) và tin đầu KHÔNG trùng tin cuối của lượt trước (avoid)."""
+    pool = list(range(n))
+    _random.shuffle(pool)
+    if n > 1 and pool[0] == avoid:
+        j = _random.randrange(1, n)
+        pool[0], pool[j] = pool[j], pool[0]
+    return [pool[i % n] for i in range(k)]
+
+
+def _ch_next_delay(cfg):
+    """Delay tới lượt kế: cố định, hoặc ngẫu nhiên trong [delay, delay_max] nếu có đặt delay_max."""
+    d, dm = cfg["delay"], int(cfg.get("delay_max") or 0)
+    return _random.uniform(d, dm) if dm > d else d
 
 
 def _ch_tick():
@@ -7874,6 +7952,10 @@ def _ch_tick():
         msgs = list(cfg["msgs"])
         if au["stop_at"] and now >= au["stop_at"]:
             return _ch_auto_stop("hết giờ hẹn")
+        n_on = sum(1 for a in _ch_accs.values() if a.on and a.ready.is_set())
+        rej_lim = max(CH_REJ_STOP, 2 * n_on) if CH_REJ_STOP else 0      # nhiều tk gửi cùng lượt => 1 lượt bị từ chối hết đã là N tin: ngưỡng tối thiểu = 2 lượt (không dừng oan khi có 50 tk)
+        if rej_lim and _ch_rejrun[0] >= rej_lim:                        # server từ chối liên tiếp mà không nhận được tin nào -> dừng, khỏi spam + khỏi bị khóa thêm
+            return _ch_auto_stop(f"server từ chối {_ch_rejrun[0]} tin liên tiếp (có thể bị khóa chat / delay quá nhanh) — tăng delay rồi bật lại")
         if au["stop_n"] and au["run_sent"] >= au["stop_n"]:
             return _ch_auto_stop(f"đã gửi đủ {au['stop_n']} tin")
         if not msgs:
@@ -7895,7 +7977,7 @@ def _ch_tick():
             au["next"], au["wait"] = now + 3.0, "chưa có tk nào online"
             return
         au["wait"] = ""
-        au["next"] = now + cfg["delay"]
+        au["next"] = now + _ch_next_delay(cfg)
         if cfg["mode"] == "rotate":
             targets = [accs[au["rot"] % len(accs)]]
             au["rot"] += 1
@@ -7904,26 +7986,23 @@ def _ch_tick():
         if room is not None and len(targets) > room:
             targets = targets[:room]
         base = au["ptr"]
-        one = _random.choice(msgs) if cfg["order"] == "rand" else msgs[base % len(msgs)]
         plan = []
-        for i, a in enumerate(targets):
-            if cfg["diff"]:
-                m = _random.choice(msgs) if cfg["order"] == "rand" else msgs[(base + i) % len(msgs)]
-            else:
-                m = one
-            plan.append((a, m))
+        if cfg["order"] == "rand":                                    # ngẫu nhiên nhưng KHÔNG lặp lại tin vừa gửi, và các tk trong cùng lượt không trùng tin nhau (nếu đủ tin)
+            idx = _ch_rand_idx(len(msgs), len(targets) if cfg["diff"] else 1, au.get("last_m", -1))
+            au["last_m"] = idx[-1]
+            for i, a in enumerate(targets):
+                plan.append((a, msgs[idx[i] if cfg["diff"] else idx[0]]))
+        else:
+            for i, a in enumerate(targets):
+                plan.append((a, msgs[(base + (i if cfg["diff"] else 0)) % len(msgs)]))
         au["ptr"] = base + (len(targets) if cfg["diff"] else 1)
         n0 = au["run_sent"]
-    sent = 0
-    for i, (a, m) in enumerate(plan):
-        if i:
-            time.sleep(0.4)
-        ok, _info = a.send(_ch_render(m, a, n0 + sent + 1))
-        if ok:
-            sent += 1
-            with _ch_lock:
-                _ch_auto_ts.append(time.time())
+    res = _ch_send_batch(plan, n0)                                    # gửi song song cả lượt (trước: lần lượt cách 0.4s/tk => 50 tk trễ ~20s)
+    sent = sum(1 for ok in res if ok)
     with _ch_lock:
+        now2 = time.time()
+        for _ in range(sent):
+            _ch_auto_ts.append(now2)
         au["run_sent"] += sent
     _ch_save()
 
@@ -7931,7 +8010,7 @@ def _ch_tick():
 def _ch_sched_loop():
     last = 0.0
     while True:
-        time.sleep(0.5)
+        time.sleep(0.1)                                               # nhịp kiểm tra 0.1s (trước 0.5s) để delay 1 giây không bị lệch
         try:
             _ch_tick()
             now = time.time()
@@ -7964,7 +8043,7 @@ def _ch_view(s):
     now = time.time()
     with _ch_lock:
         out = {"ok": True, "now": now, "room": CH_ROOM, "cfg": dict(_ch_state["cfg"]), "auto": dict(_ch_state["auto"]), "accs": [a.view(mask=(s["r"] != "main" and a.by != s["n"])) for a in _ch_order_accs()],
-               "lim": {"delay": [CH_DELAY_MIN, CH_DELAY_MAX], "msgs": CH_MAX_MSGS, "msg_len": CH_MSG_MAX, "acc": CH_MAX_ACC, "hist": CH_HIST_KEEP},
+               "lim": {"delay": [CH_DELAY_MIN, CH_DELAY_MAX], "rej_stop": CH_REJ_STOP, "msgs": CH_MAX_MSGS, "msg_len": CH_MSG_MAX, "acc": CH_MAX_ACC, "hist": CH_HIST_KEEP},
                "save_pw": bool(_ch_fernets())}
         hist = list(_ch_hist)
     cnt = _collections.Counter(h["nick"] for h in hist if h["src"] == "in")
@@ -8023,17 +8102,16 @@ def api_admin_chat_send():
         accs = [a for a in accs if a.id == frm]
     if not accs:
         return _ch_bad("không có tài khoản nào đang online để gửi", 409)
-    sent = fail = 0
-    for i, a in enumerate(accs):
-        ok, _info = a.send(_ch_render(text, a, i + 1))
-        sent, fail = sent + (1 if ok else 0), fail + (0 if ok else 1)
+    res = _ch_send_batch([(a, text) for a in accs])                    # song song: gửi từ 50 tk không phải chờ lần lượt
+    sent = sum(1 for ok in res if ok)
+    fail = len(res) - sent
     _audit("chat_send", by=s["n"], sent=sent, fail=fail, text=text[:40])
     return _json(dict(_ch_view(s), sent=sent, fail=fail))
 
 
 @app.route("/api/admin/chat/cfg", methods=["POST"])
 def api_admin_chat_cfg():
-    """Lưu cấu hình chat tự động: {"msgs": [...], "delay": giây, "mode": "all"|"rotate", "order": "seq"|"rand", "diff": bool, "stop_n": int, "stop_min": int, "conn": bool}."""
+    """Lưu cấu hình chat tự động: {"msgs": [...], "delay": giây (tối thiểu 1), "delay_max": giây (0 = cố định; > delay = random trong khoảng), "mode": "all"|"rotate", "order": "seq"|"rand", "diff": bool, "stop_n": int, "stop_min": int, "conn": bool}."""
     s, err = _ch_need()
     if err:
         return err
@@ -8056,10 +8134,13 @@ def api_admin_chat_cfg():
             if not cfg["msgs"]:
                 _ch_auto_stop("danh sách tin trống")
     if cfg["conn"] != was_conn:
-        for a in _ch_order_accs():
-            (a.start() if cfg["conn"] else a.halt())
+        if cfg["conn"]:
+            _ch_start_many(_ch_order_accs())
+        else:
+            for a in _ch_order_accs():
+                a.halt()
     _ch_save(True)
-    _audit("chat_cfg", by=s["n"], delay=cfg["delay"], n=len(cfg["msgs"]), mode=cfg["mode"])
+    _audit("chat_cfg", by=s["n"], delay=cfg["delay"], delay_max=cfg.get("delay_max", 0), n=len(cfg["msgs"]), mode=cfg["mode"])
     return _json(_ch_view(s))
 
 
@@ -8084,7 +8165,7 @@ def api_admin_chat_acc_add():
     s, err = _ch_need()
     if err:
         return err
-    if not _rate_ok(f"chacc:{s['sh']}", 10):
+    if not _rate_ok(f"chacc:{s['sh']}", 30):                           # nâng từ 10 -> 30 / phút để thêm đủ 50 tk không bị chặn
         return _too_many()
     b = request.get_json(silent=True)
     if not isinstance(b, dict):
@@ -10208,24 +10289,26 @@ async function agAct(b){const a=b.dataset.a,v=b.dataset.v;
 /* ── Chat LC79 tự động (quyền chat) · nhiều tài khoản · tự động theo delay · lịch sử 500 tin ── */
 let CX=null,CXH=[],CXV=-1,CXF={who:'all'},CXFILL=false,CXOFF=0,CXLOAD=false;
 const cxHm=m=>String(Math.floor((m||0)/60)).padStart(2,'0')+':'+String((m||0)%60).padStart(2,'0');
-const CXP=[5,10,20,30,60,300,600,1800,3600],cxSh=s=>s<60?s+'s':s<3600?(s/60)+'p':(s/3600)+'h';
+const CXP=[1,2,3,5,10,20,30,60,300,600,1800,3600],cxSh=s=>s<60?s+'s':s<3600?(s/60)+'p':(s/3600)+'h';
 const CXS={online:['ok','Online'],connecting:['wait','Đang nối'],login:['wait','Đăng nhập'],error:['ex','Lỗi'],off:['','Tắt'],nopw:['ex','Thiếu mật khẩu']};
 function vCx(){return `<div class="keep" data-v="cx">
  <div class="cd"><div class="hd"><h2>Tài khoản chat</h2><span id="cxst" class="s mu"></span><button class="gh" data-a="cxrf" aria-label="Làm mới">${I.rf}</button></div>
-  <div id="cxacc"><div class="em">Đang tải…</div></div>
+  <div id="cxacc" style="max-height:440px;overflow-y:auto"><div class="em">Đang tải…</div></div>
   <div class="tb" style="margin:12px 0 0"><input class="in" id="cxu" maxlength="32" placeholder="Tài khoản LC79" autocomplete="off" spellcheck="false"><input class="in" id="cxp" type="password" maxlength="64" placeholder="Mật khẩu" autocomplete="new-password"><button class="pr" data-a="cxadd">${I.plus} Thêm tk</button></div>
   <div class="s mu" style="margin-top:6px">Tích ô bên trái tk để bật / tắt tk đó (tk bật sẽ giữ kết nối chat, tự chat và ghi lịch sử). Thêm nhiều tk để cùng nhắn.</div></div>
  <div class="cd"><div class="hd"><h2>Gửi ngay</h2><select class="in" id="cxfrom"></select></div>
   <div class="tb"><input class="in" id="cxq" maxlength="300" placeholder="Gõ nội dung rồi Enter để chat…" style="flex:1;min-width:200px" autocomplete="off"><button class="pr" data-a="cxsend">Gửi</button></div>
-  <div class="s mu">Biến: <span class="mono">{gio}</span> <span class="mono">{ngay}</span> <span class="mono">{tk}</span> <span class="mono">{stt}</span> · xoay chữ: <span class="mono">{chào|hello|hi}</span> (mỗi lần gửi chọn ngẫu nhiên 1 từ → các tin không bị trùng y hệt).</div></div>
+  <div class="s mu">Biến: <span class="mono">{gio}</span> <span class="mono">{ngay}</span> <span class="mono">{tk}</span> <span class="mono">{stt}</span> <span class="mono">{so:10-99}</span> (số ngẫu nhiên) · xoay chữ: <span class="mono">{chào|hello|hi}</span> (mỗi lần gửi chọn ngẫu nhiên 1 từ → các tin không bị trùng y hệt).</div></div>
  <div class="cd"><div class="hd"><h2>Chat tự động</h2><span id="cxauto"></span></div>
   <textarea class="in" id="cxm" rows="5" style="width:100%;height:auto;padding:10px 12px;resize:vertical" placeholder="Soạn nội dung — mỗi dòng là 1 tin nhắn…"></textarea>
   <div class="s mu" style="margin:10px 0 6px">Delay giữa các lượt chat</div>
   <div class="cp" id="cxpre">${CXP.map(s=>`<button class="cxb" data-a="cxd" data-v="${s}">${cxSh(s)}</button>`).join('')}</div>
-  <div class="tb"><input class="in" id="cxdv" type="number" min="1" step="any" style="width:110px" aria-label="Delay tùy chọn"><select class="in" id="cxdu"><option value="1">giây</option><option value="60">phút</option><option value="3600">giờ</option></select><span class="s mu" style="align-self:center">hoặc tự nhập delay tùy ý (từ 3 giây)</span></div>
+  <div class="tb"><input class="in" id="cxdv" type="number" min="1" step="any" style="width:110px" aria-label="Delay tùy chọn"><select class="in" id="cxdu"><option value="1">giây</option><option value="60">phút</option><option value="3600">giờ</option></select><span class="s mu" style="align-self:center">hoặc tự nhập delay tùy ý (từ 1 giây)</span></div>
+  <div id="cxwarn" class="s mu" style="margin:-2px 0 6px" hidden></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:6px">
    <label class="s"><span class="mu">Khi có nhiều tài khoản</span><select class="in" id="cxmode" style="${IW}"><option value="all">Mọi tk cùng chat mỗi lượt</option><option value="rotate">Mỗi lượt 1 tk (xoay vòng)</option></select></label>
-   <label class="s"><span class="mu">Thứ tự tin</span><select class="in" id="cxord" style="${IW}"><option value="seq">Theo thứ tự (lặp lại)</option><option value="rand">Ngẫu nhiên</option></select></label>
+   <label class="s"><span class="mu">Thứ tự tin</span><select class="in" id="cxord" style="${IW}"><option value="seq">Theo thứ tự (lặp lại)</option><option value="rand">Ngẫu nhiên (không lặp tin vừa gửi)</option></select></label>
+   <label class="s"><span class="mu">Delay ngẫu nhiên tới … giây (0 = cố định)</span><input class="in" id="cxdm" type="number" min="0" max="86400" style="${IW}"></label>
    <label class="s"><span class="mu">Tự tắt sau N tin (0 = không)</span><input class="in" id="cxsn" type="number" min="0" max="100000" style="${IW}"></label>
    <label class="s"><span class="mu">Tự tắt sau N phút (0 = không)</span><input class="in" id="cxsm" type="number" min="0" max="10080" style="${IW}"></label></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px">
@@ -10243,7 +10326,7 @@ function vCx(){return `<div class="keep" data-v="cx">
  <details class="cd" id="cxdbgw" hidden><summary><b>Gỡ lỗi (chỉ admin chính)</b> <span class="s mu">— sự kiện thô server gửi + nhật ký kết nối</span></summary><div id="cxdbg" class="s mono" style="margin-top:10px;word-break:break-all"></div></details></div>`}
 function cxDyn(){if(!CX||V!=='cx'||!$('#cxacc'))return;
  const ac=CX.accs.filter(a=>a.on),on=ac.filter(a=>a.status==='online').length;
- $('#cxst').textContent=on+'/'+ac.length+' tk online · phòng '+CX.room;
+ $('#cxst').textContent=on+'/'+ac.length+' tk online · '+CX.accs.length+'/'+(CX.lim.acc||50)+' tk · phòng '+CX.room;cxHi();
  $('#cxacc').innerHTML=CX.accs.map(a=>{const s=CXS[a.status]||['',a.status];return `<div class="cxa"><input type="checkbox" data-cxon="${esc(a.id)}"${a.on?' checked':''} aria-label="Bật tài khoản"><div><div class="kc"><b>${esc(a.user)}</b>${a.nick&&a.nick!==a.user?`<span class="s mu">(${esc(a.nick)})</span>`:''}<span class="bd ${s[0]}">${s[1]}</span>${a.def?'<span class="bd">Mặc định</span>':''}</div><div class="s mu">Đã gửi ${a.sent}${a.fail?' · lỗi '+a.fail:''}${a.last?' · '+esc(ago(a.last)):''}${a.err?' · <span class="noc">'+esc(a.err)+'</span>':''}</div></div><div style="display:flex;gap:6px"><button class="gh" data-a="cxrc" data-v="${esc(a.id)}" title="Kết nối lại">${I.rf}</button>${a.def?'':`<button class="gh dg" data-a="cxdel" data-v="${esc(a.id)}" title="Xóa">${I.del}</button>`}</div></div>`}).join('')||'<div class="em">Chưa có tài khoản.</div>';
  const fs=$('#cxfrom'),cv=fs.value;fs.innerHTML='<option value="all">Từ tất cả tk đang bật</option>'+ac.map(a=>`<option value="${esc(a.id)}">${esc(a.user)}</option>`).join('');if([...fs.options].some(o=>o.value===cv))fs.value=cv;
  const ps=$('#cxpset');if(ps){const pv=ps.value,pl=(CX.cfg.presets||[]);ps.innerHTML='<option value="">— Bộ nội dung đã lưu ('+pl.length+') —</option>'+pl.map((p,i)=>`<option value="${i}">${esc(p.n)} (${p.m.length} tin)</option>`).join('');if([...ps.options].some(o=>o.value===pv))ps.value=pv}
@@ -10254,9 +10337,13 @@ function cxDyn(){if(!CX||V!=='cx'||!$('#cxacc'))return;
  if(CX.debug){const d=CX.debug,tm=t=>new Date(t*1000).toLocaleTimeString('vi-VN',{hour12:false});$('#cxdbg').innerHTML='<b>Nhật ký</b><br>'+(d.logs.slice().reverse().map(x=>esc(tm(x.t))+' '+esc(x.m)).join('<br>')||'—')+'<br><br><b>Sự kiện thô gần nhất</b><br>'+(d.raw.slice().reverse().map(x=>esc(tm(x.t))+' ['+esc(x.acc)+'] <b>'+esc(x.ev)+'</b> '+esc(x.body)).join('<br>')||'—')}}
 function cxSetDelay(s){const u=s>=3600&&s%3600===0?3600:s>=60&&s%60===0?60:1;$('#cxdv').value=s/u;$('#cxdu').value=u;cxHi()}
 const cxDel=()=>Math.round((+$('#cxdv').value||0)*(+$('#cxdu').value||1));
-function cxHi(){const s=cxDel();document.querySelectorAll('#cxpre [data-a=cxd]').forEach(b=>b.classList.toggle('on',+b.dataset.v===s))}
-function cxFill(){if(!CX||!$('#cxm'))return;const c=CX.cfg;$('#cxm').value=c.msgs.join('\n');cxSetDelay(c.delay);$('#cxmode').value=c.mode;$('#cxord').value=c.order;$('#cxdiff').checked=!!c.diff;$('#cxsn').value=c.stop_n||0;$('#cxsm').value=c.stop_min||0;$('#cxconn').checked=!!c.conn;$('#cxwin').checked=!!c.win_on;$('#cxwf').value=cxHm(c.win_from);$('#cxwt').value=cxHm(c.win_to);$('#cxmh').value=c.max_hour||0;CXFILL=true}
-const cxBody=()=>({msgs:$('#cxm').value.split('\n').map(x=>x.trim()).filter(Boolean),delay:cxDel(),mode:$('#cxmode').value,order:$('#cxord').value,diff:$('#cxdiff').checked,stop_n:+$('#cxsn').value||0,stop_min:+$('#cxsm').value||0,conn:$('#cxconn').checked,win_on:$('#cxwin').checked,win_from:$('#cxwf').value||'00:00',win_to:$('#cxwt').value||'23:59',max_hour:+$('#cxmh').value||0});
+function cxHi(){const s=cxDel(),dm=$('#cxdm'),m=dm?+dm.value||0:0;document.querySelectorAll('#cxpre [data-a=cxd]').forEach(b=>b.classList.toggle('on',+b.dataset.v===s));
+ const w=$('#cxwarn');if(!w)return;if(s<1){w.hidden=true;return}
+ const av=m>s?(s+m)/2:s,rs=CX&&CX.lim&&CX.lim.rej_stop,n=CX?CX.accs.filter(a=>a.on&&a.status==='online').length:0,all=!$('#cxmode')||$('#cxmode').value!=='rotate',tot=n>1?(all?n:1)*Math.round(3600/av):0;
+ w.hidden=false;w.className='s mu';
+ w.textContent=(s<3?'Delay '+s+' giây là mức nhanh — nếu LC79 từ chối tin liên tiếp, hệ thống tự tắt chat tự động. ':'')+(m>s?'Random '+s+'–'+m+'s · ':'')+'≈ '+Math.round(3600/av)+' tin/giờ mỗi tk'+(tot?' · ≈ '+tot+' tin/giờ ('+(all?n+' tk gửi cùng lượt':'xoay vòng '+n+' tk')+')':'')+(rs?' · tự tắt nếu server từ chối liên tiếp (tối thiểu '+rs+' tin)':'')+'.'}
+function cxFill(){if(!CX||!$('#cxm'))return;const c=CX.cfg;$('#cxm').value=c.msgs.join('\n');$('#cxdm').value=c.delay_max||0;cxSetDelay(c.delay);$('#cxmode').value=c.mode;$('#cxord').value=c.order;$('#cxdiff').checked=!!c.diff;$('#cxsn').value=c.stop_n||0;$('#cxsm').value=c.stop_min||0;$('#cxconn').checked=!!c.conn;$('#cxwin').checked=!!c.win_on;$('#cxwf').value=cxHm(c.win_from);$('#cxwt').value=cxHm(c.win_to);$('#cxmh').value=c.max_hour||0;CXFILL=true}
+const cxBody=()=>({msgs:$('#cxm').value.split('\n').map(x=>x.trim()).filter(Boolean),delay:cxDel(),delay_max:+$('#cxdm').value||0,mode:$('#cxmode').value,order:$('#cxord').value,diff:$('#cxdiff').checked,stop_n:+$('#cxsn').value||0,stop_min:+$('#cxsm').value||0,conn:$('#cxconn').checked,win_on:$('#cxwin').checked,win_from:$('#cxwf').value||'00:00',win_to:$('#cxwt').value||'23:59',max_hour:+$('#cxmh').value||0});
 function cxHist(){const el=$('#cxhist');if(!el)return;const ql=(($('#cxfq')||{}).value||'').toLowerCase(),a=cxVis();
  $('#cxhn').textContent=a.length+'/'+CXH.length+' tin (giữ tối đa '+(CX?CX.lim.hist:500)+')';const td=new Date().toDateString();
  el.innerHTML=a.length?a.map(h=>{const d=new Date(h.t*1000),tm=d.toDateString()===td?d.toLocaleTimeString('vi-VN',{hour12:false}):d.toLocaleString('vi-VN',{hour12:false,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -10288,7 +10375,7 @@ async function cxAct(b){const a=b.dataset.a,v=b.dataset.v;
  if(a==='cxclr'){if(!await ask('Xóa toàn bộ lịch sử chat đã lưu?','Xóa hết'))return;const j=await api('/api/admin/chat/history/clear',{});if(j.ok){CX=j;CXV=-1;await loadCxH();cxDyn();toast('Đã xóa lịch sử')}else toast(j.loi||'Lỗi',1)}}
 document.addEventListener('change',async e=>{const t=e.target;if(t.id==='cxdu'){cxHi();return}
  if(t.dataset&&t.dataset.cxon){const j=await api('/api/admin/chat/acc/toggle',{id:t.dataset.cxon,on:t.checked});if(j.ok){CX=j;cxDyn()}else{toast(j.loi||'Lỗi',1);t.checked=!t.checked}}});
-document.addEventListener('input',e=>{if(e.target.id==='cxfq')cxHist();if(e.target.id==='cxdv')cxHi()});
+document.addEventListener('input',e=>{if(e.target.id==='cxfq')cxHist();if(e.target.id==='cxdv'||e.target.id==='cxdm')cxHi()});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.shiftKey)return;const id=e.target.id;if(id==='cxq'||id==='cxp'){e.preventDefault();const b=document.querySelector(id==='cxq'?'[data-a=cxsend]':'[data-a=cxadd]');if(b&&!b.disabled)b.click()}});
 setInterval(()=>{const e=$('#cxcd');if(e&&CX&&CX.auto.on){const s=Math.max(0,Math.ceil(CX.auto.next-(Date.now()/1000+CXOFF)));e.textContent=s>=60?Math.floor(s/60)+'p '+(s%60)+'s':s+'s'}},1000);
 setInterval(()=>{if(S&&V==='cx'&&$('#cxacc')&&!document.hidden&&can('chat'))loadCx()},3000);
