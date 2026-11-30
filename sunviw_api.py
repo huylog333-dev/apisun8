@@ -860,7 +860,7 @@ BV_HU_CFG = TableCfg("betviphu", _hit_env("BVHU_", {
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
     # WR có trọng số
-    "WR_WINDOW": 18, "WR_DECAY": 0.8, "WR_FLOOR": 0.5, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 25, "WR_DECAY": 0.7, "WR_FLOOR": 0.3, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic
