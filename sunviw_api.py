@@ -34,9 +34,9 @@ Endpoint:
     GET /api/admin/panel (+ POST /approve · /deny · /remove · /ban · /unban) -> admin CHÍNH xem + duyệt / từ chối / gỡ quyền / BAN (danh sách đen: chặn cả IP + thiết bị khỏi /api/html, trả 404) thiết bị vào panel (mục "Duyệt thiết bị vào panel HTML" ở trang /api/admin)
     GET|POST /api/admin/offserver -> OFF SERVER THEO TỪNG BÀN / GAME (CHỈ admin chính, tab "Off server" ở /api/admin): tắt bàn nào (Sun · Hit TX Thường · Hit TX MD5 · LC MD5 · LC Hũ) hay cả game (Sun · Hit · LC79) hay tất cả thì CHỈ tool dùng bàn đó nhận 503 {"server_off": true} và không có dự đoán — các bàn khác chạy bình thường; server + panel HTML (thiết bị đã duyệt / admin chính) vẫn cập nhật. POST {"tables":["lcmd5"],"off":true} | {"games":["lc79"],"off":true} | {"all":true,"off":false} (kiểu cũ {"off":true} = tất cả). Endpoint dự đoán LUÔN đòi key admin tạo + kiểm lại ngay trong view (xem khối "OFF SERVER"). Lưu file, còn sau restart
     GET /api/admin/cuocstatus    -> (admin CHÍNH) bảng TOÀN BỘ tài khoản đang / đã dùng auto cược; bấm 1 dòng xem hồ sơ: chiến thuật đã chọn, số dư, tổng lãi/lỗ, thắng/thua, tổng đã cược, log + ván gần nhất; POST /api/admin/cuocstatus/action {id, act: stop|remove}
-    BOT TELEGRAM (ẨN HOÀN TOÀN, xem khối "BOT TELEGRAM BÁN KEY"): /<slug-bí-mật>/{catalog,buy,mykeys,seed,bc_claim,bc_done,bc_log} — slug suy ra từ SUNVIW_BOT_SECRET, mọi request ký HMAC, sai bất kỳ điều gì -> 404. Bot mua key + lấy giá / link game / cấu hình / danh sách admin ở đây.
+    BOT TELEGRAM (ẨN HOÀN TOÀN, xem khối "BOT TELEGRAM BÁN KEY"): /<slug-bí-mật>/{catalog,buy,mykeys,seed,bc_claim,bc_done,bc_log,bc_msgs,bc_delclaim,bc_deldone} — slug suy ra từ SUNVIW_BOT_SECRET, mọi request ký HMAC, sai bất kỳ điều gì -> 404. Bot mua key + lấy giá / link game / cấu hình / danh sách admin ở đây.
     GET|POST /api/admin/bot (+ /game · /cfg) -> panel: giá gốc từng gói, link game, bán/ẩn game, cấu hình bot (CSKH, box feedback, nạp tối thiểu..., admin chính + ngân hàng CHỈ admin chính) — quyền botcfg
-    GET|POST /api/admin/broadcast (+ /send · /cancel) -> gửi thông báo tới TOÀN BỘ khách của bot (bot nhận ở lần đồng bộ kế tiếp) — quyền broadcast
+    GET|POST /api/admin/broadcast (+ /send · /cancel · /delete) -> gửi thông báo tới TOÀN BỘ khách của bot (bot nhận ở lần đồng bộ kế tiếp) · /delete = XÓA thông báo ĐÃ GỬI ở MỌI khách (bot tự deleteMessage từng khung chat) — quyền broadcast
     POST /api/admin/keys/perms   -> CHỈ admin chính: đặt quyền + Chat ID Telegram cho 1 key admin phụ (xem khối "QUYỀN ADMIN PHỤ")
     GET /health                  -> CÔNG KHAI, chỉ {"ok":true} (healthcheck). Health đầy đủ: GET /api/admin/health (admin chính, header X-Admin-Token)
     GET /api/admin               -> trang quản trị: MỘT ô nhập key, server tự nhận diện admin chính / admin phụ / key người dùng / key không tồn tại — tạo / xóa (tích chọn nhiều key) / xem key, MỌI key gắn HWID thiết bị (1 key dùng được N thiết bị), hiện lần dùng gần nhất, KHÔNG hiện ở trang chủ (xem khối "CONFIG KEY / ADMIN")
@@ -9069,6 +9069,11 @@ BOT_RECENT_MAX = 150                                                    # số g
 BOT_BC_MAX_TEXT = 3500
 BOT_BC_KEEP = 30
 BOT_BC_STALE = 15 * 60                                                  # broadcast "đang gửi" quá lâu mà bot không báo xong -> coi là gián đoạn
+# 🗑 XÓA THÔNG BÁO ĐÃ GỬI Ở MỌI KHÁCH: bot báo lại (chat_id, message_id) của từng tin đã gửi (op bc_msgs / bc_done / bc_log) -> server lưu ở file riêng;
+#    admin bấm "Xóa tin" ở panel -> trạng thái delq -> bot thấy trong catalog.bcdel -> bc_delclaim (nhận danh sách) -> deleteMessage từng tin -> bc_deldone.
+BOT_BC_MSGS_PATH = os.environ.get("SUNVIW_BOT_BCMSG_PATH", _data_path("sunviw_bot_bcmsg.json"))   # mã tin của từng broadcast (file riêng, cùng Volume)
+BOT_BC_MSGS_MAX = 30000                                                 # tối đa số tin lưu cho 1 broadcast (vượt -> phần dư không xóa được)
+BOT_BC_MSGS_CHUNK = 5000                                                # mỗi lần bot gửi mã tin tối đa N cặp (body request tối đa 256 KB)
 
 
 def _bot_slug():
@@ -9158,6 +9163,93 @@ def _bcfg_update(fn):
         os.replace(tmp, BOT_CFG_PATH)
         _bc_cache.update(sig=None, d=None)
         return res
+
+
+# ─ MÃ TIN NHẮN (chat_id, message_id) của từng broadcast — để XÓA lại ở tất cả khách (file riêng vì có thể hàng chục nghìn dòng) ─
+_bcm_lock = threading.RLock()
+
+
+def _bcm_read():
+    try:
+        with open(BOT_BC_MSGS_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _bcm_write(d):
+    tmp = BOT_BC_MSGS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, separators=(",", ":"))
+    os.replace(tmp, BOT_BC_MSGS_PATH)
+
+
+def _bcm_parse(raw):
+    """[[chat_id, message_id], ...] (hoặc [{"c":..,"m":..}]) -> list cặp int hợp lệ; cặp sai bị bỏ."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for x in raw:
+        try:
+            if isinstance(x, dict):
+                c, m = x.get("c", x.get("chat_id")), x.get("m", x.get("message_id"))
+            else:
+                c, m = x[0], x[1]
+            c, m = int(c), int(m)
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if c and m > 0:
+            out.append([c, m])
+    return out
+
+
+def _bcm_add(bid, raw):
+    """Thêm mã tin vào broadcast bid (loại trùng) -> tổng số tin đang lưu. Ném OSError nếu không ghi được."""
+    add = _bcm_parse(raw)
+    with _bcm_lock:
+        d = _bcm_read()
+        cur = d.get(bid) if isinstance(d.get(bid), list) else []
+        if not add:
+            return len(cur)
+        seen = {(c, m) for c, m in cur}
+        for c, m in add:
+            if (c, m) not in seen and len(cur) < BOT_BC_MSGS_MAX:
+                cur.append([c, m])
+                seen.add((c, m))
+        d[bid] = cur
+        _bcm_write(d)
+        return len(cur)
+
+
+def _bcm_get(bid):
+    with _bcm_lock:
+        v = _bcm_read().get(bid)
+    return v if isinstance(v, list) else []
+
+
+def _bcm_drop(bid):
+    """Bỏ mã tin của broadcast đã xóa xong (giải phóng chỗ)."""
+    try:
+        with _bcm_lock:
+            d = _bcm_read()
+            if bid in d:
+                del d[bid]
+                _bcm_write(d)
+    except OSError:
+        pass
+
+
+def _bcm_prune(keep_ids):
+    """Chỉ giữ mã tin của các broadcast còn trong lịch sử (BOT_BC_KEEP)."""
+    keep = set(keep_ids)
+    try:
+        with _bcm_lock:
+            d = _bcm_read()
+            if any(k not in keep for k in d):
+                _bcm_write({k: v for k, v in d.items() if k in keep})
+    except OSError:
+        pass
 
 
 # ─ kiểm tra giá trị cấu hình (mọi thứ vào từ panel / bot đều đi qua đây) ─
@@ -9387,8 +9479,9 @@ def _bot_op_catalog(b):
         d = _kv_load()
     cfg = {k: v for k, v in (bd.get("cfg") or {}).items() if k in BOT_CFG_SPEC}
     queued = [{"id": x["id"], "text": x["text"], "by": x.get("by", "")} for x in bd.get("bc", []) if x.get("st") == "queued"][:3]
+    bcdel = [{"id": x["id"]} for x in bd.get("bc", []) if x.get("id") and _bc_del_due(x, now)][:3]          # broadcast admin vừa bấm XÓA -> bot lấy bc_delclaim rồi deleteMessage
     return {"ok": True, "ts": now, "games": _bot_games_view(bd), "cfg": cfg,
-            "admins": {"main": _bot_main_ids(bd), "subs": _bot_subs(d, now)}, "bc": queued,
+            "admins": {"main": _bot_main_ids(bd), "subs": _bot_subs(d, now)}, "bc": queued, "bcdel": bcdel,
             "perms": {"ids": list(PERM_IDS), "default": list(PERM_DEFAULT)}}
 
 
@@ -9500,14 +9593,25 @@ def _bot_op_mykeys(b):
     return {"ok": True, "now": now, "keys": out}
 
 
-def _bc_new(text, by, src, st="queued", sent=0, failed=0):
+def _bc_new(text, by, src, st="queued", sent=0, failed=0, msgs=None):
     it = {"id": secrets.token_hex(6), "text": text, "by": str(by or "")[:40], "src": src, "at": int(time.time()), "st": st, "sent": int(sent), "failed": int(failed)}
+    if msgs:                                              # broadcast gửi từ trong bot: bot báo luôn mã tin -> xóa được từ panel
+        try:
+            n = _bcm_add(it["id"], msgs)
+            if n:
+                it["nm"] = n
+        except OSError:
+            pass                                          # không ghi được mã tin: vẫn ghi lịch sử, chỉ là không xóa được
+
+    keep = []
 
     def fn(d):
         d["bc"].insert(0, it)
         del d["bc"][BOT_BC_KEEP:]
+        keep.extend(x.get("id") for x in d["bc"])
 
     _bcfg_update(fn)
+    _bcm_prune(keep)                                      # bản ghi bị đẩy khỏi lịch sử -> bỏ mã tin của nó
     return it
 
 
@@ -9541,10 +9645,21 @@ def _bot_op_bc_done(b):
     except (TypeError, ValueError):
         return {"ok": False, "code": "bad_args"}
 
+    raw, nm = b.get("msgs"), None
+    if raw is not None and (not isinstance(raw, list) or len(raw) > BOT_BC_MSGS_CHUNK):
+        return {"ok": False, "code": "bad_args"}
+    if raw:                                               # (tuỳ chọn) lô mã tin cuối cùng đi kèm bc_done
+        try:
+            nm = _bcm_add(bid, raw)
+        except OSError:
+            return {"ok": False, "code": "save"}
+
     def fn(d):
         for x in d["bc"]:
             if x.get("id") == bid and x.get("st") in ("sending", "queued"):
                 x["st"], x["sent"], x["failed"], x["done"] = "done", sent, failed, int(time.time())
+                if nm:
+                    x["nm"] = nm
 
     try:
         _bcfg_update(fn)
@@ -9563,14 +9678,96 @@ def _bot_op_bc_log(b):
     except (TypeError, ValueError):
         return {"ok": False, "code": "bad_args"}
     try:
-        _bc_new(text, _line_clean(b.get("by"), 40) or "bot", "bot", "done", sent, failed)
+        raw = b.get("msgs")
+        if raw is not None and (not isinstance(raw, list) or len(raw) > BOT_BC_MSGS_CHUNK):
+            return {"ok": False, "code": "bad_args"}
+        _bc_new(text, _line_clean(b.get("by"), 40) or "bot", "bot", "done", sent, failed, raw or None)
     except OSError:
         return {"ok": False, "code": "save"}
     return {"ok": True}
 
 
+def _bc_set_nm(bid, n):
+    def fn(d):
+        for x in d["bc"]:
+            if x.get("id") == bid:
+                x["nm"] = int(n)
+
+    _bcfg_update(fn)
+
+
+def _bot_op_bc_msgs(b):
+    """Bot báo MÃ TIN (chat_id, message_id) đã gửi của 1 broadcast: {"id": "...", "msgs": [[chat_id, message_id], ...]} (≤ BOT_BC_MSGS_CHUNK cặp / lần, gọi nhiều lần được)."""
+    bid = str(b.get("id") or "")
+    raw = b.get("msgs")
+    if not isinstance(raw, list) or not raw or len(raw) > BOT_BC_MSGS_CHUNK:
+        return {"ok": False, "code": "bad_args"}
+    if not any(x.get("id") == bid and x.get("st") in ("queued", "sending", "done") for x in _bcfg_load().get("bc", [])):
+        return {"ok": False, "code": "not_found"}
+    try:
+        n = _bcm_add(bid, raw)
+        _bc_set_nm(bid, n)
+    except OSError:
+        return {"ok": False, "code": "save"}
+    return {"ok": True, "n": n}
+
+
+def _bc_del_due(x, now):
+    """Broadcast đang CHỜ bot xóa (delq) hoặc bot nhận xóa rồi im quá lâu (deling quá BOT_BC_STALE -> cho bot làm lại)."""
+    st = x.get("st")
+    return st == "delq" or (st == "deling" and now - int(x.get("dclaimed") or 0) > BOT_BC_STALE)
+
+
+def _bot_op_bc_delclaim(b):
+    """Bot nhận việc XÓA broadcast {"id": "..."} -> {"ok": true, "msgs": [[chat_id, message_id], ...]} để gọi deleteMessage từng tin."""
+    bid = str(b.get("id") or "")
+    now = int(time.time())
+    res = {"ok": False, "code": "not_queued"}
+
+    def fn(d):
+        for x in d["bc"]:
+            if x.get("id") == bid and _bc_del_due(x, now):
+                x["st"], x["dclaimed"] = "deling", now
+                res.update(ok=True)
+                res.pop("code", None)
+
+    try:
+        _bcfg_update(fn)
+    except OSError:
+        return {"ok": False, "code": "save"}
+    if res.get("ok"):
+        res["msgs"] = _bcm_get(bid)
+    return res
+
+
+def _bot_op_bc_deldone(b):
+    """Bot báo xóa xong {"id": "...", "deleted": N, "failed": M} -> panel hiện 'Đã xóa'."""
+    bid = str(b.get("id") or "")
+    try:
+        deleted, failed = max(0, int(b.get("deleted") or 0)), max(0, int(b.get("failed") or 0))
+    except (TypeError, ValueError):
+        return {"ok": False, "code": "bad_args"}
+    hit = []
+
+    def fn(d):
+        for x in d["bc"]:
+            if x.get("id") == bid and x.get("st") in ("deling", "delq"):
+                x["st"], x["deleted"], x["dfailed"], x["ddone"] = "deleted", deleted, failed, int(time.time())
+                hit.append(1)
+
+    try:
+        _bcfg_update(fn)
+    except OSError:
+        return {"ok": False, "code": "save"}
+    if not hit:
+        return {"ok": False, "code": "not_deleting"}
+    _bcm_drop(bid)
+    return {"ok": True}
+
+
 _BOT_OPS = {"catalog": _bot_op_catalog, "seed": _bot_op_seed, "buy": _bot_op_buy, "mykeys": _bot_op_mykeys,
-            "bc_claim": _bot_op_bc_claim, "bc_done": _bot_op_bc_done, "bc_log": _bot_op_bc_log}
+            "bc_claim": _bot_op_bc_claim, "bc_done": _bot_op_bc_done, "bc_log": _bot_op_bc_log,
+            "bc_msgs": _bot_op_bc_msgs, "bc_delclaim": _bot_op_bc_delclaim, "bc_deldone": _bot_op_bc_deldone}
 
 
 @app.route("/__bot/<op>", methods=["GET", "POST"])
@@ -9749,8 +9946,12 @@ def _bc_view():
         st = x.get("st")
         if st == "sending" and now - int(x.get("claimed") or 0) > BOT_BC_STALE:
             st = "stale"
+        elif st == "deling" and now - int(x.get("dclaimed") or 0) > BOT_BC_STALE:
+            st = "dstale"                                 # bot nhận xóa mà im quá lâu -> hiện gián đoạn (bot online lại sẽ tự làm tiếp)
+        nm = int(x.get("nm") or 0)
         items.append({"id": x.get("id"), "text": x.get("text", ""), "by": x.get("by", ""), "src": x.get("src", ""), "at": x.get("at"),
-                      "st": st, "sent": x.get("sent", 0), "failed": x.get("failed", 0)})
+                      "st": st, "sent": x.get("sent", 0), "failed": x.get("failed", 0),
+                      "nm": nm, "can_del": st == "done" and nm > 0, "deleted": x.get("deleted", 0), "dfailed": x.get("dfailed", 0), "dby": x.get("dby", "")})
     return {"ok": True, "items": items, "max": BOT_BC_MAX_TEXT, "bot_api": BOT_ENABLED, "seen": _bot_seen_view()}
 
 
@@ -9797,6 +9998,9 @@ def api_admin_broadcast_cancel():
             if x.get("id") == bid and x.get("st") == "queued":
                 x["st"] = "cancel"
                 hit.append(1)
+            elif x.get("id") == bid and x.get("st") == "delq":      # bấm nhầm Xóa tin, bot CHƯA nhận -> trả về "đã gửi"
+                x["st"] = "done"
+                hit.append(1)
 
     try:
         _bcfg_update(fn)
@@ -9805,6 +10009,47 @@ def api_admin_broadcast_cancel():
     if not hit:
         return _json({"ok": False, "loi": "chi huy duoc thong bao dang cho gui"}, 404)
     _audit("broadcast_cancel", by=s["n"])
+    return _json(_bc_view())
+
+
+@app.route("/api/admin/broadcast/delete", methods=["POST"])
+def api_admin_broadcast_delete():
+    """XÓA thông báo ĐÃ GỬI ở MỌI khách: {"id": "..."}. Server chỉ đặt lệnh (delq) — bot nhận ở lần đồng bộ kế tiếp rồi tự deleteMessage từng khung chat."""
+    s, err = _need_perm("broadcast")
+    if err:
+        return err
+    if not BOT_ENABLED:
+        return _json({"ok": False, "loi": "chua bat bot API (SUNVIW_BOT_SECRET)"}, 400)
+    if not _rate_ok(f"bcdel:{s['n']}", 6):
+        return _too_many("xoa thong bao qua nhanh, doi it giay", 20)
+    bid = str((request.get_json(silent=True) or {}).get("id") or "")
+    res = {"code": "none"}
+
+    def fn(d):
+        for x in d["bc"]:
+            if x.get("id") == bid:
+                if x.get("st") != "done":
+                    res["code"] = "state"
+                elif not int(x.get("nm") or 0):
+                    res["code"] = "nomsg"
+                else:
+                    x["st"], x["dat"], x["dby"] = "delq", int(time.time()), str(s["n"])[:40]
+                    x.pop("dclaimed", None)
+                    res["code"] = "ok"
+                return
+
+    try:
+        _bcfg_update(fn)
+    except OSError as e:
+        return _json({"ok": False, "loi": f"khong ghi duoc: {e}"}, 500)
+    code = res["code"]
+    if code == "none":
+        return _json({"ok": False, "loi": "khong tim thay thong bao (co the da bi day khoi lich su)"}, 404)
+    if code == "state":
+        return _json({"ok": False, "loi": "chi xoa duoc thong bao da gui xong"}, 409)
+    if code == "nomsg":
+        return _json({"ok": False, "loi": "thong bao nay khong co ma tin nhan (gui truoc khi cap nhat hoac bot chua bao message_id) — khong the xoa tu dong"}, 409)
+    _audit("broadcast_delete", by=s["n"], id=bid)
     return _json(_bc_view())
 
 
@@ -10414,17 +10659,18 @@ async function btAct(b){const a=b.dataset.a,v=b.dataset.v;
   b.disabled=true;const j=await api('/api/admin/bot/game',body);b.disabled=false;if(j.ok){BT=j;btShow();toast('Đã lưu '+v)}else toast(j.loi||'Lỗi',1);return}
  if(a==='tbsc'){const cfg={};document.querySelectorAll('#vw [data-bf]').forEach(i=>{if(i.disabled)return;cfg[i.dataset.bf]=i.type==='checkbox'?i.checked:i.value.trim()});
   b.disabled=true;const j=await api('/api/admin/bot/cfg',{cfg});b.disabled=false;if(j.ok){BT=j;btShow();toast('Đã lưu cấu hình bot')}else toast(j.loi||'Lỗi',1)}}
-const BST={queued:['wait','Đang chờ bot'],sending:['soon','Đang gửi'],done:['ok','Đã gửi'],cancel:['ex','Đã hủy'],stale:['ex','Gián đoạn']};
+const BST={queued:['wait','Đang chờ bot'],sending:['soon','Đang gửi'],done:['ok','Đã gửi'],cancel:['ex','Đã hủy'],stale:['ex','Gián đoạn'],delq:['wait','Chờ bot xóa'],deling:['soon','Đang xóa'],deleted:['ex','Đã xóa'],dstale:['ex','Gián đoạn xóa']};
 function vBc(){if(!BC)return'<div class="keep" data-v="bc"><div class="em">Đang tải…</div></div>';
  const seen=BC.seen&&BC.seen.t,live=seen&&now()-seen<120;
  return `<div class="keep" data-v="bc"><div class="cd"><div class="hd"><h2>Thông báo tới toàn bot</h2>${!BC.bot_api?'<span class="bd ex">Bot API chưa bật</span>':live?'<span class="bd ok">Bot đang kết nối</span>':'<span class="bd wait">Bot chưa kết nối — tin sẽ gửi khi bot online</span>'}</div>
  <div class="s mu" style="line-height:1.6">Gửi 1 tin nhắn tới <b>mọi khách đã từng /start bot</b>. Bot nhận và gửi trong vài giây (có giãn tốc độ để Telegram không chặn). Chỉ nhận chữ thuần — mã HTML không chạy được.</div>
  <textarea class="in" id="bcx" maxlength="${BC.max}" rows="6" style="width:100%;margin-top:10px;resize:vertical" placeholder="Nội dung thông báo…">${esc(BCD)}</textarea>
  <div class="da" style="justify-content:space-between"><span class="s mu" id="bcc">${BCD.length}/${BC.max}</span><button class="pr" data-a="brsend">Gửi tới toàn bot</button></div></div>
- <div class="cd"><div class="hd"><h2>Lịch sử</h2><button class="gh" data-a="brrf">${I.rf}</button></div>${BC.items.length?BC.items.map(x=>{const s=BST[x.st]||['','?'];return `<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 4px"><div><div class="kc"><span class="bd ${s[0]}">${s[1]}</span><span class="s mu">${esc(fmt(x.at))} · ${esc(x.by||'?')}${x.src==='bot'?' · gửi từ bot':''}</span>${x.st==='done'?`<span class="s">✅ ${x.sent}${x.failed?' · ❌ '+x.failed:''}</span>`:''}</div><div class="s" style="margin-top:4px;white-space:pre-wrap;word-break:break-word">${esc(x.text.length>220?x.text.slice(0,220)+'…':x.text)}</div></div>${x.st==='queued'?`<button class="gh dg" data-a="brx" data-v="${esc(x.id)}">Hủy</button>`:''}</div>`}).join(''):'<div class="em">Chưa gửi thông báo nào.</div>'}</div></div>`}
+ <div class="cd"><div class="hd"><h2>Lịch sử</h2><button class="gh" data-a="brrf">${I.rf}</button></div>${BC.items.length?BC.items.map(x=>{const s=BST[x.st]||['','?'];return `<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 4px"><div><div class="kc"><span class="bd ${s[0]}">${s[1]}</span><span class="s mu">${esc(fmt(x.at))} · ${esc(x.by||'?')}${x.src==='bot'?' · gửi từ bot':''}</span>${x.st==='done'?`<span class="s">✅ ${x.sent}${x.failed?' · ❌ '+x.failed:''}</span>`:''}${x.st==='done'&&!x.nm?'<span class="s mu">không xóa được (bot chưa gửi mã tin)</span>':''}${x.st==='deleted'?`<span class="s">🗑 ${x.deleted}${x.dfailed?' · ❌ '+x.dfailed:''}</span>`:''}</div><div class="s" style="margin-top:4px;white-space:pre-wrap;word-break:break-word">${esc(x.text.length>220?x.text.slice(0,220)+'…':x.text)}</div></div>${x.st==='queued'?`<button class="gh dg" data-a="brx" data-v="${esc(x.id)}">Hủy</button>`:x.st==='delq'?`<button class="gh" data-a="brx" data-v="${esc(x.id)}">Hủy xóa</button>`:x.can_del?`<button class="gh dg" data-a="brdel" data-v="${esc(x.id)}">Xóa tin</button>`:''}</div>`}).join(''):'<div class="em">Chưa gửi thông báo nào.</div>'}</div></div>`}
 async function brAct(b){const a=b.dataset.a;
  if(a==='brrf'){await loadBc();return toast('Đã làm mới')}
  if(a==='brx'){const j=await api('/api/admin/broadcast/cancel',{id:b.dataset.v});if(j.ok){BC=j;btShow();toast('Đã hủy')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='brdel'){if(!await ask('Xóa thông báo này khỏi TẤT CẢ khách của bot? Bot sẽ tự xóa tin trong từng khung chat, không hoàn tác được.','Xóa hết'))return;b.disabled=true;const j=await api('/api/admin/broadcast/delete',{id:b.dataset.v});b.disabled=false;if(j.ok){BC=j;btShow();toast('Đã xếp hàng xóa — bot sẽ xóa trong vài giây')}else toast(j.loi||'Lỗi',1);return}
  if(a==='brsend'){const t=($('#bcx')||{}).value||'';if(!t.trim())return toast('Chưa nhập nội dung',1);if(!await ask('Gửi thông báo này tới TOÀN BỘ khách của bot?','Gửi ngay'))return;b.disabled=true;const j=await api('/api/admin/broadcast/send',{text:t});b.disabled=false;if(j.ok){BCD='';BC=j;btShow();toast('Đã xếp hàng — bot sẽ gửi trong vài giây')}else toast(j.loi||'Lỗi',1)}}
 document.addEventListener('input',e=>{if(e.target.id==='bcx'){BCD=e.target.value;const c=$('#bcc');if(c)c.textContent=BCD.length+'/'+((BC&&BC.max)||3500)}});
 function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div>`}
