@@ -664,11 +664,11 @@ HIT_TXTHUONG_CFG = TableCfg("hittxthuong", _hit_env("HITTXTHUONG_", {
     "GID": "vgmn_100",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 300,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
+    "DATA_WIN": 500,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
     # WR có trọng số
-    "WR_WINDOW": 10, "WR_DECAY": 0.65, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 2.0, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 10, "WR_DECAY": 0.65, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.0, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic
