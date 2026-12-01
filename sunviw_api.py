@@ -165,6 +165,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from fractions import Fraction
+os.umask(0o077)                                          # [VÁ P4b] mọi file tạo MỚI (key, bot, doanh thu, chat, phiên auto cược, boot...) mặc định quyền 600
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -5242,6 +5243,31 @@ from flask import g as flask_g  # noqa: E402  (đặt tên khác vì nhiều hà
 
 os.umask(0o077)                                    # file dữ liệu (key / thiết bị / phiên) chỉ chủ tiến trình đọc được
 app = Flask(__name__, static_folder=None)           # KHÔNG mở route /static -> không ai kéo file qua đường tĩnh
+
+# ── [VÁ P5] Access log của Werkzeug / gunicorn ghi NGUYÊN request line (kể cả ?key=SUN-XXXX&hwid=...) -> ai xem được log (Railway, log drain) lấy được key khách. Che giá trị trước khi ghi.
+import logging as _logging  # noqa: E402
+
+
+class _RedactSecrets(_logging.Filter):
+    _re = re.compile(r'([?&](?:key|hwid|hwid_alt|token|password|pw)=)[^&\s"]+', re.I)
+
+    def filter(self, record):
+        try:
+            m = record.getMessage()
+            r = self._re.sub(r"\1***", m)
+            for _sl in (globals().get("ADMIN_SLUG"), globals().get("BOT_SLUG")):     # che luôn đường dẫn bí mật admin / bot khỏi log
+                if _sl:
+                    r = r.replace("/" + _sl, "/***")
+            if r != m:
+                record.msg, record.args = r, ()
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+
+
+for _ln in ("werkzeug", "gunicorn.access", "gunicorn.error"):
+    _logging.getLogger(_ln).addFilter(_RedactSecrets())
+
 app.config.update(PROPAGATE_EXCEPTIONS=False, MAX_CONTENT_LENGTH=256 * 1024)   # lỗi không bay ra ngoài · body tối đa 256 KB
 
 
@@ -5418,10 +5444,44 @@ def _ip_parse(v):
         return None
 
 
+# ── [VÁ P1] Chỉ tin X-Forwarded-For / SUNVIW_IP_HEADER khi kết nối TCP đến từ PROXY đáng tin (mạng nội bộ của nền tảng).
+#    Trước đây: ai gọi thẳng vào server (không qua proxy) tự điền X-Forwarded-For được -> lách khóa đăng nhập / rate-limit / khóa quét / giới hạn chờ duyệt.
+#    SUNVIW_TRUSTED_PROXIES = danh sách CIDR cách nhau dấu phẩy (mặc định: loopback + dải riêng + CGNAT 100.64/10 + ULA IPv6 — đúng với Railway).
+#    Dùng Cloudflare phía trước thì thêm dải IP Cloudflare vào đây; "*" = tin mọi nguồn (hành vi cũ, KHÔNG khuyên dùng).
+_TRUSTED_PROXIES_RAW = os.environ.get("SUNVIW_TRUSTED_PROXIES", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7,fe80::/10,::1/128")
+_TRUST_ANY_PROXY = "*" in _TRUSTED_PROXIES_RAW
+_TRUSTED_NETS = []
+_PROXY_WARNED = []
+for _c in _TRUSTED_PROXIES_RAW.split(","):
+    _c = _c.strip()
+    if _c and _c != "*":
+        try:
+            _TRUSTED_NETS.append(ipaddress.ip_network(_c, strict=False))
+        except ValueError:
+            print(f"[SEC] SUNVIW_TRUSTED_PROXIES: bo qua CIDR sai '{_c}'", file=sys.stderr)
+
+
+def _proxy_trusted():
+    if _TRUST_ANY_PROXY:
+        return True
+    try:
+        a = ipaddress.ip_address(request.remote_addr or "")
+    except ValueError:
+        return False
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    ok = any(a in n for n in _TRUSTED_NETS)
+    if not ok and not _PROXY_WARNED and (request.headers.get("X-Forwarded-For") or (IP_HEADER and request.headers.get(IP_HEADER))):
+        _PROXY_WARNED.append(1)
+        print(f"[SEC] Nhan X-Forwarded-For tu peer {request.remote_addr} NGOAI SUNVIW_TRUSTED_PROXIES -> BO QUA header, IP client = {request.remote_addr}. "
+              "Neu server chay sau proxy / Cloudflare (moi khach dang bi tinh chung 1 IP) thi them CIDR cua proxy vao SUNVIW_TRUSTED_PROXIES.", file=sys.stderr)
+    return ok
+
+
 def client_ip():
     """IP của client. Sau proxy: lấy phần tử thứ IP_PROXY_HOPS TÍNH TỪ CUỐI của X-Forwarded-For (proxy tin cậy là bên THÊM vào cuối; phần đầu client tự điền được -> không tin).
     SUNVIW_IP_HEADER đặt thì dùng header đó (proxy phải ghi đè). Không hợp lệ -> IP kết nối trực tiếp (remote_addr)."""
-    if IP_TRUST_PROXY:
+    if IP_TRUST_PROXY and _proxy_trusted():
         if IP_HEADER:
             v = _ip_parse(request.headers.get(IP_HEADER, ""))
             if v:
@@ -5651,7 +5711,10 @@ def _admin_slug():
 
 
 ADMIN_SLUG = _admin_slug()
-print(f"[SEC] Trang admin CHI mo o /{ADMIN_SLUG}  (duong /api/admin cu va moi /api/admin/* tu ngoai deu tra 404) - hay luu lai, dat SUNVIW_ADMIN_PATH de tu chon", file=sys.stderr)
+if not os.environ.get("SUNVIW_ADMIN_PATH"):             # [VÁ P7] đã tự đặt đường dẫn thì KHÔNG in ra log (log lộ = lộ đường dẫn admin)
+    print(f"[SEC] Trang admin CHI mo o /{ADMIN_SLUG}  (duong /api/admin cu va moi /api/admin/* tu ngoai deu tra 404) - hay luu lai, dat SUNVIW_ADMIN_PATH de tu chon", file=sys.stderr)
+if not os.environ.get("SUNVIW_SECRET"):
+    print("[SEC] !!! SUNVIW_SECRET CHUA DAT: khoa phu tro dang bi LUU CHUNG trong file key (lo file key = lo luon khoa). Dat SUNVIW_SECRET (>= 32 ky tu ngau nhien) o Railway Variables.", file=sys.stderr)
 
 
 class _AdminMask:
@@ -5675,6 +5738,14 @@ class _AdminMask:
 app.wsgi_app = _AdminMask(app.wsgi_app)
 _kv_lock = threading.RLock()
 _KEY_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"        # bỏ 0/O/1/I cho dễ đọc
+
+
+def _chmod600(path):
+    """[VÁ P4] File key / thiết bị / admin chỉ chủ tiến trình đọc được (trước đây theo umask, thường 644)."""
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
 
 
 def _kv_load():
@@ -5701,6 +5772,8 @@ def _kv_save(d):
     except OSError:
         pass
     os.replace(tmp, KEYS_PATH)
+    _chmod600(KEYS_PATH)
+    _chmod600(KEYS_PATH + ".bak")
 
 
 def _secret_bytes():
@@ -6217,6 +6290,57 @@ def _revenue_calc(d, now):
     return out
 
 
+# ── [VÁ P3] CHỐNG CHIA SẺ KEY: HWID do client tự gửi nên ai có (key + HWID) đều dùng được từ MỌI máy / MỌI IP cùng lúc.
+#    Server không chặn được việc copy HWID, nhưng PHÁT HIỆN được: 1 key bị gọi từ quá nhiều IP KHÁC NHAU trong SHARE_WINDOW giây (sau khi đã qua kiểm tra thiết bị)
+#    -> tạm khóa key SHARE_COOLDOWN giây + ghi nhật ký "key_share" (xem sunviw_audit.log). IPv6 gộp theo /64. Chỉ tính SAU khi key + HWID hợp lệ -> kẻ có key nhưng
+#    không có HWID không thể làm khóa key của khách thật.
+#    SUNVIW_SHARE_GUARD=1 (mặc định, khóa) | log (chỉ ghi nhật ký) | 0 (tắt) · SUNVIW_SHARE_IPS (ngưỡng tối thiểu, mặc định 6; ngưỡng thực = max(giá trị này, 3 × số thiết bị tối đa của key))
+SHARE_GUARD = os.environ.get("SUNVIW_SHARE_GUARD", "1").strip().lower()
+SHARE_WINDOW = _env_num("SUNVIW_SHARE_WINDOW", 600, int)
+SHARE_MIN_IPS = _env_num("SUNVIW_SHARE_IPS", 6, int)
+SHARE_COOLDOWN = _env_num("SUNVIW_SHARE_COOLDOWN", 600, int)
+_share_seen, _share_block, _share_lock = {}, {}, threading.Lock()
+
+
+def _ip_bucket(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return str(ip)
+    return str(ipaddress.ip_network(f"{a}/64", strict=False)) if a.version == 6 else str(a)
+
+
+def _share_exceeded(k, rec, ip, now):
+    """True nếu key `k` đang bị khóa tạm vì nghi chia sẻ (hoặc vừa vượt ngưỡng số IP khác nhau)."""
+    if SHARE_GUARD in ("0", "off", "false", "no") or not ip or ip == "unknown":
+        return False
+    cap = max(SHARE_MIN_IPS, 3 * _max_dev(rec))
+    b = _ip_bucket(ip)
+    with _share_lock:
+        if len(_share_seen) > 5000:
+            for kk in [kk for kk, v in _share_seen.items() if not v or max(v.values()) < now - SHARE_WINDOW]:
+                _share_seen.pop(kk, None)
+            for kk in [kk for kk, t in _share_block.items() if t < now]:
+                _share_block.pop(kk, None)
+        if SHARE_GUARD != "log" and _share_block.get(k, 0) > now:
+            return True
+        seen = _share_seen.setdefault(k, {})
+        seen[b] = now
+        for x in [x for x, t in seen.items() if t < now - SHARE_WINDOW]:
+            del seen[x]
+        if len(seen) <= cap:
+            return False
+        n_ip = len(seen)
+        _share_seen.pop(k, None)
+        if SHARE_GUARD != "log":
+            _share_block[k] = now + SHARE_COOLDOWN
+    try:
+        _audit("key_share", key=k[:9] + "…", ips=n_ip, cap=cap, mode=SHARE_GUARD)
+    except Exception:  # noqa: BLE001
+        pass
+    return SHARE_GUARD != "log"
+
+
 def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, bind=True):
     """(record, lỗi, đã_tồn_tại, game_của_key). Chỉ key loại 'user' còn hạn VÀ đúng game (nếu `game` được truyền) mới qua; sai game -> lỗi bắt đầu bằng WRONG_GAME_MSG, KHÔNG gắn thiết bị. Có HWID -> kiểm tra / gắn thiết bị (đủ chỗ mới gắn thêm) và ghi "lần dùng gần nhất";
     không có HWID mà HWID_REQUIRED bật -> từ chối. `ip` chỉ để ghi lại, không dùng để chặn."""
@@ -6245,6 +6369,8 @@ def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, b
             return None, "Thiếu mã thiết bị (HWID) — gửi header X-HWID hoặc ?hwid= cùng key.", True, kg
         else:
             ch = False
+        if _share_exceeded(k, r, ip, now):               # [VÁ P3] nghi chia sẻ key (quá nhiều IP khác nhau cùng dùng)
+            return None, "Key đang được dùng từ quá nhiều địa chỉ mạng cùng lúc (nghi chia sẻ key) — thử lại sau vài phút hoặc liên hệ admin.", True, kg
         if _activate(r, now):                            # lần dùng THÀNH CÔNG đầu tiên (đúng game + gắn được thiết bị) -> bắt đầu tính hạn từ đây
             ch = True
             _rev_record(d, k, r, now)                    # ghi sổ doanh thu (giá chốt ngay lúc kích hoạt)
@@ -6307,6 +6433,7 @@ def _pv_save(d):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False)
         os.replace(tmp, PANEL_DEV_PATH)
+        _chmod600(PANEL_DEV_PATH)
         stt = os.stat(PANEL_DEV_PATH)
         _pv_cache.update(sig=(stt.st_mtime_ns, stt.st_size), d=d)
         return True
@@ -8384,7 +8511,8 @@ def api_key_check():
         return _json({"ok": False, "loi": f"nhap sai qua nhieu, thu lai sau {w}s"}, 429)
     if not _rate_ok(f"kc:{ip}", 30):
         return _too_many()
-    b = request.get_json(silent=True) or {}
+    b = request.get_json(silent=True)
+    b = b if isinstance(b, dict) else {}                  # [VÁ P6] body "abc" / 123 không còn gây 500
     k = b.get("key") or request.headers.get("X-User-Key") or request.args.get("key", "")
     hw, alts, hfresh = req_hw_ids(b)
     gm = str(b.get("game") or request.args.get("game") or "").strip().lower()    # (tuỳ chọn) kiểm tra key có đúng game này không
@@ -8442,6 +8570,7 @@ def _ag_save(d):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False)
         os.replace(tmp, AG_PATH)
+        _chmod600(AG_PATH)
         return True
     except OSError:
         return False
@@ -8721,9 +8850,10 @@ def api_admin_login():
     w = _rl_wait(ip)
     if w:
         return _json({"ok": False, "kind": "locked", "loi": f"Nhập sai quá nhiều, thử lại sau {w} giây."}, 429)
-    if not _rate_ok(f"adm-ip:{ip}", 20) or not _rate_ok("adm-all", 1200):      # PBKDF2 200k vòng / lần -> chặn dội login làm cạn CPU (theo IP + toàn cục)
+    if not _rate_ok(f"adm-ip:{ip}", 20) or not _rate_ok("adm-all", 240):      # PBKDF2 200k vòng / lần -> chặn dội login làm cạn CPU (theo IP + toàn cục)
         return _json({"ok": False, "kind": "locked", "loi": "Quá nhiều lần đăng nhập, thử lại sau ít phút."}, 429)
-    b = request.get_json(silent=True) or {}
+    b = request.get_json(silent=True)
+    b = b if isinstance(b, dict) else {}                  # [VÁ P6]
     raw = str(b.get("key") or b.get("password") or "")[:128]
     k = _norm_key(raw)
     hw, alts, hfresh = req_hw_ids(b)
