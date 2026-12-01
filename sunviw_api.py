@@ -5589,13 +5589,17 @@ HWID_TOUCH_SEC = 60                                   # ghi "lần dùng gần n
 
 # 🛡 QUYỀN ADMIN PHỤ — admin chính tích quyền cho TỪNG admin phụ (tab "Key" -> bấm key admin phụ). Áp dụng ở CẢ panel /api/admin LẪN bot Telegram.
 #    Mặc định (key admin phụ chưa được chỉnh): duyệt đơn nạp · duyệt feedback · broadcast. Muốn thêm quyền nào của admin chính thì tích quyền đó.
-#    KHÔNG cấp được (luôn chỉ admin chính): tạo key admin phụ · phân quyền · sửa thông tin ngân hàng / admin chính của bot · bí mật bot API.
+#    KHÔNG cấp được (luôn chỉ admin chính): tạo key admin phụ · phân quyền · sửa thông tin ngân hàng / admin chính của bot · bí mật bot API · cộng / trừ tiền khách · khóa tài khoản khách.
 PERM_CATALOG = (   # id, nhãn, nơi áp dụng, mặc định
     ("deposit", "Duyệt đơn nạp tiền", "bot", True),
     ("feedback", "Duyệt feedback", "bot", True),
     ("broadcast", "Gửi thông báo tới toàn bot (broadcast)", "bot + panel", True),
     ("gift", "Tạo / xóa gifcode", "bot", False),
     ("promo", "Tạo / sửa ưu đãi", "bot", False),
+    ("txhistory", "Xem lịch sử giao dịch (nạp tiền + mua key của mọi khách)", "bot", False),
+    ("bcdel", "Xóa tin nhắn thông báo đã gửi (thu hồi ở mọi khách)", "bot + panel", False),
+    ("mail", "Hòm thư góp ý (đọc & trả lời khách)", "bot", False),
+    ("customers", "Quản lý khách (tìm / xem hồ sơ — KHÔNG gồm cộng trừ tiền, khóa tài khoản)", "bot", False),
     ("keys_all", "Quản lý MỌI key người dùng (không chỉ key mình tạo)", "panel", False),
     ("devices", "Duyệt / ban thiết bị vào panel HTML", "panel", False),
     ("offserver", "Bật / tắt server từng bàn", "panel", False),
@@ -9071,6 +9075,7 @@ BOT_BC_KEEP = 30
 BOT_BC_STALE = 15 * 60                                                  # broadcast "đang gửi" quá lâu mà bot không báo xong -> coi là gián đoạn
 # 🗑 XÓA THÔNG BÁO ĐÃ GỬI Ở MỌI KHÁCH: bot báo lại (chat_id, message_id) của từng tin đã gửi (op bc_msgs / bc_done / bc_log) -> server lưu ở file riêng;
 #    admin bấm "Xóa tin" ở panel -> trạng thái delq -> bot thấy trong catalog.bcdel -> bc_delclaim (nhận danh sách) -> deleteMessage từng tin -> bc_deldone.
+#    Cần quyền bcdel (admin chính luôn có; admin phụ do admin chính tích). Admin cũng xóa được NGAY TRONG BOT (quyền bcdel ở bot) -> bot tự báo bc_deldone.
 BOT_BC_MSGS_PATH = os.environ.get("SUNVIW_BOT_BCMSG_PATH", _data_path("sunviw_bot_bcmsg.json"))   # mã tin của từng broadcast (file riêng, cùng Volume)
 BOT_BC_MSGS_MAX = 30000                                                 # tối đa số tin lưu cho 1 broadcast (vượt -> phần dư không xóa được)
 BOT_BC_MSGS_CHUNK = 5000                                                # mỗi lần bot gửi mã tin tối đa N cặp (body request tối đa 256 KB)
@@ -9681,10 +9686,10 @@ def _bot_op_bc_log(b):
         raw = b.get("msgs")
         if raw is not None and (not isinstance(raw, list) or len(raw) > BOT_BC_MSGS_CHUNK):
             return {"ok": False, "code": "bad_args"}
-        _bc_new(text, _line_clean(b.get("by"), 40) or "bot", "bot", "done", sent, failed, raw or None)
+        it = _bc_new(text, _line_clean(b.get("by"), 40) or "bot", "bot", "done", sent, failed, raw or None)
     except OSError:
         return {"ok": False, "code": "save"}
-    return {"ok": True}
+    return {"ok": True, "id": it["id"]}                   # bot dùng id này để báo tiếp mã tin (op bc_msgs) và báo xóa xong (bc_deldone)
 
 
 def _bc_set_nm(bid, n):
@@ -9741,7 +9746,8 @@ def _bot_op_bc_delclaim(b):
 
 
 def _bot_op_bc_deldone(b):
-    """Bot báo xóa xong {"id": "...", "deleted": N, "failed": M} -> panel hiện 'Đã xóa'."""
+    """Bot báo xóa xong {"id": "...", "deleted": N, "failed": M, "by": "..."} -> panel hiện 'Đã xóa'.
+    Có 2 đường: (1) lệnh từ panel (delq / deling) · (2) admin bấm xóa ngay trong bot (thông báo đang 'done', "by" = người xóa)."""
     bid = str(b.get("id") or "")
     try:
         deleted, failed = max(0, int(b.get("deleted") or 0)), max(0, int(b.get("failed") or 0))
@@ -9751,7 +9757,9 @@ def _bot_op_bc_deldone(b):
 
     def fn(d):
         for x in d["bc"]:
-            if x.get("id") == bid and x.get("st") in ("deling", "delq"):
+            if x.get("id") == bid and x.get("st") in ("deling", "delq", "done"):
+                if x.get("st") == "done":                     # xóa từ trong bot -> ghi lại ai xóa
+                    x["dby"] = _line_clean(b.get("by"), 40) or "bot"
                 x["st"], x["deleted"], x["dfailed"], x["ddone"] = "deleted", deleted, failed, int(time.time())
                 hit.append(1)
 
@@ -10014,8 +10022,8 @@ def api_admin_broadcast_cancel():
 
 @app.route("/api/admin/broadcast/delete", methods=["POST"])
 def api_admin_broadcast_delete():
-    """XÓA thông báo ĐÃ GỬI ở MỌI khách: {"id": "..."}. Server chỉ đặt lệnh (delq) — bot nhận ở lần đồng bộ kế tiếp rồi tự deleteMessage từng khung chat."""
-    s, err = _need_perm("broadcast")
+    """XÓA thông báo ĐÃ GỬI ở MỌI khách: {"id": "..."} — cần quyền bcdel. Server chỉ đặt lệnh (delq) — bot nhận ở lần đồng bộ kế tiếp rồi tự deleteMessage từng khung chat."""
+    s, err = _need_perm("bcdel")
     if err:
         return err
     if not BOT_ENABLED:
@@ -10666,7 +10674,7 @@ function vBc(){if(!BC)return'<div class="keep" data-v="bc"><div class="em">Đang
  <div class="s mu" style="line-height:1.6">Gửi 1 tin nhắn tới <b>mọi khách đã từng /start bot</b>. Bot nhận và gửi trong vài giây (có giãn tốc độ để Telegram không chặn). Chỉ nhận chữ thuần — mã HTML không chạy được.</div>
  <textarea class="in" id="bcx" maxlength="${BC.max}" rows="6" style="width:100%;margin-top:10px;resize:vertical" placeholder="Nội dung thông báo…">${esc(BCD)}</textarea>
  <div class="da" style="justify-content:space-between"><span class="s mu" id="bcc">${BCD.length}/${BC.max}</span><button class="pr" data-a="brsend">Gửi tới toàn bot</button></div></div>
- <div class="cd"><div class="hd"><h2>Lịch sử</h2><button class="gh" data-a="brrf">${I.rf}</button></div>${BC.items.length?BC.items.map(x=>{const s=BST[x.st]||['','?'];return `<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 4px"><div><div class="kc"><span class="bd ${s[0]}">${s[1]}</span><span class="s mu">${esc(fmt(x.at))} · ${esc(x.by||'?')}${x.src==='bot'?' · gửi từ bot':''}</span>${x.st==='done'?`<span class="s">✅ ${x.sent}${x.failed?' · ❌ '+x.failed:''}</span>`:''}${x.st==='done'&&!x.nm?'<span class="s mu">không xóa được (bot chưa gửi mã tin)</span>':''}${x.st==='deleted'?`<span class="s">🗑 ${x.deleted}${x.dfailed?' · ❌ '+x.dfailed:''}</span>`:''}</div><div class="s" style="margin-top:4px;white-space:pre-wrap;word-break:break-word">${esc(x.text.length>220?x.text.slice(0,220)+'…':x.text)}</div></div>${x.st==='queued'?`<button class="gh dg" data-a="brx" data-v="${esc(x.id)}">Hủy</button>`:x.st==='delq'?`<button class="gh" data-a="brx" data-v="${esc(x.id)}">Hủy xóa</button>`:x.can_del?`<button class="gh dg" data-a="brdel" data-v="${esc(x.id)}">Xóa tin</button>`:''}</div>`}).join(''):'<div class="em">Chưa gửi thông báo nào.</div>'}</div></div>`}
+ <div class="cd"><div class="hd"><h2>Lịch sử</h2><button class="gh" data-a="brrf">${I.rf}</button></div>${BC.items.length?BC.items.map(x=>{const s=BST[x.st]||['','?'];return `<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:10px 4px"><div><div class="kc"><span class="bd ${s[0]}">${s[1]}</span><span class="s mu">${esc(fmt(x.at))} · ${esc(x.by||'?')}${x.src==='bot'?' · gửi từ bot':''}</span>${x.st==='done'?`<span class="s">✅ ${x.sent}${x.failed?' · ❌ '+x.failed:''}</span>`:''}${x.st==='done'&&!x.nm?'<span class="s mu">không xóa được (bot chưa gửi mã tin)</span>':''}${x.st==='deleted'?`<span class="s">🗑 ${x.deleted}${x.dfailed?' · ❌ '+x.dfailed:''}</span>`:''}</div><div class="s" style="margin-top:4px;white-space:pre-wrap;word-break:break-word">${esc(x.text.length>220?x.text.slice(0,220)+'…':x.text)}</div></div>${x.st==='queued'?`<button class="gh dg" data-a="brx" data-v="${esc(x.id)}">Hủy</button>`:x.st==='delq'?`<button class="gh" data-a="brx" data-v="${esc(x.id)}">Hủy xóa</button>`:x.can_del&&can('bcdel')?`<button class="gh dg" data-a="brdel" data-v="${esc(x.id)}">Xóa tin</button>`:''}</div>`}).join(''):'<div class="em">Chưa gửi thông báo nào.</div>'}</div></div>`}
 async function brAct(b){const a=b.dataset.a;
  if(a==='brrf'){await loadBc();return toast('Đã làm mới')}
  if(a==='brx'){const j=await api('/api/admin/broadcast/cancel',{id:b.dataset.v});if(j.ok){BC=j;btShow();toast('Đã hủy')}else toast(j.loi||'Lỗi',1);return}
