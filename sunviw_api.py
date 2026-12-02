@@ -779,11 +779,11 @@ LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
     "GID": "lc_hu",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 3000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
+    "DATA_WIN": 2700,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
     # WR có trọng số
-    "WR_WINDOW": 7, "WR_DECAY": 0.80, "WR_FLOOR": 0.4, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 10, "WR_DECAY": 0.80, "WR_FLOOR": 0.4, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic
