@@ -783,7 +783,7 @@ LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
     # WR có trọng số
-    "WR_WINDOW": 20, "WR_DECAY": 0.80, "WR_FLOOR": 0.4, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 7, "WR_DECAY": 0.80, "WR_FLOOR": 0.4, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic
