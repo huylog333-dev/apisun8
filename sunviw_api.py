@@ -6587,6 +6587,9 @@ _GATED_EXACT = {"/api/notice", "/api/predictsun", "/api/predict", "/api/predicth
 #   Mọi tool ngoài (key người dùng, kể cả máy lạ / không HWID, kể cả tool chạy trên máy đã duyệt nhưng có gửi key) nhận HTTP 503 {"ok": false, "server_off": true, "loi": ...} -> KHÔNG có dự đoán.
 #   Request tool bị chặn TRƯỚC khi kiểm key -> không kích hoạt key / không gắn thiết bị / không tính "lần dùng gần nhất". Hạn key đã kích hoạt vẫn chạy bình thường trong lúc off.
 #   Auto cược LC: bàn nguồn (AB_FEED_KEY = lcmd5) OFF -> auto cược KHÔNG nhận dự đoán mới => không đặt cược mới (ván đang mở vẫn được chấm), tự chạy lại khi bật server.
+#   Auto cược LC CÓ CÔNG TẮC RIÊNG "autolc" (tab Off server, hàng "Auto cược LC"): OFF -> mọi API tool auto cược (/tool/autocuoc/api/*, kể cả cổng mã hoá /x) nhận HTTP 503
+#      {"ok": false, "server_off": true, ...} TRƯỚC khi kiểm key (không kích hoạt / không gắn thiết bị), phiên đang chạy không đặt cược mới (ván đang mở vẫn được chấm), bật lại là tự chạy tiếp.
+#      Bot Telegram ngừng bán key Auto LC khi "autolc" hoặc 1 bàn LC đang OFF. Admin (/api/admin/cuocstatus) vẫn xem được.
 #   Không chặn: /api/panel/status · /api/html · /api/key/check · /health · /api/admin* (nên vẫn bật lại được).
 #   🔒 CHỐNG BYPASS (nhiều lớp, lớp nào hỏng thì lớp sau vẫn chặn):
 #      1) _gate_offserver  (before_request)  — bàn OFF -> 503 cho mọi request không phải admin chính / panel đã duyệt.
@@ -6599,12 +6602,14 @@ _GATED_EXACT = {"/api/notice", "/api/predictsun", "/api/predict", "/api/predicth
 #   Môi trường: SUNVIW_OFFSRV=1 -> khởi động (khi chưa có file) với TẤT CẢ bàn off · SUNVIW_OFFSRV_TABLES=lcmd5,hit -> chỉ các bàn / game này off (nhận tên bàn, hoặc game sun|hit|lc79) · SUNVIW_OFFSRV_PATH.
 #   Endpoint: GET /api/admin/offserver (xem) · POST /api/admin/offserver {"tables":["lcmd5"],"off":true} | {"games":["lc79"],"off":true} | {"all":true,"off":false} | {"off":true} (cũ = tất cả) — cần phiên admin CHÍNH.
 OFFSRV_PATH = os.environ.get("SUNVIW_OFFSRV_PATH", _data_path("sunviw_offserver.json"))
-OFFSRV_TABLES = ("sun", "hittxthuong", "hittxmd5", "lcmd5", "lchu", "betvipmd5", "betviphu", "max789md5", "max789hu")
+OFFSRV_TABLES = ("sun", "hittxthuong", "hittxmd5", "lcmd5", "lchu", "betvipmd5", "betviphu", "max789md5", "max789hu", "autolc")
 OFFSRV_LABEL = {"sun": "Sun", "hittxthuong": "Hit · TX Thường", "hittxmd5": "Hit · TX MD5", "lcmd5": "LC · MD5", "lchu": "LC · Hũ",
-                "betvipmd5": "BetVip · MD5", "betviphu": "BetVip · Hũ", "max789md5": "Max789 · MD5", "max789hu": "Max789 · Hũ"}
-OFFSRV_GAME_TABLES = {"sun": ("sun",), "hit": ("hittxthuong", "hittxmd5"), "lc79": ("lcmd5", "lchu"), "betvip": ("betvipmd5", "betviphu"), "max789": ("max789md5", "max789hu")}
-OFFSRV_GAME_LABEL = {"sun": "Sun", "hit": "Hitclub", "lc79": "LC79", "betvip": "BetVip", "max789": "Max789"}
-OFFSRV_GAME_ALIAS = {"hitclub": "hit", "lc": "lc79", "tele68": "lc79", "bv": "betvip", "mx": "max789", "max": "max789"}
+                "betvipmd5": "BetVip · MD5", "betviphu": "BetVip · Hũ", "max789md5": "Max789 · MD5", "max789hu": "Max789 · Hũ",
+                "autolc": "Auto cược LC"}
+OFFSRV_GAME_TABLES = {"sun": ("sun",), "hit": ("hittxthuong", "hittxmd5"), "lc79": ("lcmd5", "lchu"), "betvip": ("betvipmd5", "betviphu"), "max789": ("max789md5", "max789hu"),
+                      "autolc": ("autolc",)}
+OFFSRV_GAME_LABEL = {"sun": "Sun", "hit": "Hitclub", "lc79": "LC79", "betvip": "BetVip", "max789": "Max789", "autolc": "Auto cược LC"}
+OFFSRV_GAME_ALIAS = {"hitclub": "hit", "lc": "lc79", "tele68": "lc79", "bv": "betvip", "mx": "max789", "max": "max789", "autocuoc": "autolc", "auto": "autolc"}
 OFFSRV_TABLE_ALIAS = {"tele68txmd5": "lcmd5"}
 OFFSRV_PATH_TABLE = {"/api/predictsun": "sun", "/api/predict": "sun",
                      "/api/predicthittxthuong": "hittxthuong", "/api/predicthittxmd5": "hittxmd5",
@@ -6616,6 +6621,8 @@ OFFSRV_MSG = "đang OFF — tạm ngừng cấp dự đoán cho tool. Vui lòng 
 
 
 def _offsrv_msg(tk):
+    if tk == "autolc":                                                  # công tắc riêng của tool Auto cược LC (không phải bàn dự đoán)
+        return f"Server {OFFSRV_LABEL['autolc']} đang OFF — tạm ngừng auto cược (phiên đang chạy không đặt cược mới). Vui lòng thử lại sau."
     return f"Server {OFFSRV_LABEL.get(tk, '')} {OFFSRV_MSG}".replace("  ", " ")
 
 
@@ -9473,8 +9480,8 @@ def _clean_url(u):
 
 # ─ trạng thái game / giá ─
 def _bot_game_tables(g):
-    if g == "autolc":                                   # auto cược LC dùng CẢ 2 bàn LC: 1 bàn OFF là ngừng bán
-        return OFFSRV_GAME_TABLES["lc79"]
+    if g == "autolc":                                   # auto cược LC: công tắc riêng "autolc" + CẢ 2 bàn LC (1 trong 3 OFF là ngừng bán)
+        return OFFSRV_GAME_TABLES["lc79"] + OFFSRV_GAME_TABLES["autolc"]
     return OFFSRV_GAME_TABLES.get(g, ())
 
 
@@ -10635,12 +10642,12 @@ document.addEventListener('input',e=>{const t=e.target,id=t.id;
 document.addEventListener('change',e=>{if(e.target.id==='ntu')ntCustom()});
 setInterval(()=>{if(!S||V!=='nt'||!NT)return;const n=now();let gone=false;document.querySelectorAll('[data-nx]').forEach(e=>{const r=+e.dataset.nx-n;if(r<=0)gone=true;else e.textContent='còn '+ntFmt(r)});if(gone){NT.items=NT.items.filter(x=>x.xl>n);ntList()}},1000);
 /* ── Off server theo từng bàn / game ── */
-function osRow(r){return `<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:12px 4px"><div><div class="kc"><b>${esc(r.ten)}</b><span class="bd ${r.off?'ex':'ok'}">${r.off?'OFF — tool ngoài bị chặn':'Online'}</span></div><div class="s mu" style="margin-top:3px">${r.off?(r.luc?'Tắt '+esc(ago(r.luc))+(r.boi?' · bởi '+esc(r.boi):''):'Tắt từ cấu hình khởi động'):'Tool có key hợp lệ lấy dự đoán bình thường'}</div></div><button class="sw${r.off?' on':''}" type="button" data-a="ost" data-v="${esc(r.key)}" aria-pressed="${r.off}" aria-label="${esc((r.off?'Bật lại ':'Tắt ')+r.ten)}"></button></div>`}
+function osRow(r){const al=r.key==='autolc';return `<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:12px 4px"><div><div class="kc"><b>${esc(r.ten)}</b><span class="bd ${r.off?'ex':'ok'}">${r.off?(al?'OFF — auto cược ngừng':'OFF — tool ngoài bị chặn'):'Online'}</span></div><div class="s mu" style="margin-top:3px">${r.off?(r.luc?'Tắt '+esc(ago(r.luc))+(r.boi?' · bởi '+esc(r.boi):''):'Tắt từ cấu hình khởi động'):(al?'Tool auto cược hoạt động bình thường':'Tool có key hợp lệ lấy dự đoán bình thường')}</div></div><button class="sw${r.off?' on':''}" type="button" data-a="ost" data-v="${esc(r.key)}" aria-pressed="${r.off}" aria-label="${esc((r.off?'Bật lại ':'Tắt ')+r.ten)}"></button></div>`}
 function osGame(g){const rows=OS.tables.filter(r=>r.game===g.key);
   return `<div class="cd"><div class="hd"><h2><span class="bd g g-${esc(g.key)}" style="height:28px;padding:0 12px;font-size:14px">${esc(g.ten)}</span></h2><span class="s mu">${g.off?'Cả game đang OFF':g.mot_phan?'Một phần đang OFF':'Online'}</span><button class="gh${g.off?'':' dg'}" type="button" data-a="osg" data-v="${esc(g.key)}">${g.off?'Bật lại cả game':'Tắt cả game'}</button></div>${rows.map(osRow).join('')}</div>`}
 function vOs(){if(!OS)return'<div class="cd"><div class="em">Đang tải…</div></div>';
   return `<div class="cd"><div class="hd"><h2>Off server theo từng bàn</h2><button class="gh dg" type="button" data-a="osall" data-v="1">Tắt tất cả</button><button class="gh" type="button" data-a="osall" data-v="0">Bật tất cả</button></div>
-  <div class="s mu" style="line-height:1.6">Bàn nào OFF thì <b>chỉ tool dùng bàn đó</b> không lấy được dự đoán (nhận lỗi 503) — các bàn còn lại chạy bình thường. Server vẫn quét dữ liệu &amp; tính dự đoán; panel của thiết bị đã duyệt và admin chính vẫn xem được. Auto cược LC tự ngừng đặt cược mới khi <b>LC · MD5</b> OFF.</div></div>${OS.games.map(osGame).join('')}`}
+  <div class="s mu" style="line-height:1.6">Bàn nào OFF thì <b>chỉ tool dùng bàn đó</b> không lấy được dự đoán (nhận lỗi 503) — các bàn còn lại chạy bình thường. Server vẫn quét dữ liệu &amp; tính dự đoán; panel của thiết bị đã duyệt và admin chính vẫn xem được. <b>Auto cược LC</b> có công tắc riêng: OFF thì tool auto cược nhận lỗi 503, phiên đang chạy không đặt cược mới (ván đang mở vẫn được chấm) và bot ngừng bán key Auto LC; auto cược cũng tự ngừng đặt cược mới khi <b>LC · MD5</b> / <b>LC · Hũ</b> OFF.</div></div>${OS.games.map(osGame).join('')}`}
 async function osSet(body,msg,okMsg){if(!await ask(msg,'Xác nhận'))return;const j=await api('/api/admin/offserver',body);if(j.ok){OS=j;paint();toast(okMsg)}else toast(j.loi||'Lỗi',1)}
 const TABS=[['ov','Tổng quan','home'],['keys','Key','key'],['mk','Tạo key','plus'],['pv','Thiết bị','dev','devices'],['ac','Auto cược','bet','autocuoc'],['rv','Doanh thu','rev','revenue'],['nt','Thông báo tool','bell','notice'],['cx','Chat LC79','chat','chat'],['ag','Cổng admin','dev','main'],['os','Off server','pwr','offserver'],['bt','Bot Tele','bot','botcfg'],['bc','Broadcast','mega','broadcast']];
 function shell(){const m=isM(),tabs=TABS.filter(t=>!t[3]||can(t[3]));if(!tabs.some(t=>t[0]===V))V='ov';
@@ -10855,7 +10862,7 @@ async function act(b){const d=b.dataset,a=d.a,k=d.k,w=d.w,v=d.v,tb=d.t;
  if(['pa','pd','pr','pb','pu'].includes(a)){const M={pa:['approve',''],pd:['deny','Từ chối thiết bị này?'],pr:['remove','Gỡ quyền / xóa thiết bị này?'],pb:['ban','Ban thiết bị VÀ IP của nó khỏi /api/html (báo 404)?'],pu:['unban','Bỏ ban thiết bị + IP? Máy phải xin duyệt lại.']}[a];if(M[1]&&!await ask(M[1],'Xác nhận'))return;const j=await api('/api/admin/panel/'+M[0],{hwid:w});if(j.ok){if(a==='pb')PF='banned';await loadPv();toast('Đã xử lý')}else toast(j.loi||'Lỗi',1);return}
  if(a==='osgo'){V='os';paint();scrollTo(0,0);return}
  if(a==='ost'||a==='osg'||a==='osall'){if(!OS)return;
-  if(a==='ost'){const r=OS.tables.find(x=>x.key===v);if(!r)return;const w=!r.off;return osSet({tables:[v],off:w},w?'TẮT server "'+r.ten+'"? Chỉ tool dùng bàn này không lấy được dự đoán; panel đã duyệt vẫn xem được.':'BẬT lại server "'+r.ten+'"? Tool có key sẽ lấy dự đoán bình thường.',w?'Đã TẮT '+r.ten:'Đã BẬT '+r.ten)}
+  if(a==='ost'){const r=OS.tables.find(x=>x.key===v);if(!r)return;const w=!r.off;return osSet({tables:[v],off:w},w?(v==='autolc'?'TẮT server "'+r.ten+'"? Tool auto cược nhận lỗi 503, các phiên đang chạy không đặt cược mới (ván đang mở vẫn được chấm). Bật lại là tự chạy tiếp.':'TẮT server "'+r.ten+'"? Chỉ tool dùng bàn này không lấy được dự đoán; panel đã duyệt vẫn xem được.'):'BẬT lại server "'+r.ten+'"? Tool có key sẽ lấy dự đoán bình thường.',w?'Đã TẮT '+r.ten:'Đã BẬT '+r.ten)}
   if(a==='osg'){const g=OS.games.find(x=>x.key===v);if(!g)return;const w=!g.off;return osSet({games:[v],off:w},w?'TẮT cả game '+g.ten+' (mọi bàn của game)? Chỉ tool của game này bị chặn.':'BẬT lại cả game '+g.ten+'?',w?'Đã TẮT '+g.ten:'Đã BẬT '+g.ten)}
   const w=v==='1';return osSet({all:true,off:w},w?'TẮT TẤT CẢ các bàn? Mọi tool ngoài sẽ không lấy được dự đoán.':'BẬT lại TẤT CẢ các bàn?',w?'Đã TẮT tất cả':'Đã BẬT tất cả')}
  if(a==='rvrf'){await loadRv();return toast('Đã làm mới')}if(a==='acrf'){await loadAc();return toast('Đã làm mới')}
@@ -12356,7 +12363,7 @@ class AbSession:
             latest = max(tb.hist) if tb.hist else 0
         except ValueError:
             latest = 0
-        if offsrv_table_off(self.table):                                   # bàn nguồn đang OFF SERVER -> auto cược KHÔNG nhận dự đoán mới (ván đang mở vẫn được chấm theo tb.hist)
+        if ab_table_off(self.table):                                       # công tắc "Auto cược LC" hoặc bàn nguồn đang OFF SERVER -> KHÔNG nhận dự đoán mới (ván đang mở vẫn được chấm theo tb.hist)
             pend = None
         return tb, latest, (dict(pend) if pend else None)
 
@@ -12393,10 +12400,11 @@ class AbSession:
             return
         if not self.alive or self.hold:
             return
-        if offsrv_table_off(self.table):                                   # server của bàn đang OFF -> không đặt cược mới, báo 1 lần vào nhật ký; bật lại là tự chạy tiếp
+        if ab_table_off(self.table):                                       # server Auto cược LC / server của bàn đang OFF -> không đặt cược mới, báo 1 lần vào nhật ký; bật lại là tự chạy tiếp
             if not self._off_noted:
                 self._off_noted = True
-                self.log("warn", f"Server {OFFSRV_LABEL.get(self.table, self.table)} đang OFF — tạm ngừng đặt cược mới, tự chạy tiếp khi server bật lại")
+                _who = OFFSRV_LABEL["autolc"] if offsrv_table_off("autolc") else OFFSRV_LABEL.get(self.table, self.table)
+                self.log("warn", f"Server {_who} đang OFF — tạm ngừng đặt cược mới, tự chạy tiếp khi server bật lại")
             return
         self._off_noted = False
         if not pend or pend["phien"] <= latest or pend["phien"] <= self.last_phien:        # 2) phiên mới có dự đoán -> đặt cược
@@ -12855,6 +12863,11 @@ def ab_boot():
 
 
 # ── Trang + API ──
+def ab_table_off(table):
+    """Auto cược LC ở bàn `table` có đang bị ngừng không: công tắc OFF SERVER riêng "autolc" HOẶC bàn nguồn (lcmd5 / lchu) đang OFF."""
+    return offsrv_table_off("autolc") or offsrv_table_off(table)
+
+
 def _ab_gate():
     """MỖI request tới /tool/autocuoc/api/* (và /tool/autocuoc/ui) PHẢI kèm KEY AUTO CƯỢC LC (header X-User-Key) + HWID thiết bị (header X-HWID) — y như các endpoint dự đoán.
     Key sai / hết hạn / sai game (key Sun · Hit · LC79 không dùng được ở đây) / thiết bị đã đủ chỗ -> 401 / 403, KHÔNG trả dữ liệu (kể cả dự đoán).
@@ -12873,6 +12886,8 @@ def _ab_gate():
         return _json({"ok": False, "can_key": True, "loi": f"nhap sai qua nhieu, thu lai sau {w}s"}, 429)
     if not _rate_ok(f"abip:{ip}", RATE_IP) or (k and not _rate_ok(f"abk:{k}", 240)):
         return _too_many()
+    if offsrv_table_off("autolc"):                      # OFF SERVER "Auto cược LC": chặn TRƯỚC khi kiểm key -> không kích hoạt key / không gắn thiết bị / không tính lần dùng
+        return _offsrv_block("autolc")
     rec, err, exists, kg = _check_user_key(k, hw, ip, request.headers.get("User-Agent", ""), alts, hfresh, "autolc", bind=AB_KEY_BIND_DEVICE)
     if not rec:
         if k and not exists:
@@ -13057,11 +13072,12 @@ def _ab_feed_view(table="lcmd5"):
     with tb.slock:
         err = tb.state.get("error")
     last = tb.hist.get(latest) if latest else None
-    if offsrv_table_off(AB_FEED_KEY):                                      # bàn nguồn OFF SERVER -> trang auto cược KHÔNG thấy dự đoán
+    _off = ab_table_off(AB_FEED_KEY)                                       # công tắc "Auto cược LC" hoặc bàn nguồn OFF SERVER -> trang auto cược KHÔNG thấy dự đoán
+    if _off:
         pend = None
-    return {"ok": bool(tb.active and not err and not offsrv_table_off(AB_FEED_KEY)), "ban": tb.label,
-            "loi": ("server dang OFF" if offsrv_table_off(AB_FEED_KEY) else ("nguon du doan tam thoi loi" if err else None)),
-            "off_server": offsrv_table_off(AB_FEED_KEY) or None,
+    return {"ok": bool(tb.active and not err and not _off), "ban": tb.label,
+            "loi": ("server dang OFF" if _off else ("nguon du doan tam thoi loi" if err else None)),
+            "off_server": _off or None,
             "phien": pend["phien"] if pend and pend["phien"] > latest else None,
             "du_doan": pend["du_doan"] if pend and pend["phien"] > latest else None,
             "phien_truoc": latest or None, "ket_qua_truoc": last["actual"] if last else None,
