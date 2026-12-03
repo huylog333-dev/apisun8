@@ -34,7 +34,7 @@ Endpoint:
     GET /api/admin/panel (+ POST /approve · /deny · /remove · /ban · /unban) -> admin CHÍNH xem + duyệt / từ chối / gỡ quyền / BAN (danh sách đen: chặn cả IP + thiết bị khỏi /api/html, trả 404) thiết bị vào panel (mục "Duyệt thiết bị vào panel HTML" ở trang /api/admin)
     GET|POST /api/admin/offserver -> OFF SERVER THEO TỪNG BÀN / GAME (CHỈ admin chính, tab "Off server" ở /api/admin): tắt bàn nào (Sun · Hit TX Thường · Hit TX MD5 · LC MD5 · LC Hũ) hay cả game (Sun · Hit · LC79) hay tất cả thì CHỈ tool dùng bàn đó nhận 503 {"server_off": true} và không có dự đoán — các bàn khác chạy bình thường; server + panel HTML (thiết bị đã duyệt / admin chính) vẫn cập nhật. POST {"tables":["lcmd5"],"off":true} | {"games":["lc79"],"off":true} | {"all":true,"off":false} (kiểu cũ {"off":true} = tất cả). Endpoint dự đoán LUÔN đòi key admin tạo + kiểm lại ngay trong view (xem khối "OFF SERVER"). Lưu file, còn sau restart
     GET /api/admin/cuocstatus    -> (admin CHÍNH) bảng TOÀN BỘ tài khoản đang / đã dùng auto cược; bấm 1 dòng xem hồ sơ: chiến thuật đã chọn, số dư, tổng lãi/lỗ, thắng/thua, tổng đã cược, log + ván gần nhất; POST /api/admin/cuocstatus/action {id, act: stop|remove}
-    BOT TELEGRAM (ẨN HOÀN TOÀN, xem khối "BOT TELEGRAM BÁN KEY"): /<slug-bí-mật>/{catalog,buy,mykeys,seed,bc_claim,bc_done,bc_log,bc_msgs,bc_delclaim,bc_deldone} — slug suy ra từ SUNVIW_BOT_SECRET, mọi request ký HMAC, sai bất kỳ điều gì -> 404. Bot mua key + lấy giá / link game / cấu hình / danh sách admin ở đây.
+    BOT TELEGRAM (ẨN HOÀN TOÀN, xem khối "BOT TELEGRAM BÁN KEY"): /<slug-bí-mật>/{catalog,buy,mykeys,keycheck,keyreset,seed,bc_claim,bc_done,bc_log,bc_msgs,bc_delclaim,bc_deldone} — slug suy ra từ SUNVIW_BOT_SECRET, mọi request ký HMAC, sai bất kỳ điều gì -> 404. Bot mua key + lấy giá / link game / cấu hình / danh sách admin ở đây.
     GET|POST /api/admin/bot (+ /game · /cfg) -> panel: giá gốc từng gói, link game, bán/ẩn game, cấu hình bot (CSKH, box feedback, nạp tối thiểu..., admin chính + ngân hàng CHỈ admin chính) — quyền botcfg
     GET|POST /api/admin/broadcast (+ /send · /cancel · /delete) -> gửi thông báo tới TOÀN BỘ khách của bot (bot nhận ở lần đồng bộ kế tiếp) · /delete = XÓA thông báo ĐÃ GỬI ở MỌI khách (bot tự deleteMessage từng khung chat) — quyền broadcast
     POST /api/admin/keys/perms   -> CHỈ admin chính: đặt quyền + Chat ID Telegram cho 1 key admin phụ (xem khối "QUYỀN ADMIN PHỤ")
@@ -5897,16 +5897,27 @@ def _add_time(rec, secs, now):
         rec["exp"] = max(int(rec.get("exp") or 0), int(now)) + int(secs)
 
 
+def _pkg_secs(rec, default_days=1):
+    """Thời lượng GÓI của key (giây). Key tặng theo GIỜ (gifcode) có trường "secs"; key thường = days * 86400."""
+    try:
+        sc = int(rec.get("secs") or 0)
+    except (TypeError, ValueError):
+        sc = 0
+    if sc > 0:
+        return sc
+    try:
+        d = int(rec.get("days") or 0)
+    except (TypeError, ValueError):
+        d = 0
+    return max(d, default_days) * 86400
+
+
 def _activate(rec, now):
     """Kích hoạt lần đầu: bắt đầu tính hạn từ `now` (exp = now + số ngày của gói). Trả True nếu VỪA kích hoạt (nơi gọi phải _kv_save)."""
     if _activated(rec):
         return False
-    try:
-        days = max(1, int(rec.get("days") or 1))
-    except (TypeError, ValueError):
-        days = 1
     rec["act"] = now
-    rec["exp"] = now + days * 86400 + _bonus(rec)
+    rec["exp"] = now + _pkg_secs(rec) + _bonus(rec)
     return True
 
 
@@ -5914,10 +5925,7 @@ def _left_sec(rec, now):
     """Số giây còn lại; key chưa kích hoạt = trọn gói (days * 86400)."""
     if _activated(rec):
         return max(0, int(rec.get("exp") or 0) - int(now))
-    try:
-        return max(0, int(rec.get("days") or 0)) * 86400 + _bonus(rec)
-    except (TypeError, ValueError):
-        return 0
+    return _pkg_secs(rec, 0) + _bonus(rec)
 
 
 def _max_dev(rec):
@@ -8972,7 +8980,7 @@ def api_admin_keys():
                     key=lambda x: -(x["gan_nhat"] or 0))
         act = _activated(r)
         rows.append({"key": k, "loai": r.get("type"), "nguoi_tao": r.get("by_name"), "tao_luc": r.get("created"), "het_han": (r["exp"] if act else None),
-                     "con_lai": _left_sec(r, now), "het": _is_expired(r, now), "ngay": r.get("days"), "ghi_chu": r.get("note", ""), "cong_gio": _bonus(r),
+                     "con_lai": _left_sec(r, now), "het": _is_expired(r, now), "ngay": r.get("days"), "gio": (int(r.get("secs") or 0) // 3600 or None), "ghi_chu": r.get("note", ""), "cong_gio": _bonus(r),
                      "kich_hoat": act, "kich_hoat_luc": (r.get("act") or None),               # kich_hoat=False: chưa ai dùng -> hạn chưa chạy
                      "dung_boi": r.get("owner"), "da_tao": made.get(r.get("owner"), 0) if r.get("type") == "sub" else None,
                      "max_dev": _max_dev(r), "so_dev": len(devs), "dung_luc": r.get("last"), "ip_cuoi": r.get("last_ip"), "thiet_bi": tb,
@@ -8994,7 +9002,7 @@ def api_admin_revenue():
     now = int(time.time())
     with _kv_lock:
         d = _kv_load()
-    rc = [{"t": x.get("t"), "tg": x.get("tg"), "g": x.get("g"), "d": x.get("d"), "p": x.get("p"), "s": x.get("s"), "k": x.get("k")}
+    rc = [{"t": x.get("t"), "tg": x.get("tg"), "g": x.get("g"), "d": x.get("d"), "h": x.get("h"), "p": x.get("p"), "s": x.get("s"), "k": x.get("k")}
           for x in (((d.get("bot") or {}).get("recent")) or [])[:60]]
     return _json({"ok": True, "don_vi": "VND", "bang_gia": {str(k): v for k, v in sorted(KEY_PRICE.items())},
                   "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in BOT_GAMES], "doanh_thu": _revenue_calc(d, now), "gan_day": rc})
@@ -9206,6 +9214,9 @@ BOT_CFG_PATH = os.environ.get("SUNVIW_BOT_PATH", _data_path("sunviw_bot.json"))
 BOT_SKEW = max(10, _env_num("SUNVIW_BOT_SKEW", 90, int))
 BOT_IPS = frozenset(x for x in (_ip_parse(v) for v in os.environ.get("SUNVIW_BOT_IPS", "").replace(";", ",").split(",")) if x)
 BOT_GAMES = ("sun", "hit", "lc79", "betvip", "max789", "autolc")      # game bán được qua bot (thứ tự hiện trong bot)
+BOT_GIFT_HOURS_MAX = max(1, _env_num("SUNVIW_BOT_GIFT_HOURS_MAX", 720, int))   # gifcode tặng key theo GIỜ: tối đa N giờ / key (mặc định 720 = 30 ngày)
+BOT_RESET_MAX = max(0, _env_num("SUNVIW_BOT_RESET_MAX", 3, int))               # khách tự reset thiết bị trong bot: tối đa N lần / key (0 = không giới hạn)
+BOT_RESET_COOLDOWN = max(0, _env_num("SUNVIW_BOT_RESET_COOLDOWN", 6 * 3600, int))   # giãn cách giữa 2 lần reset của cùng 1 key (giây)
 BOT_RECENT_MAX = 150                                                    # số giao dịch gần nhất giữ để hiện ở panel
 BOT_BC_MAX_TEXT = 3500
 BOT_BC_KEEP = 30
@@ -9587,7 +9598,7 @@ def _bot_json(obj, status=200):
 
 
 # ─ sổ doanh thu Tele (nằm trong file key -> nguyên tử với việc tạo key) ─
-def _bot_ledger_add(d, now, game, paid, src, ref, tg, days, key):
+def _bot_ledger_add(d, now, game, paid, src, ref, tg, days, key, hours=0):
     b = d.get("bot")
     if not isinstance(b, dict):
         b = d["bot"] = {}
@@ -9603,13 +9614,13 @@ def _bot_ledger_add(d, now, game, paid, src, ref, tg, days, key):
     for x in [x for x in dd if x < cut]:
         del dd[x]
     rc = b.setdefault("recent", [])
-    rc.insert(0, {"t": now, "ref": ref, "tg": tg, "g": game, "d": days, "p": int(paid), "s": src, "k": key})
+    rc.insert(0, {"t": now, "ref": ref, "tg": tg, "g": game, "d": days, "p": int(paid), "s": src, "k": key, **({"h": int(hours)} if hours else {})})
     del rc[BOT_RECENT_MAX:]
 
 
 def _bot_buy_resp(rec, key, game, bd, dup):
     gv = next(g for g in _bot_games_view(bd) if g["code"] == game)
-    return {"ok": True, "key": key, "game": game, "game_name": gv["name"], "days": int(rec.get("days") or 0), "link": gv["link"],
+    return {"ok": True, "key": key, "game": game, "game_name": gv["name"], "days": int(rec.get("days") or 0), "hours": int(rec.get("secs") or 0) // 3600, "link": gv["link"],
             "price": int(rec.get("bp") or 0), "dup": dup, "from_use": bool(KEY_START_ON_ACTIVATE)}
 
 
@@ -9661,7 +9672,15 @@ def _bot_op_buy(b):
     except (TypeError, ValueError):
         return {"ok": False, "code": "bad_args"}
     src = "gift" if b.get("src") == "gift" else "buy"
-    if days not in KEY_DAYS or tg <= 0 or paid < 0 or base < 0 or paid > 10**9:
+    hours = 0
+    if b.get("hours") not in (None, "", 0, "0"):             # key tặng theo GIỜ (gifcode) — chỉ src=gift, 1..BOT_GIFT_HOURS_MAX giờ
+        try:
+            hours = int(b.get("hours"))
+        except (TypeError, ValueError):
+            return {"ok": False, "code": "bad_args"}
+        if src != "gift" or days != 0 or not 1 <= hours <= BOT_GIFT_HOURS_MAX:
+            return {"ok": False, "code": "bad_args"}
+    if (days not in KEY_DAYS and not hours) or tg <= 0 or paid < 0 or base < 0 or paid > 10**9:
         return {"ok": False, "code": "bad_args"}
     bd = _bcfg_load()
     now = int(time.time())
@@ -9669,14 +9688,14 @@ def _bot_op_buy(b):
         d = _kv_load()
         for k, r in d["keys"].items():                       # ĐÃ cấp cho ref này rồi -> trả đúng key đó (idempotent)
             if r.get("bref") == ref:
-                if _key_game(r) != game or int(r.get("days") or 0) != days:
+                if _key_game(r) != game or int(r.get("days") or 0) != days or int(r.get("secs") or 0) != hours * 3600:
                     return {"ok": False, "code": "ref_conflict"}
                 return _bot_buy_resp(r, k, game, bd, True)
         gv = next(g for g in _bot_games_view(bd) if g["code"] == game)
         if not gv["sell"] or gv["off_tables"]:
             return {"ok": False, "code": "game_off"}
-        price = _bot_price(bd["games"], game, days)
-        if price <= 0:
+        price = _bot_price(bd["games"], game, days) if not hours else 0     # key tặng theo giờ không có giá gói
+        if price <= 0 and not hours:
             return {"ok": False, "code": "no_package"}
         if src == "buy" and (base != price or paid > price):
             return {"ok": False, "code": "price_changed", "price": price}
@@ -9690,13 +9709,15 @@ def _bot_op_buy(b):
         mdev = (bd.get("cfg") or {}).get("bot_max_dev")
         k = _new_key(KEY_PREFIX[game], d["keys"])
         rec = {"type": "user", "by": "bot", "by_name": "Telegram Bot", "created": now,
-               "exp": (0 if KEY_START_ON_ACTIVATE else now + days * 86400), "days": days, "note": f"tg:{tg}", "owner": None,
+               "exp": (0 if KEY_START_ON_ACTIVATE else now + (hours * 3600 if hours else days * 86400)), "days": days, "note": f"tg:{tg}", "owner": None,
                "max_dev": mdev if mdev in KEY_DEV_OPTIONS else KEY_DEV_DEFAULT, "devs": {}, "game": game,
                "bref": ref, "btg": tg, "bp": paid, "bsrc": src}
+        if hours:
+            rec["secs"] = hours * 3600                       # key tặng theo giờ: thời lượng thật nằm ở "secs" (days = 0)
         if KEY_START_ON_ACTIVATE:
             rec["act"] = 0
         d["keys"][k] = rec
-        _bot_ledger_add(d, now, game, paid, src, ref, tg, days, k)
+        _bot_ledger_add(d, now, game, paid, src, ref, tg, days, k, hours)
         try:
             _kv_save(d)
         except OSError:
@@ -9730,9 +9751,93 @@ def _bot_op_mykeys(b):
             if owner != tg and r.get("note") != f"tg:{tg}":
                 continue
             act = _activated(r)
-            out[k] = {"g": _key_game(r), "d": int(r.get("days") or 0), "a": 1 if act else 0,
+            out[k] = {"g": _key_game(r), "d": int(r.get("days") or 0), "s": _pkg_secs(r, 0), "a": 1 if act else 0,
                       "e": int(r.get("exp") or 0) if act else 0, "l": _left_sec(r, now), "x": 1 if _is_expired(r, now) else 0}
     return {"ok": True, "now": now, "keys": out}
+
+
+def _bot_key_lookup(d, key):
+    """Key NGƯỜI DÙNG (không phải key admin phụ) -> (key_chuẩn, rec) hoặc (None, None). Key admin phụ KHÔNG bao giờ reset được qua bot."""
+    k = _norm_key(key)
+    r = d["keys"].get(k) if len(k) >= 8 else None
+    if not isinstance(r, dict) or r.get("type") != "user":
+        return None, None
+    return k, r
+
+
+def _bot_key_state(r, now):
+    """Trạng thái reset của 1 key -> (được_reset?, mã lý do, số giây phải đợi)."""
+    devs = r.get("devs") if isinstance(r.get("devs"), dict) else {}
+    if _is_expired(r, now):
+        return False, "expired", 0
+    if not devs:
+        return False, "no_device", 0
+    done = max(0, int(r.get("rst") or 0))
+    if BOT_RESET_MAX and done >= BOT_RESET_MAX:
+        return False, "limit", 0
+    wait = int(r.get("rst_at") or 0) + BOT_RESET_COOLDOWN - now
+    if BOT_RESET_COOLDOWN and wait > 0:
+        return False, "cooldown", wait
+    return True, "", 0
+
+
+def _bot_op_keycheck(b):
+    """Khách dán key trong bot (mục Reset thiết bị): key có trong database không + trạng thái. KHÔNG sửa gì."""
+    try:
+        tg = int(b.get("tg"))
+    except (TypeError, ValueError):
+        return {"ok": False, "code": "bad_args"}
+    if tg <= 0:
+        return {"ok": False, "code": "bad_args"}
+    now = int(time.time())
+    with _kv_lock:
+        d = _kv_load()
+        k, r = _bot_key_lookup(d, b.get("key"))
+        if not r:
+            return {"ok": False, "code": "not_found"}
+        can, why, wait = _bot_key_state(r, now)
+        devs = r.get("devs") if isinstance(r.get("devs"), dict) else {}
+        act = _activated(r)
+        gv = next((g for g in _bot_games_view() if g["code"] == _key_game(r)), None)
+        return {"ok": True, "game": _key_game(r), "game_name": (gv or {}).get("name") or _key_game(r), "days": int(r.get("days") or 0),
+                "hours": int(r.get("secs") or 0) // 3600, "a": 1 if act else 0, "l": _left_sec(r, now), "x": 1 if _is_expired(r, now) else 0,
+                "n": len(devs), "m": _max_dev(r), "rc": max(0, int(r.get("rst") or 0)), "rmax": BOT_RESET_MAX,
+                "can": bool(can), "why": why, "wait": max(0, int(wait))}
+
+
+def _bot_op_keyreset(b):
+    """Khách xác nhận reset thiết bị: gỡ TOÀN BỘ thiết bị đã gắn của key (máy nào dùng key trước sẽ được gắn lại). Giới hạn số lần + giãn cách."""
+    try:
+        tg = int(b.get("tg"))
+    except (TypeError, ValueError):
+        return {"ok": False, "code": "bad_args"}
+    if tg <= 0:
+        return {"ok": False, "code": "bad_args"}
+    now = int(time.time())
+    with _kv_lock:
+        d = _kv_load()
+        k, r = _bot_key_lookup(d, b.get("key"))
+        if not r:
+            return {"ok": False, "code": "not_found"}
+        can, why, wait = _bot_key_state(r, now)
+        if not can:
+            return {"ok": False, "code": why, "wait": max(0, int(wait))}
+        devs = r.get("devs") if isinstance(r.get("devs"), dict) else {}
+        n = len(devs)
+        r["devs"] = {}
+        r.pop("ip", None)
+        r.pop("ip_at", None)
+        r["dev_reset"] = now
+        r["rst"] = max(0, int(r.get("rst") or 0)) + 1
+        r["rst_at"] = now
+        r["rst_tg"] = tg
+        try:
+            _kv_save(d)
+        except OSError:
+            return {"ok": False, "code": "save"}
+        left = max(0, BOT_RESET_MAX - r["rst"]) if BOT_RESET_MAX else -1
+    _audit("bot_keyreset", by=f"tg:{tg}", key=k[:6] + "…", removed=n)
+    return {"ok": True, "removed": n, "left": left}
 
 
 def _bc_new(text, by, src, st="queued", sent=0, failed=0, msgs=None):
@@ -9911,6 +10016,7 @@ def _bot_op_bc_deldone(b):
 
 
 _BOT_OPS = {"catalog": _bot_op_catalog, "seed": _bot_op_seed, "buy": _bot_op_buy, "mykeys": _bot_op_mykeys,
+            "keycheck": _bot_op_keycheck, "keyreset": _bot_op_keyreset,
             "bc_claim": _bot_op_bc_claim, "bc_done": _bot_op_bc_done, "bc_log": _bot_op_bc_log,
             "bc_msgs": _bot_op_bc_msgs, "bc_delclaim": _bot_op_bc_delclaim, "bc_deldone": _bot_op_bc_deldone}
 
@@ -10489,8 +10595,8 @@ function vis(){const q=F.q.toLowerCase();let a=KEYS.filter(r=>{const s=stt(r)[0]
   const m=t==='all'||(t==='live'?s!=='ex':t==='soon'?s==='soon':t==='exp'?s==='ex':t==='wait'?s==='wait':t==='user'||t==='sub'?r.loai===t:r.loai==='user'&&(r.game===t||r.game==='all'));
   return m&&(!q||[r.key,r.nguoi_tao,r.ghi_chu,r.dung_boi,r.ip_cuoi].join(' ').toLowerCase().includes(q))});
   return a.sort(F.s==='soon'?(x,y)=>lf(x)-lf(y):F.s==='used'?(x,y)=>(y.dung_luc||0)-(x.dung_luc||0):(x,y)=>(y.tao_luc||0)-(x.tao_luc||0))}
-function row(r){const[s,l]=stt(r),tot=(r.ngay||1)*86400+(r.cong_gio||0),p=Math.min(100,lf(r)/tot*100);
- const tm=r.kich_hoat===false?`<div class="ga"><i style="width:100%"></i></div><span class="s mu">Gói ${DL[r.ngay]||r.ngay+' ngày'} · tính hạn từ lần dùng đầu</span>`:`<div class="ga"><i class="${s==='ok'?'':s}" style="width:${p}%"></i></div><span class="s" data-l="${r.het_han}">${esc(left(lf(r)))}</span> <span class="s mu">· ${esc(fmt(r.het_han))}</span>`;
+function row(r){const[s,l]=stt(r),tot=(r.gio?r.gio*3600:(r.ngay||1)*86400)+(r.cong_gio||0),p=Math.min(100,lf(r)/tot*100);
+ const tm=r.kich_hoat===false?`<div class="ga"><i style="width:100%"></i></div><span class="s mu">Gói ${r.gio?r.gio+' giờ':(DL[r.ngay]||r.ngay+' ngày')} · tính hạn từ lần dùng đầu</span>`:`<div class="ga"><i class="${s==='ok'?'':s}" style="width:${p}%"></i></div><span class="s" data-l="${r.het_han}">${esc(left(lf(r)))}</span> <span class="s mu">· ${esc(fmt(r.het_han))}</span>`;
  return `<div class="rw${FL.has(r.key)?' fl':''}"><input type="checkbox" data-sel="${esc(r.key)}"${SEL.has(r.key)?' checked':''} aria-label="Chọn key">
  <div><div class="kc"><span class="mono">${esc(r.key)}</span></div><div class="kc" style="margin-top:4px">${gb(r)}<span class="bd ${s}">${l}</span>${r.cong_gio?`<span class="bd ok">+${+(r.cong_gio/3600).toFixed(1)} giờ</span>`:''}</div></div>
  <div>${tm}</div><div class="s"><span class="bd">${r.so_dev}/${r.max_dev} máy</span><div class="mu">${r.dung_luc?esc(ago(r.dung_luc)):'chưa dùng'}</div></div>
@@ -10503,7 +10609,7 @@ function renderKeys(){const a=vis(),n=SEL.size,m=isM(),c=(f,t)=>`<button data-f=
  <div class="cd" style="padding:4px 10px">${a.length?a.map(row).join(''):`<div class="em">${KEYS.length?'Không có key khớp bộ lọc.':'Chưa có key. Sang tab Tạo key.'}</div>`}</div>`}
 function openKey(k){const r=KEYS.find(x=>x.key===k);if(!r)return;const d=$('#dg'),[s,l]=stt(r);d.dataset.ask='';d.dataset.k=k;
  d.innerHTML=`<div class="di"><div class="hd"><h3 class="mono" style="word-break:break-all">${esc(r.key)}</h3><button class="ib" data-x="c">✕</button></div><div class="kc">${gb(r)}<span class="bd ${s}">${l}</span><span class="bd">${r.so_dev}/${r.max_dev} máy</span></div>
- <p class="s" style="margin:10px 0 0">${r.kich_hoat===false?'Chưa kích hoạt — hạn '+(DL[r.ngay]||r.ngay+' ngày')+' tính từ lần dùng đầu.':'<b>'+esc(left(lf(r)))+'</b> · hết hạn '+esc(fmt(r.het_han))}${r.cong_gio?`<br><span class="okc">Đã cộng tổng ${+(r.cong_gio/3600).toFixed(1)} giờ.</span>`:''}</p>
+ <p class="s" style="margin:10px 0 0">${r.kich_hoat===false?'Chưa kích hoạt — hạn '+(r.gio?r.gio+' giờ':(DL[r.ngay]||r.ngay+' ngày'))+' tính từ lần dùng đầu.':'<b>'+esc(left(lf(r)))+'</b> · hết hạn '+esc(fmt(r.het_han))}${r.cong_gio?`<br><span class="okc">Đã cộng tổng ${+(r.cong_gio/3600).toFixed(1)} giờ.</span>`:''}</p>
  <p class="s mu" style="margin:4px 0 0">${isM()&&r.nguoi_tao?'Tạo bởi '+esc(r.nguoi_tao)+' · ':''}tạo ${esc(fmt(r.tao_luc))}${r.dung_boi?' · dùng bởi '+esc(r.dung_boi)+(r.tg?' · Chat ID '+esc(r.tg):''):''}${r.ghi_chu?' · “'+esc(r.ghi_chu)+'”':''}</p>
  <h4>Cộng thời gian</h4><div class="pl">${[[1,'hour','giờ'],[6,'hour','giờ'],[1,'day','ngày'],[1,'week','tuần'],[1,'month','tháng']].map(q=>`<button data-a="add" data-k="${esc(r.key)}" data-h="${q[0]}" data-u="${q[1]}">+${q[0]} ${q[2]}</button>`).join('')}<button class="pr" data-a="addc" data-k="${esc(r.key)}">Tùy chọn…</button></div>
  <h4>Thiết bị đã gắn (${r.so_dev}/${r.max_dev})</h4>${(r.thiet_bi||[]).map(t=>`<div class="dr"><span class="mono s" title="${esc(t.hw)}">${esc(shw(t.hw))}</span><span class="mu s">IP ${esc(t.ip||'?')} · dùng ${esc(ago(t.gan_nhat))}</span><button class="gh dg" data-a="rd" data-k="${esc(r.key)}" data-w="${esc(t.hw)}">Gỡ</button></div>`).join('')||'<div class="s mu">Chưa có thiết bị.</div>'}
@@ -10822,7 +10928,7 @@ function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ
 async function pmAct(b){const k=b.dataset.k,perms=[...document.querySelectorAll('#dg [data-pm]')].filter(i=>i.checked).map(i=>i.dataset.pm),tg=(($('#pmtg')||{}).value||'').trim();
  b.disabled=true;const j=await api('/api/admin/keys/perms',{key:k,perms,tg:tg||null});b.disabled=false;
  if(j.ok){const r=KEYS.find(x=>x.key===k);if(r){r.perms=j.perms;r.tg=j.tg}toast('Đã lưu quyền');openKey(k)}else toast(j.loi||'Lỗi',1)}
-function vSales(){const a=(RV&&RV.gan_day)||[];return `<div class="cd"><div class="hd"><h2>Giao dịch bot gần đây</h2></div>${a.length?a.map(x=>`<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:8px 4px"><div><span class="bd g g-${esc(x.g)}">${esc(GL[x.g]||x.g)}</span> <span class="s">${esc(DL[x.d]||x.d+' ngày')}</span> <span class="s mu">· ${esc(fmt(x.t))} · Telegram ${esc(x.tg)}</span><div class="mono s mu" style="word-break:break-all">${esc(x.k)}</div></div><b class="${x.s==='gift'?'mu':''}">${x.s==='gift'?'tặng':vnd(x.p)}</b></div>`).join(''):'<div class="em">Chưa có giao dịch.</div>'}</div>`}
+function vSales(){const a=(RV&&RV.gan_day)||[];return `<div class="cd"><div class="hd"><h2>Giao dịch bot gần đây</h2></div>${a.length?a.map(x=>`<div class="rw" style="grid-template-columns:minmax(0,1fr) auto;padding:8px 4px"><div><span class="bd g g-${esc(x.g)}">${esc(GL[x.g]||x.g)}</span> <span class="s">${esc(x.h?x.h+' giờ':(DL[x.d]||x.d+' ngày'))}</span> <span class="s mu">· ${esc(fmt(x.t))} · Telegram ${esc(x.tg)}</span><div class="mono s mu" style="word-break:break-all">${esc(x.k)}</div></div><b class="${x.s==='gift'?'mu':''}">${x.s==='gift'?'tặng':vnd(x.p)}</b></div>`).join(''):'<div class="em">Chưa có giao dịch.</div>'}</div>`}
 /* ── thao tác ── */
 const UN={hour:3600,day:86400,week:604800,month:2592000},UL={hour:'giờ',day:'ngày',week:'tuần',month:'tháng'},acKey=k=>k?(k.length>16?k.slice(0,7)+'…'+k.slice(-4):k):'—';
 let ADDK=[];
