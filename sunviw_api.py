@@ -755,7 +755,7 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
     # WR có trọng số
-    "WR_WINDOW": 7, "WR_DECAY": 0.60, "WR_FLOOR": 0.55, "WR_WEIGHT_NEWEST": 2.7, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 9, "WR_DECAY": 0.60, "WR_FLOOR": 0.55, "WR_WEIGHT_NEWEST": 2.7, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic
