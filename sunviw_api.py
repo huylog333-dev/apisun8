@@ -4299,381 +4299,447 @@ PANEL_HTML = r"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SUNVIW · Radar Tài Xỉu</title>
-<meta name="theme-color" content="#07080d">
+<meta name="theme-color" content="#090b10">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" media="print" onload="this.media='all'">
 <style>
-/* Font tải NỀN (media=print → all): lỗi mạng / bị chặn Google Fonts cũng KHÔNG làm trắng trang như bản cũ. */
 :root{
-  --bg:#07080d;--s1:#0e1018;--s2:#151824;--s3:#1c2030;--ln:rgba(255,255,255,.075);--ln2:rgba(255,255,255,.15);
-  --tx:#f3f5fa;--mu:#8d94ab;--mu2:#5d647d;
-  --tai:#ff6a3d;--tai2:#ffb02e;--xiu:#2f86ff;--xiu2:#1fe0ff;
-  --ok:#34e3a0;--no:#ff4f6d;--warn:#ffc53d;--lime:#c6ff3d;--cao:#c4a3ff;--thap:#ffa45c;
-  --r:22px;color-scheme:dark;
-  --f:"Lexend","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
-  --mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace}
+  --bg:#090b10;
+  --s1:#10131c;
+  --s2:#161a26;
+  --s3:#1d2232;
+  --ln:rgba(255,255,255,.075);
+  --ln2:rgba(255,255,255,.15);
+  --tx:#f1f5f9;
+  --mu:#94a3b8;
+  --mu2:#64748b;
+  --tai:#f97316;--tai2:#fb7185;--tai-bg:rgba(249,115,22,.13);--tai-bd:rgba(249,115,22,.34);
+  --xiu:#38bdf8;--xiu2:#3b82f6;--xiu-bg:rgba(56,189,248,.13);--xiu-bd:rgba(56,189,248,.34);
+  --ok:#10b981;--no:#f43f5e;--warn:#f59e0b;
+  --cao:#a78bfa;--thap:#fbbf24;--ac:#e2e8f0;
+  --r:18px;
+  --f:"Inter","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  color-scheme:dark;
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg);scrollbar-color:#2b3046 transparent}
-body{margin:0;min-height:100vh;color:var(--tx);font:400 14px/1.5 var(--f);font-variant-numeric:tabular-nums;overflow-x:hidden}
+html{background:var(--bg);scrollbar-color:#2b3248 transparent}
+body{margin:0;min-height:100vh;color:var(--tx);font:400 14px/1.5 var(--f);font-variant-numeric:tabular-nums;overflow-x:hidden;background:var(--bg)}
 button{font:inherit;color:inherit;cursor:pointer}
 input{font:inherit;color:inherit}
 [hidden]{display:none!important}
-::selection{background:rgba(198,255,61,.3)}
+::selection{background:rgba(56,189,248,.28);color:#fff}
 b,strong{font-weight:700}
-.mu{color:var(--mu)}.tai{color:#ff9467}.xiu{color:#6cbcff}.okc{color:var(--ok)}.noc{color:var(--no)}
+.mu{color:var(--mu)}.tai{color:#fb923c}.xiu{color:#38bdf8}.okc{color:var(--ok)}.noc{color:var(--no)}
 
-/* ── nền phát sáng theo dự đoán ── */
-.amb{position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--bg);overflow:hidden}
-.amb i{position:absolute;inset:0;opacity:0;transition:opacity .9s ease}
-.amb .n{opacity:1;background:radial-gradient(900px 520px at 12% -12%,rgba(198,255,61,.08),transparent 62%)}
-.amb .t{background:radial-gradient(860px 540px at 72% -10%,rgba(255,106,61,.24),transparent 62%),radial-gradient(640px 420px at -4% 104%,rgba(255,176,46,.10),transparent 62%)}
-.amb .x{background:radial-gradient(860px 540px at 72% -10%,rgba(47,134,255,.26),transparent 62%),radial-gradient(640px 420px at -4% 104%,rgba(31,224,255,.10),transparent 62%)}
-body.ft .amb .t{opacity:1}body.fx .amb .x{opacity:1}
-.amb:after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:46px 46px;-webkit-mask-image:radial-gradient(ellipse at 50% 0,#000,transparent 72%);mask-image:radial-gradient(ellipse at 50% 0,#000,transparent 72%)}
+/* ── Subtle Ambient Backdrop (Clean, not loud) ── */
+.amb{position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--bg)}
+.amb i{position:absolute;inset:0;opacity:0;transition:opacity .7s ease}
+.amb .n{opacity:1;background:radial-gradient(900px 440px at 50% -12%,rgba(148,163,184,.07),transparent 65%)}
+.amb .t{background:radial-gradient(860px 440px at 26% -8%,rgba(249,115,22,.12),transparent 62%)}
+.amb .x{background:radial-gradient(860px 440px at 26% -8%,rgba(56,189,248,.12),transparent 62%)}
+body.ft .amb .t{opacity:1}
+body.fx .amb .x{opacity:1}
 
-/* ── khung ── */
-.app{display:grid;grid-template-columns:276px minmax(0,1fr);gap:30px;max-width:1300px;margin:0 auto;padding:24px 24px 48px}
-.side{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:18px;max-height:calc(100vh - 48px)}
-.brand{display:flex;align-items:center;gap:13px}
-.logo{width:48px;height:48px;flex:none;filter:drop-shadow(0 10px 22px rgba(150,255,60,.32))}
-.bn b{display:block;font:800 22px/1.05 var(--f);letter-spacing:.05em}
-.bn span{font-size:10.5px;color:var(--mu);letter-spacing:.2em;text-transform:uppercase}
-.live{display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:15px;background:var(--s1);border:1px solid var(--ln);font-size:12.5px;color:var(--mu);white-space:nowrap}
-.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;animation:ping 1.9s infinite}
-.live.bad i{background:var(--no);animation:none}.live.idle i{background:var(--warn);animation:none}
-.live em{margin-left:auto;font-style:normal;font-weight:800;color:var(--no);font-size:10.5px;letter-spacing:.08em;padding:2px 7px;border-radius:99px;background:rgba(255,79,109,.14)}
-@keyframes ping{0%{box-shadow:0 0 0 0 rgba(52,227,160,.55)}70%,100%{box-shadow:0 0 0 9px rgba(52,227,160,0)}}
-.navh{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--mu2);margin:2px 10px -6px}
-.nav{display:flex;flex-direction:column;gap:6px}
-.ni{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:1px solid transparent;border-radius:17px;background:transparent;text-align:left;transition:background .15s,border-color .15s}
-.ni:hover{background:rgba(255,255,255,.045)}
-.ni.on{background:var(--s2);border-color:var(--ln2);box-shadow:inset 3px 0 0 var(--gc),0 14px 30px -18px #000}
-.ni-ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font:800 12.5px var(--f);letter-spacing:.04em;color:var(--gc);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);flex:none;transition:background .2s,color .2s}
-.ni.on .ni-ic{background:var(--gc);color:#0b0d12}
-.ni-t{flex:1;min-width:0;line-height:1.25}.ni-t b{display:block;font-weight:600;font-size:14px}.ni-t small{color:var(--mu);font-size:11.5px}
-.pp{font:800 11px var(--f);letter-spacing:.06em;padding:4px 10px;border-radius:99px;flex:none;min-width:38px;text-align:center}
-.pp.tai{color:#ffb28b;background:rgba(255,106,61,.15);box-shadow:inset 0 0 0 1px rgba(255,106,61,.35)}
-.pp.xiu{color:#9bd6ff;background:rgba(47,134,255,.17);box-shadow:inset 0 0 0 1px rgba(47,134,255,.42)}
-.pp.no{color:var(--mu2);background:rgba(255,255,255,.05)}
-.sfoot{margin-top:auto;font-size:11.5px;color:var(--mu2);line-height:1.7;padding:0 10px}
-.sfoot b{color:var(--mu);font:600 11.5px var(--mono)}
+/* ── Main Shell ── */
+.shell{max-width:1320px;margin:0 auto;padding:18px 22px 56px;display:flex;flex-direction:column;gap:16px}
+
+/* ── Top Command Header ── */
+.topbar{position:sticky;top:10px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 16px;border-radius:16px;background:rgba(16,19,28,.88);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  border:1px solid var(--ln);box-shadow:0 12px 32px -16px rgba(0,0,0,.75)}
+.brand{display:flex;align-items:center;gap:11px}
+.logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--s2);border:1px solid var(--ln2);flex:none}
+.logo svg{width:24px;height:24px;display:block}
+.bn b{display:block;font:800 17px/1.1 var(--f);letter-spacing:.03em;color:var(--tx)}
+.bn span{display:block;font-size:11px;color:var(--mu);font-weight:500}
+
+.top-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.radar-sum{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:10px;background:var(--s2);border:1px solid var(--ln);font-size:12px;font-weight:600}
+.radar-sum .st-t{color:#fb923c}.radar-sum .st-x{color:#38bdf8}
+.live{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:10px;background:var(--s2);border:1px solid var(--ln);font-size:12px;font-weight:500;color:var(--mu);white-space:nowrap}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 3px rgba(16,185,129,.18)}
+.live.bad{border-color:rgba(244,63,94,.35);color:#fda4af}.live.bad i{background:var(--no);box-shadow:none}
+.live.idle{border-color:rgba(245,158,11,.35);color:#fcd34d}.live.idle i{background:var(--warn);box-shadow:none}
+.live em{font-style:normal;font-weight:700;color:#fff;font-size:10px;letter-spacing:.06em;padding:2px 7px;border-radius:6px;background:var(--no)}
+.ip-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;border:1px solid var(--ln2);background:var(--s2);font-size:12px;font-weight:600;color:var(--tx);transition:background .15s,border-color .15s}
+.ip-btn:hover{background:var(--s3);border-color:rgba(255,255,255,.26)}
+.ip-btn.on{background:var(--tx);color:#090b10;border-color:transparent}
+.dev-tag{padding:6px 10px;border-radius:10px;background:var(--s2);border:1px solid var(--ln);font:500 11px var(--mono);color:var(--mu2)}
+
+/* ── Clean Table Selector Strip ── */
+.deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:8px}
+.gcard{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:13px;border:1px solid var(--ln);background:var(--s1);text-align:left;transition:background .15s,border-color .15s,transform .15s}
+.gcard:hover{background:var(--s2);border-color:var(--ln2);transform:translateY(-1px)}
+.gcard.on{background:var(--s2);border-color:var(--gc);box-shadow:inset 0 2px 0 0 var(--gc)}
+.gc-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.gc-ic{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:700 10.5px var(--f);color:var(--gc);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07)}
+.gcard.on .gc-ic{background:var(--gc);color:#090b10;border-color:transparent}
+.gc-pp{font:700 10.5px var(--f);letter-spacing:.04em;padding:2px 8px;border-radius:99px;min-width:38px;text-align:center}
+.gc-pp.tai{color:#fdba74;background:var(--tai-bg);border:1px solid var(--tai-bd)}
+.gc-pp.xiu{color:#7dd3fc;background:var(--xiu-bg);border:1px solid var(--xiu-bd)}
+.gc-pp.no{color:var(--mu2);background:rgba(255,255,255,.04)}
+.gc-mid b{display:block;font:600 13px/1.2 var(--f);color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gc-mid small{display:block;font-size:11px;color:var(--mu);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── Card & Utility ── */
+.card{background:var(--s1);border:1px solid var(--ln);border-radius:var(--r);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
 .main{min-width:0}
 #banner{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
 #banner:empty{display:none}
-.bnr{display:flex;gap:11px;align-items:flex-start;padding:12px 16px;border-radius:16px;font-size:13px;border:1px solid var(--ln2);background:var(--s1)}
-.bnr.bad{background:rgba(255,79,109,.1);border-color:rgba(255,79,109,.4);color:#ffc0cb}
-.bnr.warn{background:rgba(255,197,61,.09);border-color:rgba(255,197,61,.35);color:#ffe1a1}
-.bnr button{margin-left:auto;flex:none;border:1px solid currentColor;background:none;border-radius:10px;padding:3px 12px;font-size:12px;color:inherit}
+.bnr{display:flex;gap:10px;align-items:center;padding:11px 15px;border-radius:13px;font-size:13px;border:1px solid var(--ln2);background:var(--s2)}
+.bnr.bad{background:rgba(244,63,94,.1);border-color:rgba(244,63,94,.35);color:#fecdd3}
+.bnr.warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.35);color:#fde68a}
+.bnr button{margin-left:auto;flex:none;border:1px solid currentColor;background:none;border-radius:8px;padding:3px 11px;font-size:12px;font-weight:600;color:inherit}
 
-/* ── thẻ ── */
-.card{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.015));border:1px solid var(--ln);border-radius:var(--r);box-shadow:0 26px 60px -34px #000}
-.pill{display:inline-flex;align-items:center;justify-content:center;min-width:56px;padding:3px 13px;border-radius:99px;font-weight:700;font-size:12.5px;letter-spacing:.05em;white-space:nowrap}
-.pill.tai{color:#ffb28b;background:rgba(255,106,61,.15);box-shadow:inset 0 0 0 1px rgba(255,106,61,.38)}
-.pill.xiu{color:#9bd6ff;background:rgba(47,134,255,.17);box-shadow:inset 0 0 0 1px rgba(47,134,255,.45)}
-.bd{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:600;color:var(--mu);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px var(--ln2);white-space:nowrap}
-.bd:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.bd.ALL{color:#dfe3f1}.bd.CAO{color:var(--cao);background:rgba(196,163,255,.12);box-shadow:inset 0 0 0 1px rgba(196,163,255,.4)}
-.bd.THAP{color:var(--thap);background:rgba(255,164,92,.12);box-shadow:inset 0 0 0 1px rgba(255,164,92,.4)}
-.bd.flip{color:var(--no);background:rgba(255,79,109,.12);box-shadow:inset 0 0 0 1px rgba(255,79,109,.4)}
-.bd.off{opacity:.55}.bd.live2{color:var(--lime);background:rgba(198,255,61,.1);box-shadow:inset 0 0 0 1px rgba(198,255,61,.35)}
+.pill{display:inline-flex;align-items:center;justify-content:center;min-width:56px;padding:3px 12px;border-radius:99px;font-weight:700;font-size:12px;letter-spacing:.04em;white-space:nowrap}
+.pill.tai{color:#fdba74;background:var(--tai-bg);border:1px solid var(--tai-bd)}
+.pill.xiu{color:#7dd3fc;background:var(--xiu-bg);border:1px solid var(--xiu-bd)}
+.bd{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600;color:var(--mu);background:var(--s2);border:1px solid var(--ln);white-space:nowrap}
+.bd:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.bd.ALL{color:#cbd5e1}
+.bd.CAO{color:#c4b5fd;background:rgba(167,139,250,.11);border-color:rgba(167,139,250,.32)}
+.bd.THAP{color:#fcd34d;background:rgba(251,191,36,.11);border-color:rgba(251,191,36,.32)}
+.bd.flip{color:#fda4af;background:rgba(244,63,94,.12);border-color:rgba(244,63,94,.35)}
+.bd.off{opacity:.55}
+.bd.live2{color:#6ee7b7;background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.35)}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
 .note{font-size:12.5px;color:var(--mu);line-height:1.55}
 
-/* ── sân khấu dự đoán ── */
-.stage{display:grid;grid-template-columns:auto minmax(0,1fr) 240px;gap:30px;align-items:center;padding:28px 30px;position:relative;overflow:hidden}
-.stage:before{content:"";position:absolute;inset:0;background:radial-gradient(560px 320px at 16% 50%,var(--glow,rgba(198,255,61,.05)),transparent 70%);pointer-events:none}
-.stage.t{--c1:#ff4a36;--c2:#ffb52e;--glow:rgba(255,106,61,.22)}
-.stage.x{--c1:#1d63ff;--c2:#1fe0ff;--glow:rgba(47,134,255,.24)}
+/* ── Hero Prediction Stage ── */
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr) 238px;gap:28px;align-items:center;padding:26px 28px;position:relative;overflow:hidden}
+.stage:before{content:"";position:absolute;inset:0;background:radial-gradient(500px 280px at 14% 50%,var(--glow,transparent),transparent 70%);pointer-events:none}
+.stage.t{--c1:#f97316;--c2:#fb7185;--glow:rgba(249,115,22,.13);border-color:rgba(249,115,22,.24)}
+.stage.x{--c1:#38bdf8;--c2:#3b82f6;--glow:rgba(56,189,248,.13);border-color:rgba(56,189,248,.24)}
 .stage>*{position:relative}
-.orb{position:relative;width:216px;height:216px;border-radius:50%;display:grid;place-items:center;flex:none;isolation:isolate}
-.orb:before{content:"";position:absolute;inset:-9px;border-radius:50%;z-index:-1;background:conic-gradient(from 0deg,var(--c1,#555),transparent 28%,var(--c2,#888) 52%,transparent 78%,var(--c1,#555));animation:spin 7s linear infinite;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
-.orb:after{content:"";position:absolute;inset:-34px;border-radius:50%;z-index:-2;background:radial-gradient(circle,var(--glow,transparent),transparent 66%)}
-.orb-core{position:absolute;inset:7px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(circle at 32% 24%,var(--c2,#444),var(--c1,#222) 62%);box-shadow:inset 0 -18px 34px rgba(0,0,0,.32),inset 0 12px 24px rgba(255,255,255,.3),0 34px 80px -22px var(--c1,#000)}
-.orb-core small{font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,255,255,.78);font-weight:600}
-.orb-core b{font:800 clamp(40px,5.4vw,56px)/1 var(--f);letter-spacing:.02em;color:#fff;text-shadow:0 5px 26px rgba(0,0,0,.4)}
-.orb-core span{font-size:12px;color:rgba(255,255,255,.86);font-weight:500}
-.orb.none .orb-core{background:radial-gradient(circle at 32% 24%,#2c3146,#161a28 70%);box-shadow:inset 0 0 0 1px var(--ln2)}
+
+.orb{position:relative;width:196px;height:196px;border-radius:50%;display:grid;place-items:center;flex:none}
+.orb:before{content:"";position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(from 0deg,var(--c1,#475569),transparent 35%,var(--c2,#64748b) 65%,transparent 90%,var(--c1,#475569));animation:spin 9s linear infinite;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+.orb-core{position:absolute;inset:4px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.12),transparent 42%),linear-gradient(165deg,var(--s2),#0c0f18 85%);
+  border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 -16px 28px rgba(0,0,0,.45),0 20px 44px -20px var(--c1,#000)}
+.orb-core small{font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--mu);font-weight:700}
+.orb-core b{font:800 clamp(38px,5vw,50px)/1 var(--f);letter-spacing:.02em;color:var(--tx)}
+.stage.t .orb-core b{color:#fb923c}
+.stage.x .orb-core b{color:#38bdf8}
+.orb-core span{font:600 12px var(--mono);color:var(--mu);padding:2px 9px;border-radius:99px;background:rgba(255,255,255,.05)}
 @keyframes spin{to{transform:rotate(360deg)}}
-.eyebrow{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--mu);margin-bottom:14px;flex-wrap:wrap}
-.eyebrow b{color:var(--tx);font-size:15px;letter-spacing:.02em}
-.eyebrow .gtag{padding:2px 11px;border-radius:99px;background:rgba(255,255,255,.06);font-weight:600;color:var(--gc,var(--lime));font-size:11.5px}
+
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mu);margin-bottom:14px;flex-wrap:wrap}
+.eyebrow .gtag{padding:3px 10px;border-radius:8px;background:var(--s2);border:1px solid var(--ln2);color:var(--gc,var(--tx));font-weight:700;font-size:12px}
+.eyebrow b{color:var(--tx);font:700 14.5px var(--mono)}
+
 .conf-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
-.conf-h span{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
-.conf-h b{font:800 30px/1 var(--f);letter-spacing:-.01em}
-.bar{position:relative;height:12px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
-.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--c1,#7be83a),var(--c2,#c6ff3d));box-shadow:0 0 18px -2px var(--c1,#7be83a);transition:width .6s cubic-bezier(.2,.8,.2,1)}
-.bar:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.28)}
-.bar.sm{height:7px}.bar.sm:after{display:none}
+.conf-h span{font-size:11.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.conf-h b{font:800 30px/1 var(--f);color:var(--tx)}
+.bar{position:relative;height:10px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--c1,#64748b),var(--c2,#94a3b8));transition:width .55s cubic-bezier(.2,.8,.2,1)}
+.bar:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1.5px;background:rgba(255,255,255,.32)}
+.bar.sm{height:6px}.bar.sm:after{display:none}
 .stage .chips{margin-top:14px}
-.stage .note{margin-top:10px}
-.prev{padding:18px;border-radius:20px;background:rgba(5,6,10,.5);border:1px solid var(--ln);text-align:center}
-.prev>small{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--mu)}
-.prev .dice{display:flex;justify-content:center;gap:9px;margin:14px 0 12px}
-.die{width:46px;height:46px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
-.prev .sum{font:800 34px/1 var(--f)}.prev .sum small{font-size:12px;color:var(--mu);font-weight:500;margin-right:4px}
+.stage .note{margin-top:9px}
+
+.prev{padding:18px;border-radius:16px;background:var(--bg);border:1px solid var(--ln);text-align:center}
+.prev>small{display:block;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.prev .dice{display:flex;justify-content:center;gap:9px;margin:13px 0 11px}
+.die{width:44px;height:44px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+.prev .sum{font:800 30px/1 var(--f);color:var(--tx)}.prev .sum small{font-size:12px;color:var(--mu);font-weight:500;margin-right:4px}
 .prev .pill{margin-top:10px}
 
-/* ── KPI ── */
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
-.kpi{padding:16px 18px;display:flex;align-items:center;gap:14px;min-width:0}
-.kpi .v{font:800 30px/1 var(--f);letter-spacing:-.01em}
-.kpi small{display:block;font-size:11.5px;color:var(--mu);margin-top:5px;line-height:1.3}
-.ring{position:relative;width:64px;height:64px;border-radius:50%;flex:none;background:conic-gradient(var(--rc,var(--ok)) calc(var(--p,0)*1%),rgba(255,255,255,.09) 0)}
-.ring:before{content:"";position:absolute;inset:7px;border-radius:50%;background:#0d0f17}
-.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:14px}
-.kpi .ic{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:20px;flex:none}
-.ic.g{background:rgba(52,227,160,.13);color:var(--ok)}.ic.r{background:rgba(255,79,109,.13);color:var(--no)}.ic.f{background:rgba(255,197,61,.13);color:var(--warn)}
+/* ── 4 KPI Tiles ── */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.kpi{padding:15px 17px;display:flex;align-items:center;gap:14px;min-width:0}
+.kpi .v{font:800 28px/1 var(--f);letter-spacing:-.02em}
+.kpi small{display:block;font-size:11.5px;color:var(--mu);margin-top:4px;line-height:1.3}
+.ring{position:relative;width:58px;height:58px;border-radius:50%;flex:none;background:conic-gradient(var(--rc,var(--ok)) calc(var(--p,0)*1%),rgba(255,255,255,.08) 0)}
+.ring:before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--s1)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:12.5px;font-weight:700}
+.kpi .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:19px;font-weight:700;flex:none}
+.ic.g{background:rgba(16,185,129,.12);color:var(--ok)}.ic.r{background:rgba(244,63,94,.12);color:var(--no)}.ic.f{background:rgba(245,158,11,.12);color:var(--warn)}
 
-/* ── dòng ván ── */
-.road{margin-top:16px;padding:18px 20px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px;align-items:center}
-.road h3,.sec h3{margin:0 0 12px;font:600 12px var(--f);letter-spacing:.16em;text-transform:uppercase;color:var(--mu);display:flex;justify-content:space-between;gap:10px}
-.road h3 span,.sec h3 span{letter-spacing:.02em;text-transform:none;font-weight:400}
+/* ── Road & Sparkline ── */
+.road{margin-top:14px;padding:18px 20px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:center}
+.road h3,.sec h3{margin:0 0 11px;font:600 11.5px var(--f);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);display:flex;justify-content:space-between;gap:10px}
+.road h3 span,.sec h3 span{letter-spacing:.01em;text-transform:none;font-weight:400}
 .beads{display:flex;flex-wrap:wrap;gap:6px}
-.bead{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#04140d;transition:transform .12s}
-.bead:hover{transform:scale(1.25)}
-.bead.ok{background:linear-gradient(180deg,#6af0bf,var(--ok))}.bead.no{background:linear-gradient(180deg,#ff8aa0,var(--no));color:#fff}
-.bead.m-CAO{box-shadow:0 0 0 2px #0d0f17,0 0 0 3.5px var(--cao)}.bead.m-THAP{box-shadow:0 0 0 2px #0d0f17,0 0 0 3.5px var(--thap)}
-.spark{width:100%;height:96px;display:block;overflow:visible}
+.bead{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:800;color:#052e1e;transition:transform .12s}
+.bead:hover{transform:scale(1.2)}
+.bead.ok{background:#34d399}.bead.no{background:#fb7185;color:#fff}
+.bead.m-CAO{box-shadow:0 0 0 2px var(--s1),0 0 0 3.5px var(--cao)}
+.bead.m-THAP{box-shadow:0 0 0 2px var(--s1),0 0 0 3.5px var(--thap)}
+.spark{width:100%;height:92px;display:block;overflow:visible}
 .spk-s{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mu);margin-top:6px}
 .spk-s b{color:var(--tx)}
 
-/* ── tab ngăn ── */
-.pbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:22px 0 4px}
-.seg{display:inline-flex;gap:2px;padding:4px;border-radius:16px;background:var(--s1);border:1px solid var(--ln)}
-.seg button{border:0;background:none;padding:8px 16px;border-radius:12px;color:var(--mu);font-weight:500;font-size:13px;white-space:nowrap;transition:all .15s}
+/* ── Tabs & Controls ── */
+.pbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:18px 0 4px}
+.seg{display:inline-flex;gap:3px;padding:4px;border-radius:13px;background:var(--s1);border:1px solid var(--ln)}
+.seg button{border:0;background:none;padding:7px 15px;border-radius:9px;color:var(--mu);font-weight:500;font-size:13px;white-space:nowrap;transition:all .15s}
 .seg button:hover{color:var(--tx)}
-.seg button.on{background:var(--lime);color:#10160a;font-weight:700;box-shadow:0 8px 22px -8px rgba(198,255,61,.65)}
-.seg button em{font-style:normal;font-size:11px;margin-left:5px;opacity:.7}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border-radius:13px;border:1px solid var(--ln2);background:var(--s2);color:var(--tx);font-size:13px;font-weight:500;transition:all .15s}
-.btn:hover{border-color:rgba(255,255,255,.34);background:var(--s3)}
-.btn:disabled{opacity:.5;cursor:wait}
-.btn.pri{background:var(--lime);color:#10160a;border-color:transparent;font-weight:700}.btn.pri:hover{filter:brightness(1.08)}
-.btn.dng{color:#ff8da1;border-color:rgba(255,79,109,.42);background:rgba(255,79,109,.06)}.btn.dng:hover{background:rgba(255,79,109,.15)}
-.btn.dng.solid{background:var(--no);color:#fff;border-color:transparent}
-.btn.sm{padding:6px 12px;font-size:12px;border-radius:11px}
-.hbar{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between;margin:14px 0 12px}
-.hbar .grp{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
-.hbar label{font-size:12px;color:var(--mu);margin-right:3px}
-.hbar input{width:74px;padding:7px 10px;border-radius:11px;border:1px solid var(--ln2);background:var(--s1);outline:0;text-align:center}
-.hbar input:focus{border-color:var(--lime);box-shadow:0 0 0 3px rgba(198,255,61,.14)}
-.cx{border:1px solid var(--ln2);background:var(--s1);padding:6px 13px;border-radius:99px;font-size:12.5px;color:var(--mu);display:inline-flex;gap:6px;align-items:baseline;transition:all .15s}
-.cx:hover{color:var(--tx);border-color:rgba(255,255,255,.34)}
-.cx.on{background:rgba(198,255,61,.12);border-color:var(--lime);color:var(--lime);font-weight:600}
-.cx b{font-weight:700}.cx.CAO b{color:var(--cao)}.cx.THAP b{color:var(--thap)}.cx.CAO.on,.cx.THAP.on{color:var(--tx)}
-.hint{font-size:12px;color:var(--mu2);margin:0 2px 12px}
+.seg button.on{background:var(--tx);color:#090b10;font-weight:700}
+.seg button em{font-style:normal;font-size:11px;margin-left:5px;opacity:.65}
 
-/* ── lịch sử ── */
-.hl{display:flex;flex-direction:column;gap:6px}
-.hh,.hr{display:grid;grid-template-columns:104px minmax(0,1fr) minmax(0,1fr) 44px;gap:12px;align-items:center}
-.hh{padding:0 16px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mu2)}
-.hr{padding:10px 16px 10px 18px;border-radius:15px;background:var(--s1);border:1px solid var(--ln);position:relative;overflow:hidden;transition:background .12s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border-radius:11px;border:1px solid var(--ln2);background:var(--s2);color:var(--tx);font-size:13px;font-weight:500;transition:all .15s}
+.btn:hover{border-color:rgba(255,255,255,.3);background:var(--s3)}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn.pri{background:var(--tx);color:#090b10;border-color:transparent;font-weight:700}.btn.pri:hover{opacity:.92}
+.btn.dng{color:#fda4af;border-color:rgba(244,63,94,.38);background:rgba(244,63,94,.08)}.btn.dng:hover{background:rgba(244,63,94,.16)}
+.btn.dng.solid{background:var(--no);color:#fff;border-color:transparent}
+.btn.sm{padding:6px 12px;font-size:12px;border-radius:9px}
+
+.hbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:12px 0 12px}
+.hbar .grp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hbar label{font-size:12px;color:var(--mu);margin-right:2px}
+.hbar input{width:70px;padding:6px 9px;border-radius:9px;border:1px solid var(--ln2);background:var(--s1);outline:0;text-align:center;font-weight:600}
+.hbar input:focus{border-color:var(--xiu)}
+.cx{border:1px solid var(--ln);background:var(--s1);padding:5px 12px;border-radius:99px;font-size:12px;color:var(--mu);display:inline-flex;gap:6px;align-items:center;transition:all .15s}
+.cx:hover{color:var(--tx);border-color:var(--ln2)}
+.cx.on{background:var(--s3);border-color:rgba(255,255,255,.3);color:var(--tx);font-weight:600}
+.cx b{font-weight:700}.cx.CAO b{color:var(--cao)}.cx.THAP b{color:var(--thap)}
+.mtog{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:99px;border:1px solid var(--ln2);background:var(--s1);font-size:12px;color:var(--mu);transition:all .15s}
+.mtog i{width:8px;height:8px;border-radius:50%;background:var(--mu2)}
+.mtog.on{color:var(--tx);border-color:rgba(167,139,250,.45);background:rgba(167,139,250,.1)}
+.mtog.on i{background:var(--cao)}
+
+/* ── History Rows ── */
+.hl{display:flex;flex-direction:column;gap:5px}
+.hh,.hr{display:grid;grid-template-columns:112px minmax(0,1fr) minmax(0,1fr) 42px;gap:12px;align-items:center}
+.hh{padding:2px 16px;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mu2)}
+.hr{padding:10px 16px 10px 18px;border-radius:13px;background:var(--s1);border:1px solid var(--ln);position:relative;overflow:hidden;transition:background .12s}
 .hr:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ok)}
 .hr.no:before{background:var(--no)}
 .hr:hover{background:var(--s2)}
-.hr-id{font:600 13px var(--mono);color:#b8bfd6;line-height:1.3}
+.hr-id{font:600 13px var(--mono);color:#cbd5e1;line-height:1.35}
 .hr-id span{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .hr-id .bd{font:600 10px var(--f);padding:1px 7px}
 .hr-r{display:flex;align-items:center;gap:9px;min-width:0}
 .hr-r small{color:var(--mu);font-size:12px}
-.hr-k{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;justify-self:end}
-.hr.ok .hr-k{background:rgba(52,227,160,.15);color:var(--ok)}.hr.no .hr-k{background:rgba(255,79,109,.15);color:var(--no)}
+.hr-k{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;justify-self:end}
+.hr.ok .hr-k{background:rgba(16,185,129,.14);color:var(--ok)}.hr.no .hr-k{background:rgba(244,63,94,.14);color:var(--no)}
 .legend{font-size:12px;color:var(--mu2);margin-top:12px;line-height:1.6}
-.empty{padding:34px 20px;text-align:center;color:var(--mu);border:1px dashed var(--ln2);border-radius:18px;background:rgba(255,255,255,.015)}
+.empty{padding:32px 20px;text-align:center;color:var(--mu);border:1px dashed var(--ln2);border-radius:16px;background:rgba(255,255,255,.01)}
 
-/* ── logic ── */
-.vs{display:flex;gap:4px;height:38px;margin:14px 0}
-.vs div{display:flex;align-items:center;padding:0 16px;font-weight:700;font-size:13px;min-width:0;white-space:nowrap;overflow:hidden;transition:flex .5s}
-.vs .a{border-radius:14px 6px 6px 14px;background:linear-gradient(90deg,#ff4a36,#ff9a2e);color:#2a0d05}
-.vs .b{border-radius:6px 14px 14px 6px;background:linear-gradient(90deg,#1d63ff,#1fe0ff);color:#021326;justify-content:flex-end}
+/* ── Logic Grid ── */
+.vs{display:flex;gap:4px;height:36px;margin:12px 0}
+.vs div{display:flex;align-items:center;padding:0 16px;font-weight:700;font-size:13px;min-width:0;white-space:nowrap;overflow:hidden;transition:flex .45s}
+.vs .a{border-radius:12px 4px 4px 12px;background:linear-gradient(90deg,#ea580c,#fb923c);color:#fff}
+.vs .b{border-radius:4px 12px 12px 4px;background:linear-gradient(90deg,#2563eb,#38bdf8);color:#fff;justify-content:flex-end}
 .vs .a:empty,.vs .b:empty{display:none}
-.callout{padding:13px 16px;border-radius:16px;background:var(--s1);border:1px solid var(--ln);display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.callout{padding:12px 16px;border-radius:14px;background:var(--s1);border:1px solid var(--ln);display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
 .callout p{margin:0;font-size:12.5px;color:var(--mu);padding-left:14px;position:relative}
-.callout p:before{content:"";position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:2px;background:var(--lime);transform:rotate(45deg)}
-.lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:10px}
-.lc{padding:14px 15px;border-radius:17px;background:var(--s1);border:1px solid var(--ln);display:flex;flex-direction:column;gap:10px;transition:border-color .15s,transform .15s}
-.lc:hover{border-color:var(--ln2);transform:translateY(-2px)}
-.lc.out{opacity:.5}
+.callout p:before{content:"";position:absolute;left:0;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--mu2)}
+.lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(226px,1fr));gap:10px}
+.lc{padding:14px 15px;border-radius:14px;background:var(--s1);border:1px solid var(--ln);display:flex;flex-direction:column;gap:9px;transition:border-color .15s}
+.lc:hover{border-color:var(--ln2)}
+.lc.out{opacity:.48}
 .lc-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.lc-h b{font-weight:600;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.lc-wr{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:600}
-.lc-wr .bar{flex:1}.lc-wr em{font-style:normal;color:var(--no);margin-left:4px;font-weight:500}
-.lc-wr .bar i{background:linear-gradient(90deg,#3d4766,#a9b4d8);box-shadow:none}
-.lc-f{display:flex;flex-wrap:wrap;gap:6px;min-height:22px;align-items:center;font-size:11.5px}
+.lc-h b{font-weight:600;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lc-wr{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600}
+.lc-wr .bar{flex:1}.lc-wr em{font-style:normal;color:#fda4af;margin-left:4px;font-weight:600}
+.lc-wr .bar i{background:#64748b}
+.lc-f{display:flex;flex-wrap:wrap;gap:5px;min-height:22px;align-items:center;font-size:11.5px}
 .was{text-decoration:line-through;opacity:.75}
 
-/* ── công cụ ── */
-.tl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding:16px 18px}
+/* ── Tools Tab ── */
+.tl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-top:12px;padding:16px 18px}
 .tl-head h4{margin:0;font-size:15px;font-weight:600}
 .tl-head p{margin:4px 0 0;font-size:12.5px;color:var(--mu);line-height:1.55}
-.tl-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
-.tl{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 18px}
-.tl .ti{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.06)}
+.tl-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.tl{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:15px;align-items:center;padding:16px 18px}
+.tl .ti{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:21px;background:var(--s2);border:1px solid var(--ln)}
 .tl h5{margin:0;font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.tl h5 em{font-style:normal;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:rgba(198,255,61,.14);color:var(--lime)}
-.tl p{margin:4px 0 0;font-size:12.5px;color:var(--mu);line-height:1.6}
-.tl p b{color:var(--tx);font-weight:600}
-.tl .btn{min-width:158px;padding:11px 18px;font-size:13.5px}
-.tl.rec{border-color:rgba(198,255,61,.34)}
-.tl.danger{border-color:rgba(255,79,109,.3);background:linear-gradient(180deg,rgba(255,79,109,.06),rgba(255,79,109,.02))}
-.tl-zone{margin:20px 4px 0;font:700 11px var(--f);letter-spacing:.09em;text-transform:uppercase;color:var(--mu)}
-.tl-zone.dz{color:#ff8da1}
-.tl-res{margin-top:12px;padding:14px 18px;border-left:4px solid var(--ok)}
+.tl h5 em{font-style:normal;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(16,185,129,.14);color:var(--ok)}
+.tl p{margin:4px 0 0;font-size:12.5px;color:var(--mu);line-height:1.55}
+.tl p b{color:var(--tx)}
+.tl .btn{min-width:158px;padding:10px 16px;font-size:13px}
+.tl.danger{border-color:rgba(244,63,94,.28)}
+.tl-zone{margin:18px 4px 0;font:700 11px var(--f);letter-spacing:.09em;text-transform:uppercase;color:var(--mu)}
+.tl-zone.dz{color:#fda4af}
+.tl-res{margin-top:12px;padding:13px 16px;border-left:3px solid var(--ok)}
 .tl-res.bad{border-left-color:var(--no)}
 .tl-res b{display:block;font-size:13.5px}
 .tl-res small{color:var(--mu);font-size:11.5px;font-weight:400;margin-left:6px}
 .tl-res ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--mu)}
 .tl-res li b{display:inline;color:var(--tx);font-weight:600;font-size:12.5px}
-.mbox input.mi{width:100%;margin:-6px 0 18px;padding:11px 14px;border-radius:13px;border:1px solid var(--ln2);background:var(--s1);color:var(--tx);outline:0;font:600 14px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.mbox input.mi{width:100%;margin:-6px 0 18px;padding:10px 14px;border-radius:11px;border:1px solid var(--ln2);background:var(--bg);color:var(--tx);outline:0;font:600 14px var(--mono);letter-spacing:.06em;text-transform:uppercase}
 .mbox input.mi:focus{border-color:var(--no)}
 .btn:disabled.dng.solid{opacity:.35}
-@media(max-width:700px){.tl{grid-template-columns:44px minmax(0,1fr);gap:12px}.tl .ti{width:44px;height:44px;font-size:20px}.tl .btn{grid-column:1/-1;width:100%}}
 
-/* ── IP ── */
-.ipstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.ipstat .card{padding:18px 20px}.ipstat .v{font:800 34px/1 var(--f)}.ipstat small{display:block;color:var(--mu);font-size:12px;margin-top:6px}
-.ipl{display:flex;flex-direction:column;gap:7px;margin-top:16px}
-.ipr{display:grid;grid-template-columns:18px minmax(0,1.6fr) minmax(0,1fr) 84px;gap:14px;align-items:center;padding:12px 18px;border-radius:16px;background:var(--s1);border:1px solid var(--ln)}
-.ipr .dot{width:10px;height:10px;border-radius:50%;background:#3a4058}.ipr.on .dot{background:var(--ok);box-shadow:0 0 12px var(--ok)}
+/* ── IP Monitor Tab ── */
+.ipstat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ipstat .card{padding:16px 18px}
+.ipstat .v{font:800 30px/1 var(--f)}.ipstat small{display:block;color:var(--mu);font-size:12px;margin-top:6px;line-height:1.4}
+.ip-games{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:12px;padding:12px 16px}
+.ip-games .lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin-right:4px}
+.ip-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
+.ip-toolbar .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ip-search{padding:7px 12px;border-radius:10px;border:1px solid var(--ln2);background:var(--s1);color:var(--tx);outline:0;font-size:12.5px;min-width:200px}
+.ip-search:focus{border-color:var(--xiu)}
+.ipl{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.ipr{display:grid;grid-template-columns:14px minmax(0,1.65fr) minmax(0,1fr) 86px;gap:14px;align-items:center;padding:12px 16px;border-radius:14px;background:var(--s1);border:1px solid var(--ln)}
+.ipr.on{border-color:rgba(16,185,129,.35)}
+.ipr .dot{width:9px;height:9px;border-radius:50%;background:#334155}.ipr.on .dot{background:var(--ok);box-shadow:0 0 0 3px rgba(16,185,129,.18)}
 .ipr b{font:600 14px var(--mono);word-break:break-all}.ipr small{display:block;color:var(--mu);font-size:11.5px;line-height:1.45;margin-top:2px}
 .ipr .rq{text-align:right;font:700 17px var(--f)}.ipr .rq small{font-weight:400}
-.lock{padding:30px;text-align:center}.lock form,.lock .row{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
-.lock input{width:240px;max-width:100%;padding:10px 14px;border-radius:13px;border:1px solid var(--ln2);background:var(--s1);outline:0}
-.lock input:focus{border-color:var(--lime)}
+.kbadges{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kb{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font:600 11px var(--f);border:1px solid var(--ln);background:var(--s2);color:var(--tx)}
+.kb.sun{color:#fde047;border-color:rgba(253,224,71,.28)}
+.kb.hit{color:#f472b6;border-color:rgba(244,114,182,.28)}
+.kb.lc{color:#2dd4bf;border-color:rgba(45,212,191,.28)}
+.kb.betvip{color:#60a5fa;border-color:rgba(96,165,250,.28)}
+.kb.max789{color:#fb923c;border-color:rgba(251,146,60,.28)}
+.kb.autolc{color:#c084fc;border-color:rgba(192,132,252,.28)}
+.kb.panel{color:#94a3b8;border-color:var(--ln)}
+.kb.src-key{color:#34d399;background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.32)}
+.kb.src-panel{color:#60a5fa;background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.32)}
+.kb.src-old{color:#fbbf24;background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3)}
+.lock{padding:32px;text-align:center}.lock .row{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.lock input{width:240px;max-width:100%;padding:9px 13px;border-radius:11px;border:1px solid var(--ln2);background:var(--bg);outline:0}
+.lock input:focus{border-color:var(--xiu)}
 
-/* ── khung chờ / lỗi ── */
-.sk{border-radius:16px;background:linear-gradient(100deg,rgba(255,255,255,.04) 30%,rgba(255,255,255,.1) 50%,rgba(255,255,255,.04) 70%);background-size:220% 100%;animation:sh 1.5s linear infinite}
+/* ── Skeleton / State / Gate / Modals / Dock ── */
+.sk{border-radius:12px;background:linear-gradient(100deg,rgba(255,255,255,.04) 30%,rgba(255,255,255,.09) 50%,rgba(255,255,255,.04) 70%);background-size:220% 100%;animation:sh 1.5s linear infinite}
 @keyframes sh{to{background-position:-220% 0}}
-.skel{display:grid;grid-template-columns:216px 1fr 220px;gap:30px;align-items:center;padding:28px 30px}
-.skel .o{width:216px;height:216px;border-radius:50%}
-.state{padding:56px 28px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
-.state .em{font-size:40px;line-height:1}
-.state h3{margin:6px 0 0;font:700 19px var(--f)}
-.state p{margin:0;color:var(--mu);max-width:520px;font-size:13px}
-.state code{display:block;margin-top:6px;padding:8px 14px;border-radius:12px;background:var(--s1);border:1px solid var(--ln);font:12px var(--mono);color:#ffb6c2;max-width:100%;word-break:break-word}
-.spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.1);border-top-color:var(--lime);border-right-color:var(--lime);animation:spin 1s linear infinite}
+.skel{display:grid;grid-template-columns:196px 1fr 220px;gap:28px;align-items:center;padding:26px 28px}
+.skel .o{width:196px;height:196px;border-radius:50%}
+.state{padding:52px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.state .em{font-size:38px;line-height:1}.state h3{margin:6px 0 0;font:700 19px var(--f)}.state p{margin:0;color:var(--mu);max-width:500px;font-size:13px}
+.state code{display:block;margin-top:6px;padding:8px 13px;border-radius:10px;background:var(--bg);border:1px solid var(--ln);font:12px var(--mono);color:#fda4af;max-width:100%;word-break:break-word}
+.spin{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.1);border-top-color:var(--tx);animation:spin 1s linear infinite}
 
-/* ── dock di động ── */
 .dock{display:none}.dock::-webkit-scrollbar{display:none}
-
-/* ── cổng duyệt thiết bị ── */
-.gate{position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:20px;background:rgba(5,6,10,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.gate{position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:20px;background:rgba(9,11,16,.84);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .gate.on{display:grid}
-.gbox{width:100%;max-width:410px;text-align:center;padding:34px 28px 28px;border-radius:28px;background:linear-gradient(180deg,#171b2a,#0f121c);border:1px solid var(--ln2);box-shadow:0 40px 100px -30px #000}
-.gic{width:84px;height:84px;margin:0 auto 20px;border-radius:50%;display:grid;place-items:center;font-size:34px;position:relative;background:rgba(255,255,255,.05)}
-.gic.scan:before,.gic.scan:after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--lime);opacity:0;animation:rad 2.2s ease-out infinite}
+.gbox{width:100%;max-width:400px;text-align:center;padding:32px 26px 26px;border-radius:22px;background:var(--s1);border:1px solid var(--ln2);box-shadow:0 32px 80px -24px #000}
+.gic{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;font-size:32px;position:relative;background:var(--s2)}
+.gic.scan:before,.gic.scan:after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--xiu);opacity:0;animation:rad 2.2s ease-out infinite}
 .gic.scan:after{animation-delay:1.1s}
-@keyframes rad{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.45);opacity:0}}
-.gbox h2{margin:0 0 8px;font:700 20px var(--f)}.gbox p{margin:0;color:var(--mu);font-size:13px;line-height:1.65}
-.gcode{margin:20px 0;padding:11px 14px;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid var(--ln);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
-.gcode b{display:block;margin-top:3px;font:700 14px var(--mono);letter-spacing:.06em;color:var(--tx);text-transform:none}
-.gbox .btn{width:100%;padding:12px}
+@keyframes rad{0%{transform:scale(.82);opacity:.85}100%{transform:scale(1.4);opacity:0}}
+.gbox h2{margin:0 0 8px;font:700 19px var(--f)}.gbox p{margin:0;color:var(--mu);font-size:13px;line-height:1.6}
+.gcode{margin:18px 0;padding:10px 13px;border-radius:12px;background:var(--bg);border:1px solid var(--ln);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.gcode b{display:block;margin-top:3px;font:600 13.5px var(--mono);letter-spacing:.05em;color:var(--tx);text-transform:none}
+.gbox .btn{width:100%;padding:11px}
 
-/* ── hộp thoại + toast ── */
-.modal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:rgba(4,5,9,.72);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
-.mbox{width:100%;max-width:410px;padding:26px;border-radius:24px;background:linear-gradient(180deg,#171b2a,#0f121c);border:1px solid var(--ln2);box-shadow:0 40px 100px -30px #000;animation:up .22s ease-out}
-.mbox h3{margin:0 0 8px;font:700 18px var(--f)}.mbox p{margin:0 0 20px;color:var(--mu);font-size:13px;line-height:1.65;white-space:pre-line}
+.modal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:rgba(4,5,10,.76);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.mbox{width:100%;max-width:410px;padding:24px;border-radius:20px;background:var(--s1);border:1px solid var(--ln2);box-shadow:0 32px 80px -24px #000;animation:up .2s ease-out}
+.mbox h3{margin:0 0 8px;font:700 17px var(--f)}.mbox p{margin:0 0 18px;color:var(--mu);font-size:13px;line-height:1.6;white-space:pre-line}
 .mbox .row{display:flex;gap:10px;justify-content:flex-end}
-#toasts{position:fixed;right:20px;bottom:20px;z-index:95;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none}
-.toast{pointer-events:auto;max-width:380px;padding:13px 18px;border-radius:16px;background:#1a1f2f;border:1px solid var(--ln2);box-shadow:0 20px 50px -14px #000;font-size:13px;line-height:1.55;animation:up .25s ease-out;border-left:4px solid var(--lime);white-space:pre-line}
+#toasts{position:fixed;right:20px;bottom:20px;z-index:95;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{pointer-events:auto;max-width:380px;padding:12px 16px;border-radius:13px;background:var(--s2);border:1px solid var(--ln2);box-shadow:0 16px 40px -12px #000;font-size:13px;line-height:1.5;animation:up .22s ease-out;border-left:3px solid var(--ok);white-space:pre-line}
 .toast.bad{border-left-color:var(--no)}
-@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.pop>*{animation:up .38s ease-out both}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.pop>*{animation:up .28s ease-out both}
 
 @media(max-width:1080px){
-  .stage{grid-template-columns:auto minmax(0,1fr);}
+  .stage{grid-template-columns:auto minmax(0,1fr)}
   .stage .prev{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left}
-  .stage .prev .dice{margin:0}.stage .prev>div{display:flex;align-items:center;gap:18px}
-  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stage .prev .dice{margin:0}.stage .prev>div{display:flex;align-items:center;gap:16px}
+  .kpis,.ipstat{grid-template-columns:repeat(2,minmax(0,1fr))}
   .road{grid-template-columns:1fr}
 }
-@media(max-width:980px){
-  .app{grid-template-columns:1fr;gap:16px;padding:14px 14px 110px}
-  .side{position:static;max-height:none;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
-  .side .navh,.side .nav,.side .sfoot{display:none}
-  .dock{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(50px,1fr);overflow-x:auto;scrollbar-width:none;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;padding:6px;border-radius:24px;background:rgba(14,16,24,.9);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--ln2);box-shadow:0 20px 50px -10px #000}
-  .dk{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 1px 7px;border:0;background:none;border-radius:18px;font-size:9.5px;white-space:nowrap;color:var(--mu);min-width:0;line-height:1.1}
-  .dk span{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font:800 10.5px var(--f);color:var(--gc);background:rgba(255,255,255,.05)}
-  .dk.on{background:rgba(255,255,255,.08);color:var(--tx)}.dk.on span{background:var(--gc);color:#0b0d12}
-  .dk i{position:absolute;top:6px;right:calc(50% - 22px);width:9px;height:9px;border-radius:50%;border:2px solid #0e1018}
+@media(max-width:900px){
+  .shell{padding:12px 12px 104px;gap:12px}
+  .topbar{position:static;padding:10px 14px}
+  .dev-tag,.radar-sum{display:none}
+  .deck{display:none}
+  .dock{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(52px,1fr);overflow-x:auto;scrollbar-width:none;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:35;padding:5px;border-radius:20px;background:rgba(16,19,28,.94);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--ln2);box-shadow:0 16px 40px -10px #000}
+  .dk{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border:0;background:none;border-radius:14px;font-size:9.5px;font-weight:500;white-space:nowrap;color:var(--mu);min-width:0;line-height:1.1}
+  .dk span{width:29px;height:29px;border-radius:9px;display:grid;place-items:center;font:700 10px var(--f);color:var(--gc);background:rgba(255,255,255,.05)}
+  .dk.on{background:rgba(255,255,255,.08);color:var(--tx)}.dk.on span{background:var(--gc);color:#090b10}
+  .dk i{position:absolute;top:5px;right:calc(50% - 20px);width:8px;height:8px;border-radius:50%;border:2px solid var(--s1)}
   .dk i.tai{background:var(--tai)}.dk i.xiu{background:var(--xiu)}
-  #toasts{right:12px;left:12px;bottom:100px;align-items:stretch}.toast{max-width:none}
+  #toasts{right:12px;left:12px;bottom:98px;align-items:stretch}.toast{max-width:none}
 }
 @media(max-width:700px){
-  .stage{grid-template-columns:1fr;justify-items:center;text-align:center;padding:24px 18px;gap:22px}
-  .stage .chips{justify-content:center}.eyebrow{justify-content:center}
+  .stage{grid-template-columns:1fr;justify-items:center;text-align:center;padding:22px 16px;gap:20px}
+  .stage .chips,.eyebrow{justify-content:center}
   .stage>div:nth-child(2){width:100%}
-  .orb{width:190px;height:190px}
+  .orb{width:176px;height:176px}
   .prev{width:100%}
   .skel{grid-template-columns:1fr;justify-items:center}
   .ipstat{grid-template-columns:1fr}
   .hh{display:none}
-  .hh,.hr{grid-template-columns:78px minmax(0,1fr) minmax(0,1fr) 34px;gap:8px}
+  .hh,.hr{grid-template-columns:84px minmax(0,1fr) minmax(0,1fr) 34px;gap:8px}
   .hr{padding:10px 12px 10px 14px}
   .hr-r{flex-direction:column;align-items:flex-start;gap:3px}
-  .ipr{grid-template-columns:14px minmax(0,1fr) 64px}.ipr>div:nth-child(3){display:none}
-  .pbar{margin-top:18px}
-  .seg button{padding:8px 12px}
+  .ipr{grid-template-columns:12px minmax(0,1fr) 64px}.ipr>div:nth-child(3){display:none}
+  .seg button{padding:7px 12px}
+  .tl{grid-template-columns:44px minmax(0,1fr);gap:12px}.tl .ti{width:44px;height:44px;font-size:19px}.tl .btn{grid-column:1/-1;width:100%}
 }
-@media(max-width:420px){.kpi{padding:14px 12px;gap:10px}.kpi .v{font-size:25px}.ring{width:54px;height:54px}.ring:before{inset:6px}.kpi .ic{width:38px;height:38px;font-size:17px}}
+@media(max-width:420px){.kpi{padding:13px 12px;gap:10px}.kpi .v{font-size:24px}.ring{width:52px;height:52px}.ring:before{inset:5px}.kpi .ic{width:38px;height:38px;font-size:17px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head><body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf5"/><stop offset="1" stop-color="#ddd8c7"/></linearGradient><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2ff6b"/><stop offset="1" stop-color="#6fe03a"/></linearGradient></defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#dfe4f0"/></linearGradient>
+</defs></svg>
 <div class="amb"><i class="n"></i><i class="t"></i><i class="x"></i></div>
 
-<div class="app">
-  <aside class="side">
+<div class="shell">
+  <header class="topbar">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="url(#lg1)"/><g fill="#0c1206"><circle cx="15.5" cy="15.5" r="3.7"/><circle cx="32.5" cy="15.5" r="3.7"/><circle cx="24" cy="24" r="3.7"/><circle cx="15.5" cy="32.5" r="3.7"/><circle cx="32.5" cy="32.5" r="3.7"/></g></svg>
-      <div class="bn"><b>SUNVIW</b><span>Radar Tài Xỉu</span></div>
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="#94a3b8" stroke-width="1.6"/>
+          <circle cx="8" cy="8" r="1.8" fill="#fb923c"/><circle cx="16" cy="8" r="1.8" fill="#38bdf8"/>
+          <circle cx="12" cy="12" r="2" fill="#f1f5f9"/><circle cx="8" cy="16" r="1.8" fill="#38bdf8"/><circle cx="16" cy="16" r="1.8" fill="#fb923c"/>
+        </svg>
+      </div>
+      <div class="bn"><b>SUNVIW</b><span>Radar Tài Xỉu Live</span></div>
     </div>
-    <div class="live idle" id="live"><i></i><span>Đang khởi động…</span></div>
-    <div class="navh">Bàn theo dõi</div>
-    <nav class="nav" id="nav"></nav>
-    <div class="sfoot" id="sfoot"></div>
-  </aside>
+    <div class="top-right">
+      <div class="radar-sum" id="rsum"></div>
+      <div class="live idle" id="live"><i></i><span>Đang khởi động…</span></div>
+      <button class="ip-btn" id="ipbtn" data-g="ip" type="button">🌐 IP</button>
+      <div class="dev-tag" id="sfoot"></div>
+    </div>
+  </header>
+
+  <section class="deck" id="nav" aria-label="Chọn bàn theo dõi"></section>
+
   <main class="main">
     <div id="banner"></div>
     <div id="view"></div>
   </main>
 </div>
+
 <nav class="dock" id="dock"></nav>
 <div id="toasts"></div>
 <div class="modal" id="modal" hidden></div>
-<div class="gate on" id="gate"><div class="gbox" id="gbox"><div class="gic scan"><div class="spin" style="width:34px;height:34px"></div></div><h2>Đang kiểm tra quyền truy cập…</h2><p>Chờ một chút, panel đang hỏi server về thiết bị này.</p></div></div>
-<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;background:#07080d;color:#fff;z-index:200;padding:20px;text-align:center">Panel cần bật JavaScript để hoạt động.</div></noscript>
+<div class="gate on" id="gate"><div class="gbox" id="gbox"><div class="gic scan"><div class="spin" style="width:32px;height:32px"></div></div><h2>Đang kiểm tra quyền truy cập…</h2><p>Chờ một chút, panel đang hỏi server về thiết bị này.</p></div></div>
+<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;background:#090b10;color:#fff;z-index:200;padding:20px;text-align:center">Panel cần bật JavaScript để hoạt động.</div></noscript>
 
 <script>
 /*__HWID_JS__*/
 </script>
 <script>
 "use strict";
-/* ════════════════════════════════════════════════════════════════════════════════════════════════
-   PANEL SUNVIW — bản dựng lại hoàn toàn.
-   VÌ SAO BẢN CŨ HAY TRẮNG TRANG: nó chờ Promise.all(IP + cả 7 bàn, mỗi bàn hist=300) xong mới vẽ lần đầu, và cờ LOADING không bao giờ
-   được thả nếu 1 request treo -> chỉ cần 1 bàn chậm / nguồn chết là cả panel trống và đứng luôn.
-   BẢN MỚI: · vẽ khung (menu + skeleton) NGAY khi mở trang, trước mọi request
-            · mỗi bàn có vòng poll RIÊNG (không bàn nào chờ bàn nào), mỗi request có timeout + AbortController
-            · bàn đang xem poll 3s (đủ lịch sử + chi tiết), các bàn khác chỉ lấy bản nhẹ (hist=0) 9s/lần
-            · lỗi mạng thoáng qua KHÔNG khóa panel và KHÔNG xóa dữ liệu đang hiển thị — chỉ hiện banner "dữ liệu cũ"
-            · mọi phần vẽ chạy trong try/catch riêng: 1 phần lỗi không kéo sập phần còn lại
-   ════════════════════════════════════════════════════════════════════════════════════════════════ */
 const HDR=(typeof HWID_HDR!=='undefined')?HWID_HDR:{};
 const DEVID=(typeof HWID!=='undefined')?HWID:'unknown';
 const MAXN=__MAX__,POLL=3000,POLL_BG=9000,TMO=12000;
 const G=[
-  {k:'sun', n:'Sun',       sn:'Sun',    s:'SU',u:'/api/predictsun',         g:'sun',        c:'#ffd23f'},
-  {k:'hitt',n:'Hit Thường',sn:'Hit TT', s:'HT',u:'/api/predicthittxthuong', g:'hittxthuong',c:'#ff7ad9'},
+  {k:'sun', n:'Sun',       sn:'Sun',    s:'SU',u:'/api/predictsun',         g:'sun',        c:'#f59e0b'},
+  {k:'hitt',n:'Hit Thường',sn:'Hit TT', s:'HT',u:'/api/predicthittxthuong', g:'hittxthuong',c:'#ec4899'},
   {k:'hitm',n:'Hit MD5',   sn:'Hit MD5',s:'HM',u:'/api/predicthittxmd5',    g:'hittxmd5',   c:'#a78bfa'},
   {k:'lcm', n:'LC MD5',    sn:'LC MD5', s:'LM',u:'/api/predictlcmd5',       g:'lcmd5',      c:'#2dd4bf'},
-  {k:'lch', n:'LC Hũ',     sn:'LC Hũ',  s:'LH',u:'/api/predictlchu',        g:'lchu',       c:'#94e04a'},
-  {k:'bvm', n:'BetVip MD5',sn:'BV MD5', s:'BM',u:'/api/predictbetvipmd5',   g:'betvipmd5',  c:'#60a5fa'},
-  {k:'bvh', n:'BetVip Hũ', sn:'BV Hũ',  s:'BH',u:'/api/predictbetviphu',    g:'betviphu',   c:'#f87171'},
+  {k:'lch', n:'LC Hũ',     sn:'LC Hũ',  s:'LH',u:'/api/predictlchu',        g:'lchu',       c:'#84cc16'},
+  {k:'bvm', n:'BetVip MD5',sn:'BV MD5', s:'BM',u:'/api/predictbetvipmd5',   g:'betvipmd5',  c:'#38bdf8'},
+  {k:'bvh', n:'BetVip Hũ', sn:'BV Hũ',  s:'BH',u:'/api/predictbetviphu',    g:'betviphu',   c:'#fb7185'},
   {k:'mxm', n:'Max789 MD5',sn:'MX MD5', s:'XM',u:'/api/predictmax789md5',   g:'max789md5',  c:'#fb923c'},
-  {k:'mxh', n:'Max789 Hũ', sn:'MX Hũ',  s:'XH',u:'/api/predictmax789hu',    g:'max789hu',   c:'#34d399'}];
+  {k:'mxh', n:'Max789 Hũ', sn:'MX Hũ',  s:'XH',u:'/api/predictmax789hu',    g:'max789hu',   c:'#34d399'}
+];
 const GM={};G.forEach(x=>GM[x.k]=x);
-const IPC='#8d94ab';
+const IPC='#94a3b8';
 const MN={ALL:'ALL',CAO:'CAO',THAP:'THẤP'},MS=['ALL','CAO','THAP'];
 const MTIP={ALL:'Không chia nhóm: vote tất cả logic',CAO:'Nhóm logic WR cao đông hơn → chỉ vote nhóm CAO',THAP:'Nhóm logic WR thấp đông hơn → chỉ vote nhóm THẤP'};
+const KIND_META={
+  sun:{n:'SUN',cls:'sun'},
+  hit:{n:'HIT',cls:'hit'},
+  lc:{n:'LC',cls:'lc'},
+  betvip:{n:'BETVIP',cls:'betvip'},
+  max789:{n:'MAX789',cls:'max789'},
+  autolc:{n:'AUTO LC',cls:'autolc'},
+  panel:{n:'PANEL',cls:'panel'}
+};
 
 const $=(s,r)=>(r||document).querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -4684,18 +4750,17 @@ const pc=v=>Math.max(0,Math.min(100,+v||0));
 const ago=ms=>{const s=Math.max(0,Math.round(ms/1000));return s<60?s+'s':s<3600?Math.floor(s/60)+'p':s<86400?Math.floor(s/3600)+'g':Math.floor(s/86400)+'n'};
 const agoSec=s=>ago(s*1000);
 
-/* ── trạng thái ── */
 const S={};G.forEach(x=>S[x.k]={d:null,err:'',t:0,fails:0,busy:false,full:false,seq:0,ctl:null});
-let IPD=null,ipErr='',ipT=0,ipBusy=false;
+let IPD=null,ipErr='',ipT=0,ipBusy=false,ipFilter='all',ipQ='';
 let ACC=false,banned=false,accBusy=false,accFails=0,GV='';
 let cur=(ls.g('g')==='ip'||GM[ls.g('g')])?ls.g('g'):'sun';
 let N=clampN(ls.g('n')||__SHOW__);
 let MF=MS.includes(ls.g('mf'))?ls.g('mf'):'';
+let showMode=ls.g('smode')!=='0';
 let pane=['hist','logic','tools'].includes(ls.g('pane'))?ls.g('pane'):'hist';
 let shell='';
-let TS=ls.g('ts')==='all'?'all':'one',ACTB='',TRES=null;   /* tab Công cụ: phạm vi (1 bàn / cả 7 bàn) · thao tác đang chạy · kết quả lần chạy gần nhất */
+let TS=ls.g('ts')==='all'?'all':'one',ACTB='',TRES=null;
 
-/* ── gọi API: luôn kèm HWID, có timeout, không bao giờ treo vô hạn ── */
 async function api(url,o){
   o=o||{};
   const ctl=o.ctl||new AbortController(),tm=o.timeout||TMO,to=setTimeout(()=>{ctl.__to=1;ctl.abort()},tm);
@@ -4704,12 +4769,11 @@ async function api(url,o){
       headers:Object.assign({},HDR,o.json?{'Content-Type':'application/json'}:{},o.headers||{}),
       body:o.json?JSON.stringify(o.json):undefined});
     let j=null;try{j=await r.json()}catch(e){}
-    if(r.status===401&&ACC&&url.indexOf('/api/panel/')!==0){ACC=false;GV='';access()}   /* bị gỡ quyền giữa chừng → kiểm tra lại ngay */
+    if(r.status===401&&ACC&&url.indexOf('/api/panel/')!==0){ACC=false;GV='';access()}
     return{status:r.status,j};
   }finally{clearTimeout(to)}
 }
 
-/* ── ghi DOM chỉ khi nội dung đổi (không giật, giữ cuộn, không đè ô đang gõ) ── */
 const LAST=new WeakMap();
 function put(sel,html){
   const el=typeof sel==='string'?$(sel):sel;if(!el)return false;
@@ -4726,7 +4790,6 @@ function safe(fn,label){try{return fn()}catch(e){console.error(label,e);return `
 let rq=0;
 function paint(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{draw()}catch(e){console.error(e)}})}
 
-/* ── dữ liệu & tính toán ── */
 function acc(d){
   const h=d&&d.lich_su;
   if(Array.isArray(h)){const k=h.filter(x=>x.dung).length;return{k,t:h.length,p:h.length?Math.round(k*100/h.length):null,full:true}}
@@ -4737,29 +4800,37 @@ function acc(d){
 const modeAcc=(h,m)=>{const r=h.filter(x=>x.che_do===m),k=r.filter(x=>x.dung).length;return{k,t:r.length,p:r.length?Math.round(k*100/r.length):null}};
 function streak(h){if(!h||!h.length)return null;const f=!!h[0].dung;let n=0;for(const x of h){if(!!x.dung===f)n++;else break}return{ok:f,n}}
 const P={1:[[20,20]],2:[[11,11],[29,29]],3:[[11,11],[20,20],[29,29]],4:[[11,11],[29,11],[11,29],[29,29]],5:[[11,11],[29,11],[20,20],[11,29],[29,29]],6:[[11,10],[29,10],[11,20],[29,20],[11,30],[29,30]]};
-const die=n=>`<svg class="die" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#dg)"/><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="none" stroke="rgba(0,0,0,.18)"/>${(P[n]||[]).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${n===1?6:3.7}" fill="${n===1?'#e5384f':'#1b2036'}"/>`).join('')}</svg>`;
+const die=n=>`<svg class="die" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#dg)"/><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="none" stroke="rgba(0,0,0,.18)"/>${(P[n]||[]).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${n===1?6:3.7}" fill="${n===1?'#e11d48':'#0f172a'}"/>`).join('')}</svg>`;
 const bd=(c,t,tip)=>`<span class="bd ${c}"${tip?` title="${esc(tip)}"`:''}>${t}</span>`;
 
-/* ── vẽ: menu bàn ── */
+/* ── Navigation Deck & Mobile Dock ── */
 function navHtml(dock){
-  const items=G.map(g=>({k:g.k,n:g.n,sn:g.sn,s:g.s,c:g.c})).concat([{k:'ip',n:'IP truy cập',sn:'IP',s:'IP',c:IPC}]);
+  const items=G.map(g=>({k:g.k,n:g.n,sn:g.sn,s:g.s,c:g.c}));
+  if(dock)items.push({k:'ip',n:'IP truy cập',sn:'IP',s:'IP',c:IPC});
   return items.map(g=>{
     const on=g.k===cur;let pred='',sub='',cls='';
-    if(g.k==='ip'){sub=IPD&&IPD.ok?`${IPD.dang_dung} online · ${IPD.tong} IP`:(IPD&&IPD.khoa?'🔒 cần admin key':'Theo dõi thiết bị');if(IPD&&IPD.ok&&IPD.dang_dung)pred='on'}
-    else{const st=S[g.k],d=st.d,a=acc(d);cls=d?cl(d.du_doan):'';sub=d?(a.p===null?'Chưa có thống kê':`${a.p}% đúng · ${a.t} ván`):(st.err?'Chưa có dữ liệu':'Đang tải…');pred=d?d.du_doan:''}
+    if(g.k==='ip'){
+      const onl=IPD&&IPD.ok&&IPD.dang_dung;
+      return `<button class="dk${on?' on':''}" data-g="ip" style="--gc:${g.c}" aria-label="IP truy cập"><span>IP</span>IP${onl?'<i class="xiu"></i>':''}</button>`;
+    }
+    const st=S[g.k],d=st.d,a=acc(d);cls=d?cl(d.du_doan):'';
+    sub=d?(a.p===null?'Đang chờ…':`${a.p}% · ${a.t} ván`):(st.err?'Chưa có data':'Đang tải…');
+    pred=d?d.du_doan:'';
     if(dock)return `<button class="dk${on?' on':''}" data-g="${g.k}" style="--gc:${g.c}" aria-label="${esc(g.n)}"><span>${g.s}</span>${esc(g.sn)}${cls?`<i class="${cls}"></i>`:''}</button>`;
-    const chip=g.k==='ip'?(pred?`<span class="pp xiu" style="color:var(--ok);background:rgba(52,227,160,.13);box-shadow:inset 0 0 0 1px rgba(52,227,160,.4)">${IPD.dang_dung}</span>`:''):`<span class="pp ${cls||'no'}">${pred?(pred==='TÀI'?'TÀI':'XỈU'):'···'}</span>`;
-    return `<button class="ni${on?' on':''}" data-g="${g.k}" style="--gc:${g.c}"><span class="ni-ic">${g.s}</span><span class="ni-t"><b>${esc(g.n)}</b><small>${esc(sub)}</small></span>${chip}</button>`;
+    return `<button class="gcard${on?' on':''}" data-g="${g.k}" style="--gc:${g.c}">
+      <div class="gc-top"><span class="gc-ic">${g.s}</span><span class="gc-pp ${cls||'no'}">${pred?(pred==='TÀI'?'TÀI':'XỈU'):'···'}</span></div>
+      <div class="gc-mid"><b>${esc(g.n)}</b><small>${esc(sub)}</small></div>
+    </button>`;
   }).join('');
 }
 
-/* ── vẽ: sân khấu dự đoán ── */
+/* ── Hero Stage ── */
 function modeInfo(d){
   if(!d.che_do)return d.be_final?`<div class="chips">${bd('flip','Đã bẻ final')}</div>`:'';
   const m=d.che_do,w=d.wr_che_do_hien_tai,goc=d.du_doan_goc||d.du_doan;
   const parts=[bd(m,'Chế độ '+MN[m],MTIP[m]),bd(d.be_final?'flip':'off','Bẻ final '+(d.be_final?'BẬT':'TẮT'),'Bẻ final theo cấu hình hiện tại, áp dụng cho chế độ '+MN[m])];
   if(m!=='ALL'||w)parts.push(bd(d.be_che_do?'flip':'off','Bẻ chế độ '+(d.be_che_do?'BẬT':'TẮT'),'Bẻ theo WR của chế độ đang chạy'));
-  const ex=w?`<div class="note">WR chế độ ${MN[w.che_do]} (${w.cua_so} ván gần nhất của chế độ): ${w.wr==null?`chưa đủ ván (${w.so_van}/${w.van_toi_thieu})`:`<b>${w.dung}/${w.so_van} = ${w.wr}%</b> ${w.se_be?'&lt; '+w.nguong_be+'% → bẻ chế độ':'≥ '+w.nguong_be+'% → không bẻ chế độ'}`}</div>`:'';
+  const ex=w?`<div class="note">WR chế độ ${MN[w.che_do]} (${w.cua_so} ván gần nhất): ${w.wr==null?`chưa đủ ván (${w.so_van}/${w.van_toi_thieu})`:`<b>${w.dung}/${w.so_van} = ${w.wr}%</b> ${w.se_be?'&lt; '+w.nguong_be+'% → bẻ chế độ':'≥ '+w.nguong_be+'% → giữ nguyên'}`}</div>`:'';
   const seq=d.be_che_do&&d.du_doan_truoc_be_che_do?[d.du_doan_truoc_be_che_do,goc]:[goc];
   if(d.be_final)seq.push(d.du_doan);
   const how=[d.be_che_do?'bẻ chế độ':'',d.be_final?'bẻ final':''].filter(Boolean).join(' + ');
@@ -4774,7 +4845,7 @@ function prevHtml(d){
 function stageHtml(g,d){
   const c=cl(d.du_doan),sd=c==='tai'?'t':c==='xiu'?'x':'',conf=d.do_tin_cay;
   return `<section class="card stage ${sd}" style="--gc:${g.c}">
-    <div class="orb ${sd?'':'none'}"><div class="orb-core"><small>Dự đoán</small><b>${esc(d.du_doan)}</b><span>phiên #${esc(d.phien)}</span></div></div>
+    <div class="orb"><div class="orb-core"><small>Dự đoán</small><b>${esc(d.du_doan)}</b><span>#${esc(d.phien)}</span></div></div>
     <div>
       <div class="eyebrow"><span class="gtag">${esc(g.n)}</span><span>Phiên đang chờ <b>#${esc(d.phien)}</b></span></div>
       <div class="conf-h"><span>Độ tin cậy</span><b>${conf==null?'–':conf+'%'}</b></div>
@@ -4786,63 +4857,65 @@ function stageHtml(g,d){
   </section>`;
 }
 
-/* ── vẽ: KPI + dòng ván ── */
+/* ── KPIs & Road ── */
 function kpiHtml(d){
-  const a=acc(d),st=streak(d.lich_su),lab=a.full?`ván trong ${a.t} ván hiển thị`:'ván (10 ván gần nhất)';
-  const rc=a.p==null?'#555':a.p>=55?'var(--ok)':a.p>=45?'var(--warn)':'var(--no)';
+  const a=acc(d),st=streak(d.lich_su);
+  const rc=a.p==null?'#64748b':a.p>=55?'var(--ok)':a.p>=45?'var(--warn)':'var(--no)';
   return `<div class="card kpi"><div class="ring" style="--p:${a.p||0};--rc:${rc}"><b>${a.p==null?'–':a.p+'%'}</b></div><div><div class="v">${a.p==null?'–':a.p+'%'}</div><small>Tỉ lệ đúng<br>${a.t} ván</small></div></div>
   <div class="card kpi"><div class="ic g">✓</div><div><div class="v okc">${a.k}</div><small>Ván đúng</small></div></div>
   <div class="card kpi"><div class="ic r">✕</div><div><div class="v noc">${a.t-a.k}</div><small>Ván sai</small></div></div>
   <div class="card kpi"><div class="ic f">${st?(st.ok?'▲':'▼'):'•'}</div><div><div class="v ${st?(st.ok?'okc':'noc'):''}">${st?st.n:'–'}</div><small>${st?(st.ok?'đúng liên tiếp':'sai liên tiếp'):'Chuỗi hiện tại'}</small></div></div>`;
 }
 function sparkHtml(h){
-  const w=10,rows=h.slice().reverse();                 /* cũ → mới */
+  const w=10,rows=h.slice().reverse();
   if(rows.length<w+2)return '';
   const pts=[];for(let i=w-1;i<rows.length;i++){let k=0;for(let j=i-w+1;j<=i;j++)if(rows[j].dung)k++;pts.push(k*100/w)}
-  const W=600,H=96,sx=W/Math.max(1,pts.length-1),y=v=>H-6-(v/100)*(H-12);
+  const W=600,H=92,sx=W/Math.max(1,pts.length-1),y=v=>H-6-(v/100)*(H-12);
   const line=pts.map((v,i)=>(i?'L':'M')+(i*sx).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
   const mn=Math.min(...pts),mx=Math.max(...pts),last=pts[pts.length-1];
   return `<div><h3>Tỉ lệ đúng trượt 10 ván<span>cũ → mới</span></h3>
-  <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="spf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6ff3d" stop-opacity=".32"/><stop offset="1" stop-color="#c6ff3d" stop-opacity="0"/></linearGradient></defs>
-  <line x1="0" x2="${W}" y1="${y(50)}" y2="${y(50)}" stroke="rgba(255,255,255,.22)" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"/>
-  <path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#spf)"/><path d="${line}" fill="none" stroke="#c6ff3d" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-  <div class="spk-s"><span>Thấp nhất <b>${Math.round(mn)}%</b></span><span>Hiện tại <b>${Math.round(last)}%</b></span><span>Cao nhất <b>${Math.round(mx)}%</b></span></div></div>`;
+  <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>
+    <linearGradient id="spf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity=".22"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></linearGradient>
+  </defs>
+  <line x1="0" x2="${W}" y1="${y(50)}" y2="${y(50)}" stroke="rgba(255,255,255,.18)" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"/>
+  <path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#spf)"/><path d="${line}" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+  <div class="spk-s"><span>Thấp nhất <b>${Math.round(mn)}%</b></span><span>Hiện tại <b class="${last>=50?'okc':'noc'}">${Math.round(last)}%</b></span><span>Cao nhất <b>${Math.round(mx)}%</b></span></div></div>`;
 }
 function roadHtml(d){
   const h=d.lich_su;
   if(!Array.isArray(h))return `<div class="card road"><div class="sk" style="height:70px"></div><div class="sk" style="height:70px"></div></div>`;
   if(!h.length)return '';
-  const cap=84,beads=h.slice(0,cap).map(x=>`<span class="bead ${x.dung?'ok':'no'}${x.che_do?' m-'+x.che_do:''}" title="#${x.phien}${x.che_do?' · '+MN[x.che_do]:''}${x.be_final?' · bẻ final':''}">${x.dung?'✓':'✕'}</span>`).join('');
+  const cap=84,beads=h.slice(0,cap).map(x=>`<span class="bead ${x.dung?'ok':'no'}${showMode&&x.che_do?' m-'+x.che_do:''}" title="#${x.phien}${showMode&&x.che_do?' · '+MN[x.che_do]:''}${showMode&&x.be_final?' · bẻ final':''}">${x.dung?'✓':'✕'}</span>`).join('');
   const sp=sparkHtml(h);
   return `<div class="card road" style="${sp?'':'grid-template-columns:1fr'}"><div><h3>Dòng ván gần đây<span>mới nhất ở đầu${h.length>cap?` · ${cap}/${h.length}`:''}</span></h3><div class="beads">${beads}</div></div>${sp}</div>`;
 }
 
-/* ── vẽ: lịch sử ── */
+/* ── History / Logic / Tools ── */
 function histBar(d){
   const h=d.lich_su;
   const pre=[10,20,50,100,300].filter(v=>v<=MAXN);
+  const hm=Array.isArray(h)&&h.some(x=>x.che_do);
   let f='';
-  if(Array.isArray(h)&&h.some(x=>x.che_do)){
+  if(hm&&showMode){
     const a=acc(d);
-    f=`<div class="grp"><button class="cx${MF===''?' on':''}" data-m=""><span>Tất cả</span><b>${a.k}/${a.t}</b></button>${MS.map(m=>{const s=modeAcc(h,m);return `<button class="cx ${m}${MF===m?' on':''}" data-m="${m}" title="${esc(MTIP[m])}"><span>${MN[m]}</span><b>${s.k}/${s.t}</b><span>${s.p==null?'–':s.p+'%'}</span>${d.che_do===m?'<span class="okc">●</span>':''}</button>`}).join('')}</div>`;
+    f=`<button class="cx${MF===''?' on':''}" data-m=""><span>Tất cả</span><b>${a.k}/${a.t}</b></button>${MS.map(m=>{const s=modeAcc(h,m);return `<button class="cx ${m}${MF===m?' on':''}" data-m="${m}" title="${esc(MTIP[m])}"><span>${MN[m]}</span><b>${s.k}/${s.t}</b><span>${s.p==null?'–':s.p+'%'}</span>${d.che_do===m?'<span class="okc">●</span>':''}</button>`}).join('')}`;
   }
-  return `<div class="hbar"><div class="grp"><label for="n">Số ván</label>${pre.map(v=>`<button class="cx${N===v?' on':''}" data-n="${v}">${v}</button>`).join('')}<input id="n" type="number" min="1" max="${MAXN}" value="${N}" aria-label="Số ván lịch sử"></div>${f}</div>`;
+  const tog=hm?`<button class="mtog${showMode?' on':''}" data-smode="1" type="button" title="Ẩn hoặc hiện chế độ CAO/THẤP/ALL và nhãn bẻ trong lịch sử"><i></i><span>${showMode?'Đang hiện chế độ':'Đang ẩn chế độ'}</span></button>`:'';
+  return `<div class="hbar"><div class="grp"><label for="n">Số ván</label>${pre.map(v=>`<button class="cx${N===v?' on':''}" data-n="${v}">${v}</button>`).join('')}<input id="n" type="number" min="1" max="${MAXN}" value="${N}" aria-label="Số ván lịch sử"></div>${(tog||f)?`<div class="grp">${tog}${f}</div>`:''}</div>`;
 }
 function histHtml(d){
   const h=d.lich_su;
-  if(!Array.isArray(h))return `<div class="hl">${'<div class="sk" style="height:54px"></div>'.repeat(6)}</div>`;
-  const hm=h.some(x=>x.che_do),hv=(MF&&hm)?h.filter(x=>x.che_do===MF):h;
+  if(!Array.isArray(h))return `<div class="hl">${'<div class="sk" style="height:50px"></div>'.repeat(6)}</div>`;
+  const hm=h.some(x=>x.che_do),hv=(showMode&&MF&&hm)?h.filter(x=>x.che_do===MF):h;
   if(!hv.length)return h.length?`<div class="empty">Không có ván nào ở chế độ ${MN[MF]||''} trong ${h.length} ván đang hiển thị — tăng số ván hoặc bấm “Tất cả”.</div>`:`<div class="empty">Chưa có ván nào được chấm.<br><span class="mu" style="font-size:12px">Tool lưu dự đoán rồi chờ kết quả phiên đó — kết quả lấy từ API của bàn.</span></div>`;
   const rows=hv.map(x=>{
-    const tags=x.che_do?`<span>${bd(x.che_do,MN[x.che_do],MTIP[x.che_do])}${x.be_final?bd('flip','BẺ','Final bị bẻ theo cấu hình hiện tại'):''}${x.be_che_do?bd('flip','BẺ CĐ','Bẻ theo WR chế độ'):''}</span>`:'';
+    const tags=(showMode&&x.che_do)?`<span>${bd(x.che_do,MN[x.che_do],MTIP[x.che_do])}${x.be_final?bd('flip','BẺ','Final bị bẻ theo cấu hình hiện tại'):''}${x.be_che_do?bd('flip','BẺ CĐ','Bẻ theo WR chế độ'):''}</span>`:'';
     return `<div class="hr ${x.dung?'ok':'no'}"><div class="hr-id">#${esc(x.phien)}${tags}</div><div class="hr-r"><span class="pill ${cl(x.du_doan)}">${esc(x.du_doan)}</span></div><div class="hr-r"><span class="pill ${cl(x.ket_qua)}">${esc(x.ket_qua)}</span>${x.tong==null?'':`<small>tổng ${esc(x.tong)}</small>`}</div><div class="hr-k" title="${x.dung?'Đúng':'Sai'}">${x.dung?'✓':'✕'}</div></div>`}).join('');
-  return `<div class="hl"><div class="hh"><span>Phiên</span><span>Dự đoán</span><span>Kết quả</span><span></span></div>${rows}</div>${hm?'<div class="legend">BẺ = final bị bẻ theo cấu hình hiện tại · BẺ CĐ = bẻ theo WR chế độ · viền màu quanh dấu ✓/✕ ở “Dòng ván” = chế độ của ván.<br>Đúng/sai được tính lại theo cấu hình bẻ hiện tại · bấm một chế độ để lọc lịch sử.</div>':''}`;
+  return `<div class="hl"><div class="hh"><span>Phiên</span><span>Dự đoán</span><span>Kết quả</span><span></span></div>${rows}</div>${(hm&&showMode)?'<div class="legend">BẺ = final bị bẻ theo cấu hình hiện tại · BẺ CĐ = bẻ theo WR chế độ · viền màu quanh dấu ✓/✕ ở “Dòng ván” = chế độ của ván.<br>Đúng/sai được tính lại theo cấu hình bẻ hiện tại · bấm một chế độ để lọc hoặc bấm “Đang hiện chế độ” để ẩn.</div>':''}`;
 }
-
-/* ── vẽ: từng logic ── */
 function logicHtml(d){
   const ct=d.chi_tiet,L=ct&&ct.logic;
-  if(!ct)return `<div class="lg">${'<div class="sk" style="height:112px"></div>'.repeat(8)}</div>`;
+  if(!ct)return `<div class="lg">${'<div class="sk" style="height:106px"></div>'.repeat(8)}</div>`;
   if(!L||!L.length)return `<div class="empty">Chưa có dữ liệu từng logic.</div>`;
   const A=ct.af,af=!!(A&&A.dang_dung),use=x=>af?x.af_du_doan:x.du_doan;
   const nT=L.filter(x=>use(x)==='TÀI').length,nX=L.filter(x=>use(x)==='XỈU').length;
@@ -4864,30 +4937,27 @@ function logicHtml(d){
     return `<div class="lc${out?' out':''}"><div class="lc-h"><b title="${esc(x.ten)}">${esc(x.ten)}</b><span class="pill ${cl(v)}">${esc(v)}</span></div>
       <div class="lc-wr"><div class="bar sm"><i style="width:${pc(eff)}%"></i></div><span>${x.wr==null?'–':x.wr+'%'}${flipped&&x.af_wr!=null?`<em>→ ${x.af_wr}%</em>`:''}</span></div>
       <div class="lc-f">${flipped?bd('flip',x.af_be==='LOW'?'BẺ · WR thấp':'BẺ · WR cao','Phiếu gốc '+x.du_doan+' bị đảo ở bước 1 của AF')+`<span class="was ${cl(x.du_doan)}">gốc ${esc(x.du_doan)}</span>`:''}${grp?bd(grp,MN[grp]||grp):(af?bd('ALL','ALL','Không bẻ → mặc định chế độ ALL'):'')}${out?'<span class="mu">ngoài nhóm vote</span>':''}</div></div>`}).join('');
-  return `<div class="vs"><div class="a" style="flex:${nT} 1 0">${nT?'TÀI '+nT:''}</div><div class="b" style="flex:${nX} 1 0">${nX?'XỈU '+nX:''}</div></div>
+  return `<div class="vs"><div class="a" style="flex:${nT} 1 0">${nT?'TÀI · '+nT:''}</div><div class="b" style="flex:${nX} 1 0">${nX?'XỈU · '+nX:''}</div></div>
     <div class="callout">${notes.map(n=>`<p>${esc(n)}</p>`).join('')}</div><div class="lg">${cards}</div>`;
 }
-
-/* ── vẽ: công cụ ── */
 function toolsHtml(g){
-  const all=TS==='all',who=all?'cả 7 bàn':g.n,B=ACTB;
+  const totalG=G.length,all=TS==='all',who=all?`cả ${totalG} bàn`:g.n,B=ACTB;
   const btn=(k,cls,label)=>`<button class="btn ${cls}" data-act="${k}"${B?' disabled':''}>${B===k?'⏳ Đang chạy…':label}</button>`;
   const res=TRES?`<div class="card tl-res${TRES.bad?' bad':''}"><b>${TRES.bad?'⚠ ':'✓ '}${esc(TRES.title)}<small>lúc ${esc(TRES.time)}</small></b>${TRES.lines.length?`<ul>${TRES.lines.map(l=>`<li>${l}</li>`).join('')}</ul>`:''}</div>`:'';
-  return `<div class="card tl-head"><div><h4>Công cụ áp dụng cho: ${esc(who)}</h4><p>${all?'Mỗi thao tác bên dưới sẽ chạy cho <b>tất cả 7 bàn</b> cùng lúc.':'Chỉ tác động tới bàn <b>'+esc(g.n)+'</b>. Muốn làm cho mọi bàn, chọn “Cả 7 bàn”.'}</p></div>
-      <div class="seg" role="tablist"><button class="${all?'':'on'}" data-ts="one">Bàn ${esc(g.sn)}</button><button class="${all?'on':''}" data-ts="all">Cả 7 bàn</button></div></div>
+  return `<div class="card tl-head"><div><h4>Công cụ áp dụng cho: ${esc(who)}</h4><p>${all?`Mỗi thao tác bên dưới sẽ chạy cho <b>tất cả ${totalG} bàn</b> cùng lúc.`:'Chỉ tác động tới bàn <b>'+esc(g.n)+'</b>. Muốn làm cho mọi bàn, chọn “Cả '+totalG+' bàn”.'}</p></div>
+      <div class="seg" role="tablist"><button class="${all?'':'on'}" data-ts="one">Bàn ${esc(g.sn)}</button><button class="${all?'on':''}" data-ts="all">Cả ${totalG} bàn</button></div></div>
     ${res}
     <div class="tl-zone">An toàn — dùng thoải mái</div>
     <div class="tl-list">
-      <div class="card tl rec"><div class="ti">🔄</div><div><h5>Tính lại đúng/sai <em>NÊN DÙNG</em></h5><p><b>Dùng khi:</b> vừa đổi config (ngưỡng AF, bẻ final, WR…) và muốn thấy kết quả mới ngay. Lịch sử vẫn giữ nguyên, chỉ chấm lại bằng config đang chạy — mất vài giây.</p></div>${btn('regrade','pri','Tính lại '+(all?'7 bàn':g.n))}</div>
-      <div class="card tl"><div class="ti">🧹</div><div><h5>Xóa lịch sử hiển thị</h5><p><b>Dùng khi:</b> muốn bảng đúng/sai và thống kê đếm lại từ đầu. Chỉ ẩn danh sách đang hiển thị — <b>không</b> ảnh hưởng logic / WR dùng để dự đoán.</p></div>${btn('clear','','Xóa lịch sử '+(all?'7 bàn':g.n))}</div>
+      <div class="card tl"><div class="ti">🔄</div><div><h5>Tính lại đúng/sai <em>NÊN DÙNG</em></h5><p><b>Dùng khi:</b> vừa đổi config (ngưỡng AF, bẻ final, WR…) và muốn thấy kết quả mới ngay. Lịch sử vẫn giữ nguyên, chỉ chấm lại bằng config đang chạy — mất vài giây.</p></div>${btn('regrade','pri','Tính lại '+(all?totalG+' bàn':g.n))}</div>
+      <div class="card tl"><div class="ti">🧹</div><div><h5>Xóa lịch sử hiển thị</h5><p><b>Dùng khi:</b> muốn bảng đúng/sai và thống kê đếm lại từ đầu. Chỉ ẩn danh sách đang hiển thị — <b>không</b> ảnh hưởng logic / WR dùng để dự đoán.</p></div>${btn('clear','','Xóa lịch sử '+(all?totalG+' bàn':g.n))}</div>
     </div>
     <div class="tl-zone dz">Nguy hiểm — không hoàn tác được</div>
     <div class="tl-list">
-      <div class="card tl danger"><div class="ti">☠</div><div><h5>Xóa sạch data</h5><p><b>Dùng khi:</b> muốn làm lại từ số 0. Xóa <b>thật</b> lịch sử xúc xắc và mọi ván đã chấm của ${all?'<b>cả 7 bàn</b>':'bàn này'}; WR / AF / dự đoán đếm lại từ đầu. Cần gõ <b>XOA</b> để xác nhận.</p></div>${btn('wipe','dng','Xóa data '+(all?'7 bàn':g.n))}</div>
+      <div class="card tl danger"><div class="ti">☠</div><div><h5>Xóa sạch data</h5><p><b>Dùng khi:</b> muốn làm lại từ số 0. Xóa <b>thật</b> lịch sử xúc xắc và mọi ván đã chấm của ${all?`<b>cả ${totalG} bàn</b>`:'bàn này'}; WR / AF / dự đoán đếm lại từ đầu. Cần gõ <b>XOA</b> để xác nhận.</p></div>${btn('wipe','dng','Xóa data '+(all?totalG+' bàn':g.n))}</div>
     </div>`;
 }
 
-/* ── vẽ: một bàn ── */
 function ensureShell(name,html){
   const v=$('#view');
   if(shell!==name){shell=name;v.innerHTML=html;pop(v)}
@@ -4901,7 +4971,7 @@ function drawGame(){
     }else{
       put('#v-stage',`<div class="card skel"><div class="sk o"></div><div style="display:flex;flex-direction:column;gap:14px;width:100%"><div class="sk" style="height:20px;width:46%"></div><div class="sk" style="height:34px"></div><div class="sk" style="height:12px"></div><div class="sk" style="height:26px;width:62%"></div></div><div class="sk" style="height:170px;width:100%"></div></div>`);
     }
-    put('#v-kpi',`${'<div class="card kpi"><div class="sk" style="height:46px;width:100%"></div></div>'.repeat(4)}`);put('#v-road','');put('#v-pbar','');put('#v-pbar2','');put('#v-body','');
+    put('#v-kpi',`${'<div class="card kpi"><div class="sk" style="height:44px;width:100%"></div></div>'.repeat(4)}`);put('#v-road','');put('#v-pbar','');put('#v-pbar2','');put('#v-body','');
     return;
   }
   put('#v-stage',safe(()=>stageHtml(g,d),'dự đoán'));
@@ -4914,22 +4984,60 @@ function drawGame(){
   else{put('#v-pbar2','');put('#v-body',safe(()=>toolsHtml(g),'công cụ'))}
 }
 
-/* ── vẽ: tab IP ── */
+/* ── IP Monitor Tab ── */
+const kindBadge=(k,v)=>{
+  const m=KIND_META[k]||{n:String(k).toUpperCase(),cls:'panel'};
+  return `<span class="kb ${esc(m.cls)}">${esc(m.n)} <b>${esc(v)}</b></span>`;
+};
 function ipHtml(){
   const d=IPD;
   if(!d)return `<div class="card state"><div class="spin"></div><h3>Đang tải danh sách IP…</h3></div>`;
   if(d.khoa)return `<div class="card lock"><div style="font-size:34px">🔒</div><h3 style="margin:8px 0 0;font:700 18px var(--f)">Cần admin key để xem danh sách IP</h3><p class="mu" style="margin:6px 0 0;font-size:13px">Nhập key một lần, trình duyệt sẽ nhớ.</p><div class="row"><input id="ak" type="password" placeholder="Admin key" autocomplete="off"><button class="btn pri" id="akb">Mở khóa</button></div></div>`;
   if(!d.ok)return `<div class="card state"><div class="em">⚠️</div><h3>Không tải được danh sách IP</h3><code>${esc(d.loi||'Lỗi không rõ')}</code><button class="btn pri" data-retry="1" style="margin-top:8px">Thử lại</button></div>`;
-  const by=o=>Object.entries(o||{}).map(([k,v])=>k+' '+v).join(' · ');
-  return `<div class="ipstat"><div class="card"><div class="v okc">${esc(d.dang_dung)}</div><small>đang dùng (trong ${esc(d.cua_so_giay)}s)</small></div><div class="card"><div class="v">${esc(d.tong)}</div><small>IP đã từng dùng</small></div><div class="card"><div class="v" style="font:700 17px var(--mono);word-break:break-all;padding-top:9px">${esc(d.ban||'?')}</div><small>IP của bạn</small></div></div>
-  <div class="ipl">${(d.ips||[]).map(x=>`<div class="ipr${x.dang_dung?' on':''}"><span class="dot"></span><div><b title="${esc(x.ua||'')}">${esc(x.ip)}</b>${x.la_ban?' <span class="bd live2">bạn</span>':''}<small>${esc(by(x.theo_loai))}</small></div><div><small style="margin:0;color:${x.dang_dung?'var(--ok)':'var(--mu)'}">${x.dang_dung?'● đang dùng':'○ đã dùng'}</small><small>${esc(x.gan_nhat)} · ${agoSec(x.truoc_giay)} trước<br>từ ${esc(x.lan_dau)}</small></div><div class="rq">${esc(x.so_request)}<small>request</small></div></div>`).join('')}</div>`;
+
+  const ks=d.key_stats||{};
+  const totBy=d.theo_loai_tong||{};
+  const order=['sun','hit','lc','betvip','max789','autolc','panel'];
+  const allKinds=[...new Set([...order,...Object.keys(totBy)])].filter(k=>totBy[k]>0);
+  const q=ipQ.trim().toLowerCase();
+  const rows=(d.ips||[]).filter(x=>{
+    if(ipFilter==='online'&&!x.dang_dung)return false;
+    if(ipFilter==='key'&&!x.dang_dung_key&&!(x.theo_nguon&&x.theo_nguon.key))return false;
+    if(ipFilter==='panel'&&!x.dang_dung_panel&&!(x.theo_nguon&&x.theo_nguon.panel))return false;
+    if(q&&!((x.ip||'').toLowerCase().includes(q)||(x.ua||'').toLowerCase().includes(q)))return false;
+    return true;
+  });
+
+  return `<div class="ipstat">
+    <div class="card"><div class="v okc">${esc(d.dang_dung_key!=null?d.dang_dung_key:d.dang_dung)}</div><small>IP đang dùng Key (${esc(d.cua_so_giay)}s)<br>Tổng online: <b>${esc(d.dang_dung)}</b></small></div>
+    <div class="card"><div class="v" style="color:#60a5fa">${esc(d.dang_dung_panel!=null?d.dang_dung_panel:0)}</div><small>IP đang xem Panel<br>Tổng IP đã ghi: <b>${esc(d.tong)}</b></small></div>
+    <div class="card"><div class="v" style="color:#c4b5fd">${esc(ks.hoat_dong!=null?ks.hoat_dong:'–')}</div><small>Key đang hoạt động<br>${ks.chua_kich_hoat!=null?`Chưa kích hoạt: <b>${esc(ks.chua_kich_hoat)}</b> · Hết hạn: <b>${esc(ks.het_han||0)}</b>`:'Thống kê key'}</small></div>
+    <div class="card"><div class="v" style="font:600 16px var(--mono);word-break:break-all;padding-top:7px">${esc(d.ban||'?')}</div><small>IP của bạn</small></div>
+  </div>
+  ${allKinds.length?`<div class="card ip-games"><span class="lbl">Request theo game</span>${allKinds.map(k=>kindBadge(k,totBy[k])).join('')}</div>`:''}
+  <div class="ip-toolbar">
+    <div class="grp">
+      ${[['all','Tất cả ('+(d.ips||[]).length+')'],['online','Đang online ('+d.dang_dung+')'],['key','Có dùng Key'],['panel','Panel']].map(([k,t])=>`<button class="cx${ipFilter===k?' on':''}" data-ipf="${k}">${esc(t)}</button>`).join('')}
+    </div>
+    <div class="grp">
+      <input class="ip-search" id="ipq" type="search" value="${esc(ipQ)}" placeholder="Tìm IP hoặc thiết bị…" aria-label="Tìm IP">
+      ${d.legacy_count?`<button class="btn sm" data-ipclr="legacy" title="Xóa ${esc(d.legacy_count)} bản ghi cũ trước bản vá">🧹 Dọn ${esc(d.legacy_count)} log cũ</button>`:''}
+      <button class="btn sm dng" data-ipclr="all" title="Xóa toàn bộ lịch sử IP đã lưu">🗑 Xóa log IP</button>
+    </div>
+  </div>
+  <div class="ipl">${rows.length?rows.map(x=>{
+    const kinds=Object.entries(x.theo_loai||{}).sort((a,b)=>b[1]-a[1]).map(([k,v])=>kindBadge(k,v)).join('');
+    const ng=x.theo_nguon||{};
+    const srcTags=(ng.key?`<span class="kb src-key">KEY · ${esc(ng.key)}</span>`:'')+(ng.panel?`<span class="kb src-panel">PANEL · ${esc(ng.panel)}</span>`:'')+(x.legacy?`<span class="kb src-old">CŨ</span>`:'');
+    return `<div class="ipr${x.dang_dung?' on':''}"><span class="dot"></span><div><b title="${esc(x.ua||'')}">${esc(x.ip)}</b>${x.la_ban?' <span class="bd live2">bạn</span>':''}<div class="kbadges">${srcTags}${kinds}</div></div><div><small style="margin:0;color:${x.dang_dung?'var(--ok)':'var(--mu)'}">${x.dang_dung?(x.dang_dung_key?'● đang dùng Key':'● đang xem Panel'):'○ ngoại tuyến'}</small><small>${esc(x.gan_nhat)} · ${agoSec(x.truoc_giay)} trước<br>từ ${esc(x.lan_dau)}</small></div><div class="rq">${esc(x.so_request)}<small>request</small></div></div>`;
+  }).join(''):`<div class="empty">Không có IP nào khớp bộ lọc hiện tại.</div>`}</div>`;
 }
 function drawIp(){
   ensureShell('ip','<div id="v-ip"></div>');
   put('#v-ip',safe(ipHtml,'danh sách IP'));
 }
 
-/* ── banner / trạng thái kết nối ── */
+/* ── Status / Banner / Render Loop ── */
 function bannerHtml(){
   if(!ACC)return '';
   const out=[];
@@ -4947,29 +5055,42 @@ function liveTick(){
   if(ACC){
     const st=cur==='ip'?null:S[cur];
     if(cur==='ip'){cls=ipErr&&!(IPD&&IPD.ok)?'bad':'';txt=ipT?'Cập nhật '+ago(Date.now()-ipT)+' trước':'Đang tải…'}
-    else if(st.d){const bad=st.fails>=2||(st.err&&Date.now()-st.t>20000);cls=bad?'bad':'';txt=bad?'Mất kết nối · dữ liệu cũ '+ago(Date.now()-st.t):'LIVE · cập nhật '+ago(Date.now()-st.t)+' trước';off=!!st.d.off_server}
+    else if(st.d){const bad=st.fails>=2||(st.err&&Date.now()-st.t>20000);cls=bad?'bad':'';txt=bad?'Mất kết nối · dữ liệu cũ '+ago(Date.now()-st.t):'LIVE · '+ago(Date.now()-st.t)+' trước';off=!!st.d.off_server}
     else if(st.err){cls='bad';txt='Chưa nhận được dữ liệu'}
     else{cls='idle';txt='Đang kết nối…'}
   }
-  const html=`<i></i><span>${esc(txt)}</span>${off?'<em title="Bàn này đang OFF SERVER: tool ngoài không nhận được dự đoán của bàn này, chỉ panel đã duyệt còn nhận">OFF SERVER</em>':''}`;
+  const html=`<i></i><span>${esc(txt)}</span>${off?'<em title="Bàn này đang OFF SERVER: tool ngoài không nhận được dự đoán, chỉ panel đã duyệt còn nhận">OFF SERVER</em>':''}`;
   if(el.className!=='live '+cls)el.className='live '+cls;
   if(LAST.get(el)!==html){LAST.set(el,html);el.innerHTML=html}
   put('#banner',bannerHtml());
 }
 function draw(){
   const g=cur!=='ip'?GM[cur]:null,d=g?S[cur].d:null;
-  document.body.classList.toggle('ft',!!d&&d.du_doan==='TÀI');document.body.classList.toggle('fx',!!d&&d.du_doan==='XỈU');
-  put('#nav',safe(()=>navHtml(false),'menu'));{const dk=$('#dock'),sx=dk?dk.scrollLeft:0;put('#dock',safe(()=>navHtml(true),'menu'));if(dk){dk.scrollLeft=sx;safe(()=>{const o=dk.querySelector('.dk.on');if(o)o.scrollIntoView({inline:'nearest',block:'nearest'})},'dock')}}
+  document.body.classList.toggle('ft',!!d&&d.du_doan==='TÀI');
+  document.body.classList.toggle('fx',!!d&&d.du_doan==='XỈU');
+
+  let nT=0,nX=0;G.forEach(x=>{const p=S[x.k].d&&S[x.k].d.du_doan;if(p==='TÀI')nT++;else if(p==='XỈU')nX++});
+  put('#rsum',`<span class="st-t">TÀI ${nT}</span><span class="mu">·</span><span class="st-x">XỈU ${nX}</span>`);
+
+  const ipb=$('#ipbtn');
+  if(ipb){
+    ipb.classList.toggle('on',cur==='ip');
+    const lbl=IPD&&IPD.ok?`🌐 IP · ${IPD.dang_dung} online (${IPD.dang_dung_key||0} key)`:'🌐 IP';
+    if(ipb.textContent!==lbl)ipb.textContent=lbl;
+  }
+
+  put('#nav',safe(()=>navHtml(false),'menu'));
+  {const dk=$('#dock'),sx=dk?dk.scrollLeft:0;put('#dock',safe(()=>navHtml(true),'menu'));if(dk){dk.scrollLeft=sx;safe(()=>{const o=dk.querySelector('.dk.on');if(o)o.scrollIntoView({inline:'nearest',block:'nearest'})},'dock')}}
   if(cur==='ip')safe(drawIp,'IP');else safe(drawGame,'bàn');
   const t=d?`${d.du_doan} · #${d.phien} · ${g.n} — SUNVIW`:'SUNVIW · Radar Tài Xỉu';if(document.title!==t)document.title=t;
-  put('#sfoot',`Thiết bị <b>${esc(DEVID.slice(0,6))}…${esc(DEVID.slice(-4))}</b>${d&&d.cap_nhat?`<br>Nguồn cập nhật <b>${esc(d.cap_nhat)}</b>`:''}`);
+  put('#sfoot',`${esc(DEVID.slice(0,6))}…${esc(DEVID.slice(-4))}${d&&d.cap_nhat?` · ${esc(d.cap_nhat)}`:''}`);
   liveTick();
 }
 
-/* ── tải dữ liệu: mỗi bàn một vòng riêng ── */
+/* ── Polling ── */
 async function pull(k,full,force){
   const st=S[k],g=GM[k];if(!g||banned)return;
-  if(st.busy&&!force&&!(full&&!st.full))return;                 /* đang bận: bỏ qua, trừ khi cần nâng lên bản đầy đủ */
+  if(st.busy&&!force&&!(full&&!st.full))return;
   if(st.ctl){st.ctl.__sup=1;st.ctl.abort()}
   const my=++st.seq,ctl=new AbortController();st.ctl=ctl;st.busy=true;st.full=!!full;
   try{
@@ -4993,7 +5114,7 @@ async function pullIp(){
   }catch(e){ipErr=e&&e.name==='AbortError'?'Server phản hồi quá chậm':'Mất kết nối tới server';if(!(IPD&&IPD.ok))IPD={ok:false,loi:ipErr}}
   finally{ipBusy=false;paint()}
 }
-async function loop(k,first){
+async function loop(k){
   if(banned)return;
   if(ACC&&!document.hidden)await pull(k,k===cur);
   setTimeout(()=>loop(k),k===cur?POLL:POLL_BG);
@@ -5005,20 +5126,20 @@ async function loopIp(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ACC){cur==='ip'?pullIp():pull(cur,true)}});
 
-/* ── cổng duyệt thiết bị (HWID) ── */
+/* ── HWID Gate ── */
 function gate(st,msg){
   const key=st+'|'+(msg||''),el=$('#gate');
   if(GV===key&&el.classList.contains('on'))return;GV=key;
   const T={
-    checking:['<div class="spin" style="width:34px;height:34px"></div>','scan','Đang kiểm tra quyền truy cập…','Chờ một chút, panel đang hỏi server về thiết bị này.'],
-    pending:['<div class="spin" style="width:34px;height:34px"></div>','scan','Đang chờ admin duyệt','Yêu cầu truy cập của thiết bị này đã được gửi tới admin chính. Trang sẽ tự mở ngay khi được duyệt — không cần nhập key, không cần tải lại.'],
+    checking:['<div class="spin" style="width:32px;height:32px"></div>','scan','Đang kiểm tra quyền truy cập…','Chờ một chút, panel đang hỏi server về thiết bị này.'],
+    pending:['<div class="spin" style="width:32px;height:32px"></div>','scan','Đang chờ admin duyệt','Yêu cầu truy cập của thiết bị này đã được gửi tới admin chính. Trang sẽ tự mở ngay khi được duyệt — không cần nhập key, không cần tải lại.'],
     denied:['⛔','','Thiết bị bị từ chối','Admin chính đã từ chối thiết bị này. Hãy liên hệ admin nếu cần được cấp quyền.'],
     limit:['⚠️','','Quá nhiều yêu cầu chờ duyệt','Mạng này đã gửi quá nhiều yêu cầu. Hãy nhờ admin xử lý bớt rồi bấm kiểm tra lại.'],
     error:['📡','','Chưa kết nối được',msg||'Đang thử lại…']}[st]||['⚠️','','Chưa vào được',msg||''];
   $('#gbox').innerHTML=`<div class="gic ${T[1]}">${T[0]}</div><h2>${esc(T[2])}</h2><p>${esc(T[3])}</p><div class="gcode">Mã thiết bị<b>${esc(DEVID.slice(0,8))}…${esc(DEVID.slice(-4))}</b></div><button class="btn pri" id="gre" type="button">Kiểm tra lại</button>`;
   el.classList.add('on');
 }
-function fake404(){   /* thiết bị / IP bị ban → giả như trang không tồn tại (đúng ý server) */
+function fake404(){
   banned=true;ACC=false;
   document.open();
   document.write('<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n');
@@ -5037,13 +5158,13 @@ async function access(){
     ACC=false;gate(['pending','denied','limit'].includes(j.status)?j.status:'error',j.loi||(r.j?'':'Server trả về HTTP '+r.status));
   }catch(e){
     accFails++;
-    if(ACC)return;                                    /* đã vào rồi: rớt mạng thoáng qua KHÔNG khóa lại panel (bản cũ khóa luôn) */
+    if(ACC)return;
     gate('error',ctlMsg(e));
   }finally{accBusy=false;paint()}
 }
 const ctlMsg=e=>e&&e.name==='AbortError'?'Server phản hồi quá chậm — đang thử lại…':'Mất kết nối tới server — đang thử lại…';
 
-/* ── hộp thoại + thông báo ── */
+/* ── Toasts & Modal ── */
 function toast(m,bad){const t=document.createElement('div');t.className='toast'+(bad?' bad':'');t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>{t.style.transition='opacity .3s';t.style.opacity='0';setTimeout(()=>t.remove(),320)},bad?6500:4800)}
 function ask(o){
   return new Promise(res=>{
@@ -5059,9 +5180,27 @@ function ask(o){
     else if(b)b.focus();
   });
 }
+
+async function clearIpLog(mode){
+  const isLeg=mode==='legacy';
+  if(!await ask({
+    title:isLeg?'Dọn bản ghi IP cũ?':'Xóa toàn bộ lịch sử IP?',
+    body:isLeg?'Chỉ xóa các bản ghi IP được lưu trước bản vá (chưa xác thực key/panel).':'Xóa toàn bộ danh sách IP đã lưu trong file. Các thiết bị đang hoạt động sẽ được ghi nhận lại ngay ở request kế tiếp.',
+    ok:isLeg?'Dọn log cũ':'Xóa hết',
+    danger:!isLeg
+  }))return;
+  try{
+    const k=ls.g('ak')||'';
+    const r=await api('/api/ips/clear',{method:'POST',json:{mode},headers:k?{'X-Admin-Key':k}:{}});
+    if(!r.j||r.j.ok===false){toast((r.j&&r.j.loi)||'Không xóa được log IP',1);return}
+    toast(`Đã xóa ${r.j.da_xoa||0} bản ghi IP.`);
+    pullIp();
+  }catch(e){toast('Mất kết nối tới server',1)}
+}
+
 async function act(kind){
   const g=GM[cur];if(!g||ACTB)return;
-  const all=TS==='all',gg=all?'all':g.g,who=all?'CẢ 7 BÀN':g.n;
+  const totalG=G.length,all=TS==='all',gg=all?'all':g.g,who=all?`CẢ ${totalG} BÀN`:g.n;
   const GN={};G.forEach(x=>GN[x.g]=x.n);const nm=k=>esc(GN[k]||k);
   const run=async(url,json,tm)=>{ACTB=kind;paint();try{return await api(url,{method:'POST',json,timeout:tm})}finally{ACTB='';paint()}};
   const fin=(title,lines,bad)=>{
@@ -5085,7 +5224,7 @@ async function act(kind){
         if(!x.truoc||!x.sau)return `<b>${nm(k)}</b>: xong`;
         return `<b>${nm(k)}</b>: ${esc(x.so_van)} ván · đổi dự đoán ${esc(x.doi_du_doan)} · đúng/sai ${esc(x.truoc.dung)}/${esc(x.truoc.tong)} → ${esc(x.sau.dung)}/${esc(x.sau.tong)}`+(x.tinh_lai_logic?` · chạy lại logic ${esc(x.tinh_lai_logic)} ván (data ${x.van_data?esc(x.van_data)+' ván':'không giới hạn'})`:'')}));
     }else if(kind==='wipe'){
-      if(!await ask({title:'XÓA SẠCH DATA '+who+'?',body:'Xóa thật toàn bộ lịch sử xúc xắc + các ván đã chấm của '+(all?'cả 7 bàn':'bàn này')+'. WR / AF / dự đoán sẽ bắt đầu lại từ đầu.\nKHÔNG hoàn tác được.',ok:'Xóa vĩnh viễn',danger:true,type:'XOA'}))return;
+      if(!await ask({title:'XÓA SẠCH DATA '+who+'?',body:'Xóa thật toàn bộ lịch sử xúc xắc + các ván đã chấm của '+(all?`cả ${totalG} bàn`:'bàn này')+'. WR / AF / dự đoán sẽ bắt đầu lại từ đầu.\nKHÔNG hoàn tác được.',ok:'Xóa vĩnh viễn',danger:true,type:'XOA'}))return;
       const r=await run('/api/history/wipe',{game:gg,confirm:true},60000);
       if(!r.j||r.j.ok===false){bad(r,'Không xóa được data');return}
       const da=r.j.da_xoa||{};
@@ -5096,25 +5235,29 @@ async function act(kind){
   if(all)G.forEach(x=>pull(x.k,true,true));else pull(cur,true,true);
 }
 
-/* ── sự kiện ── */
+/* ── Events ── */
 function go(k){if(k===cur)return;cur=k;ls.s('g',k);shell='';paint();if(k==='ip')pullIp();else pull(k,true)}
 function setN(v){N=clampN(v);ls.s('n',N);const a=document.activeElement;if(a&&a.id==='n')a.blur();paint();pull(cur,true,true)}
 document.addEventListener('click',e=>{
   const t=e.target;if(!t||!t.closest)return;let b;
   if((b=t.closest('[data-g]'))){go(b.dataset.g);return}
   if((b=t.closest('[data-pane]'))){pane=b.dataset.pane;ls.s('pane',pane);pop($('#v-body'));paint();return}
+  if((b=t.closest('[data-smode]'))){showMode=!showMode;ls.s('smode',showMode?'1':'0');if(!showMode){MF='';ls.s('mf','')}paint();return}
   if((b=t.closest('[data-m]'))){MF=(b.dataset.m===MF)?'':b.dataset.m;ls.s('mf',MF);paint();return}
   if((b=t.closest('[data-n]'))){setN(b.dataset.n);return}
   if((b=t.closest('[data-ts]'))){TS=b.dataset.ts==='all'?'all':'one';ls.s('ts',TS);paint();return}
   if((b=t.closest('[data-act]'))){act(b.dataset.act);return}
+  if((b=t.closest('[data-ipf]'))){ipFilter=b.dataset.ipf;paint();return}
+  if((b=t.closest('[data-ipclr]'))){clearIpLog(b.dataset.ipclr);return}
   if(t.closest('[data-retry]')){cur==='ip'?pullIp():pull(cur,true,true);return}
   if(t.closest('#akb')){const v=$('#ak');ls.s('ak',v?v.value.trim():'');pullIp();return}
   if(t.closest('#gre')){GV='';gate('checking');access()}
 });
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='ipq'){ipQ=e.target.value;paint()}});
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='n')setN(e.target.value)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target){if(e.target.id==='n')setN(e.target.value);else if(e.target.id==='ak'){const v=e.target.value.trim();ls.s('ak',v);pullIp()}}});
 
-/* ── khởi động: vẽ khung NGAY, rồi mới hỏi server ── */
+/* ── Boot ── */
 draw();
 access();setInterval(access,3000);setInterval(liveTick,1000);
 [cur,...G.map(x=>x.k).filter(k=>k!==cur&&k!=='ip')].filter(k=>GM[k]).forEach((k,i)=>setTimeout(()=>loop(k),600+i*350));
@@ -5130,14 +5273,21 @@ _ip_state = {"loaded": False, "saved": 0.0, "dirty": False}
 
 
 def ip_kind(path):
-    """Loại request được tính vào danh sách IP (None = không tính: /health, /, /api/ips ...)."""
+    """Loại request được tính vào danh sách IP (None = không tính: /health, /, /api/ips, /api/html shell ...)."""
     if path in ("/api/predictsun", "/api/predict"):
         return "sun"
-    if path in ("/api/predicthittxthuong", "/api/predicthittxmd5", "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5",
-                "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu"):
+    if path in ("/api/predicthittxthuong", "/api/predicthittxmd5"):
         return "hit"
-    if path == "/api/html":
+    if path in ("/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5"):
+        return "lc"
+    if path in ("/api/predictbetvipmd5", "/api/predictbetviphu"):
+        return "betvip"
+    if path in ("/api/predictmax789md5", "/api/predictmax789hu"):
+        return "max789"
+    if path == "/api/html/ui":
         return "panel"
+    if path == AB_ENV_PATH or path.startswith(AB_API_PREFIX):
+        return "autolc"
     return None
 
 
@@ -5161,8 +5311,19 @@ def _ip_load_locked():
             if ip != "unknown":
                 ip = str(ipaddress.ip_address(ip))
             by = {str(k): int(v) for k, v in (r.get("by") or {}).items()}
-            _ip_store[ip] = {"ip": ip, "first": float(r["first"]), "last": float(r["last"]),
-                             "hits": int(r.get("hits", 0)), "by": by, "ua": str(r.get("ua", ""))[:120]}
+            auth = {str(k): int(v) for k, v in (r.get("auth") or {}).items()}
+            _ip_store[ip] = {
+                "ip": ip,
+                "first": float(r["first"]),
+                "last": float(r["last"]),
+                "hits": int(r.get("hits", 0)),
+                "by": by,
+                "ua": str(r.get("ua", ""))[:120],
+                "v": int(r.get("v", 1)),
+                "auth": auth,
+                "key_last": float(r.get("key_last") or 0.0),
+                "panel_last": float(r.get("panel_last") or 0.0),
+            }
         except Exception:  # noqa: BLE001
             continue
 
@@ -5190,21 +5351,32 @@ def ip_flush():
 atexit.register(ip_flush)
 
 
-def ip_touch(ip, kind, ua=""):
-    """Ghi 1 request của `ip` (loại `kind`). IP mới -> ghi file ngay; IP cũ -> ghi file tối đa mỗi IP_SAVE_SEC giây."""
+def ip_touch(ip, kind, ua="", auth="key"):
+    """Ghi 1 request hợp lệ của `ip` (loại `kind`, nguồn `auth`: 'key' | 'panel'). IP mới -> ghi file ngay; IP cũ -> tối đa mỗi IP_SAVE_SEC giây."""
     now = time.time()
     ua = re.sub(r"[\x00-\x1f\x7f]", " ", str(ua or ""))[:120]
+    auth = "panel" if auth == "panel" else "key"
     with _ip_lock:
         _ip_load_locked()
         r = _ip_store.get(ip)
         is_new = r is None
         if is_new:
-            r = _ip_store[ip] = {"ip": ip, "first": now, "last": now, "hits": 0, "by": {}, "ua": ""}
+            r = _ip_store[ip] = {
+                "ip": ip, "first": now, "last": now, "hits": 0, "by": {}, "ua": "",
+                "v": 2, "auth": {}, "key_last": 0.0, "panel_last": 0.0,
+            }
             while len(_ip_store) > IP_KEEP:                       # đầy -> bỏ IP lâu không thấy nhất
                 del _ip_store[min(_ip_store, key=lambda k: _ip_store[k]["last"])]
         r["last"] = now
+        r["v"] = 2
         r["hits"] += 1
         r["by"][kind] = r["by"].get(kind, 0) + 1
+        au = r.setdefault("auth", {})
+        au[auth] = au.get(auth, 0) + 1
+        if auth == "panel":
+            r["panel_last"] = now
+        else:
+            r["key_last"] = now
         if ua:
             r["ua"] = ua
         _ip_state["dirty"] = True
@@ -5212,22 +5384,95 @@ def ip_touch(ip, kind, ua=""):
             _ip_save_locked(now)
 
 
-def ip_snapshot(me=None):
-    """Danh sách IP cho /api/ips: đang dùng trước, rồi tới các IP đã từng dùng. Trong mỗi nhóm sắp theo LẦN ĐẦU XUẤT HIỆN (mới xuất hiện nằm trên) — thứ tự này không đổi theo
-    mỗi request nên danh sách trên panel KHÔNG bị xáo / nhảy hàng mỗi lần tool gọi API (trước đây sắp theo \"request gần nhất\" nên hàng nhảy liên tục)."""
+def ip_clear(mode="all"):
+    """Xóa dữ liệu lịch sử IP đã lưu: mode='legacy' chỉ xóa bản ghi cũ chưa xác thực (v < 2), 'all' xóa toàn bộ."""
     now = time.time()
     with _ip_lock:
         _ip_load_locked()
-        rows = [dict(r, by=dict(r["by"])) for r in _ip_store.values()]
+        before = len(_ip_store)
+        if mode == "legacy":
+            for k in [k for k, v in _ip_store.items() if v.get("v", 1) < 2]:
+                del _ip_store[k]
+        else:
+            _ip_store.clear()
+        removed = before - len(_ip_store)
+        _ip_save_locked(now)
+    return {"ok": True, "da_xoa": removed, "con_lai": len(_ip_store)}
+
+
+def _ip_key_stats(now):
+    """Đếm nhanh trạng thái key người dùng hiện tại để hiển thị đối chiếu trên tab IP."""
+    try:
+        with _kv_lock:
+            keys = _kv_load().get("keys") or {}
+    except Exception:  # noqa: BLE001
+        return {"tong": 0, "hoat_dong": 0, "chua_kich_hoat": 0, "het_han": 0}
+    tot = act_live = unact = exp = 0
+    for rec in keys.values():
+        if not isinstance(rec, dict) or rec.get("type") != "user":
+            continue
+        tot += 1
+        if _is_expired(rec, now):
+            exp += 1
+        elif _activated(rec):
+            act_live += 1
+        else:
+            unact += 1
+    return {"tong": tot, "hoat_dong": act_live, "chua_kich_hoat": unact, "het_han": exp}
+
+
+def ip_snapshot(me=None):
+    """Danh sách IP cho /api/ips: chỉ IP có request hợp lệ (v>=2) trong IP_ACTIVE_SEC mới tính đang dùng -> không còn ảo do bot/401/shell."""
+    now = time.time()
+    with _ip_lock:
+        _ip_load_locked()
+        rows = [dict(r, by=dict(r["by"]), auth=dict(r.get("auth") or {})) for r in _ip_store.values()]
     rows.sort(key=lambda r: (-r["first"], r["ip"]))
     out = []
+    by_total = {}
+    legacy_cnt = 0
     for r in rows:
+        v = int(r.get("v", 1))
+        if v < 2:
+            legacy_cnt += 1
         age = max(0.0, now - r["last"])
-        out.append({"ip": r["ip"], "dang_dung": age <= IP_ACTIVE_SEC, "lan_dau": _fmt_ts(r["first"]), "gan_nhat": _fmt_ts(r["last"]),
-                    "truoc_giay": int(age), "so_request": r["hits"], "theo_loai": r["by"], "ua": r.get("ua", ""), "la_ban": r["ip"] == me})
-    out.sort(key=lambda x: not x["dang_dung"])           # sort ổn định -> chỉ tách nhóm đang dùng / đã dùng, giữ nguyên thứ tự lần đầu xuất hiện
-    return {"ok": True, "tong": len(out), "dang_dung": sum(1 for x in out if x["dang_dung"]),
-            "cua_so_giay": IP_ACTIVE_SEC, "ban": me, "ips": out}
+        verified = v >= 2
+        active = verified and age <= IP_ACTIVE_SEC
+        kl = float(r.get("key_last") or 0.0)
+        pl = float(r.get("panel_last") or 0.0)
+        act_key = verified and kl > 0 and (now - kl) <= IP_ACTIVE_SEC
+        act_panel = verified and pl > 0 and (now - pl) <= IP_ACTIVE_SEC
+        for k, cnt in r["by"].items():
+            by_total[k] = by_total.get(k, 0) + int(cnt)
+        out.append({
+            "ip": r["ip"],
+            "dang_dung": active,
+            "dang_dung_key": act_key,
+            "dang_dung_panel": act_panel,
+            "legacy": not verified,
+            "lan_dau": _fmt_ts(r["first"]),
+            "gan_nhat": _fmt_ts(r["last"]),
+            "truoc_giay": int(age),
+            "so_request": r["hits"],
+            "theo_loai": r["by"],
+            "theo_nguon": r["auth"],
+            "ua": r.get("ua", ""),
+            "la_ban": r["ip"] == me,
+        })
+    out.sort(key=lambda x: (not x["dang_dung"], not x["dang_dung_key"]))
+    return {
+        "ok": True,
+        "tong": len(out),
+        "dang_dung": sum(1 for x in out if x["dang_dung"]),
+        "dang_dung_key": sum(1 for x in out if x["dang_dung_key"]),
+        "dang_dung_panel": sum(1 for x in out if x["dang_dung_panel"]),
+        "legacy_count": legacy_cnt,
+        "theo_loai_tong": by_total,
+        "key_stats": _ip_key_stats(int(now)),
+        "cua_so_giay": IP_ACTIVE_SEC,
+        "ban": me,
+        "ips": out,
+    }
 
 
 def ip_health():
@@ -5567,18 +5812,34 @@ def _on_exception(e):
     return _err500(e, request.path)
 
 
-@app.before_request
-def _track_ip():
-    """Ghi IP mọi request tới API / ws / panel. Không bao giờ được làm hỏng request."""
+@app.after_request
+def _track_ip_after(resp):
+    """Ghi IP CHỈ sau khi request đã qua cổng xác thực và thành công (2xx/3xx).
+    Không bao giờ ghi nhận 401/403/404/429/503, bot quét, key hết hạn/sai, hay /api/html chưa duyệt."""
     if not IP_TRACK_ENABLED or request.method == "OPTIONS":
-        return None
+        return resp
     try:
-        kind = ip_kind(request.path)
-        if kind:
-            ip_touch(client_ip(), kind, request.headers.get("User-Agent", ""))
+        if not (200 <= resp.status_code < 400):
+            return resp
+        p = request.path
+        kind = ip_kind(p)
+        if not kind:
+            return resp
+        auth = None
+        if kind == "panel":
+            auth = "panel"
+        elif kind == "autolc":
+            if (p == AB_ENV_PATH and getattr(flask_g, "ab_ok", False)) or (p != AB_ENV_PATH and getattr(flask_g, "ab_key", "")):
+                auth = "key"
+        elif getattr(flask_g, "key_ok", False):
+            auth = "key"
+        elif _is_panel():
+            auth = "panel"
+        if auth:
+            ip_touch(client_ip(), kind, request.headers.get("User-Agent", ""), auth=auth)
     except Exception:  # noqa: BLE001
         pass
-    return None
+    return resp
 
 
 # ─── KEY NGƯỜI DÙNG + TRANG ADMIN (/api/admin) ────────────────────────────
@@ -6582,7 +6843,7 @@ def api_panel_status():
     return _json({"ok": st == "approved", "status": st, "loi": _PANEL_MSG.get(st, "")}, 429 if st == "limit" else 200)
 
 
-_GATED_EXACT = {"/api/notice", "/api/predictsun", "/api/predict", "/api/predicthittxthuong", "/api/predicthittxmd5", "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5", "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu", "/api/ips", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}
+_GATED_EXACT = {"/api/notice", "/api/predictsun", "/api/predict", "/api/predicthittxthuong", "/api/predicthittxmd5", "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5", "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu", "/api/ips", "/api/ips/clear", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -8464,7 +8725,7 @@ def api_admin_chat_history_clear():
     return _json(_ch_view(s))
 
 
-_PANEL_ONLY = {"/api/ips", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}   # CHỈ panel đã duyệt / admin chính — key khách KHÔNG bao giờ được gọi
+_PANEL_ONLY = {"/api/ips", "/api/ips/clear", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}   # CHỈ panel đã duyệt / admin chính — key khách KHÔNG bao giờ được gọi
 
 
 @app.before_request
@@ -11001,12 +11262,24 @@ ADMIN_HTML = ADMIN_HTML.replace("/*__HWID_JS__*/", HWID_JS + "\nconst ADMX='/" +
 
 @app.route("/api/ips")
 def api_ips():
-    """Danh sách IP đang dùng + đã từng dùng (tab IP của panel). Có SUNVIW_ADMIN_KEY thì cần header X-Admin-Key hoặc ?key=."""
+    """Danh sách IP đang dùng + đã từng dùng (tab IP của panel). Có SUNVIW_ADMIN_KEY thì cần header X-Admin-Key."""
     if IP_ADMIN_KEY:
         k = request.headers.get("X-Admin-Key", "")          # chỉ header (không để key trên URL -> khỏi lọt vào log / Referer)
         if not hmac.compare_digest(str(k).encode("utf-8"), IP_ADMIN_KEY.encode("utf-8")):
-            return _json({"ok": False, "khoa": True, "loi": "can admin key (header X-Admin-Key hoac ?key=)"}, 403)
+            return _json({"ok": False, "khoa": True, "loi": "can admin key (header X-Admin-Key)"}, 403)
     return _json(ip_snapshot(client_ip()))
+
+
+@app.route("/api/ips/clear", methods=["POST"])
+def api_ips_clear():
+    """Xóa lịch sử IP đã lưu (mode='legacy' chỉ dọn bản ghi cũ chưa xác thực, mode='all' xóa hết). Chỉ panel đã duyệt / admin."""
+    if IP_ADMIN_KEY:
+        k = request.headers.get("X-Admin-Key", "")
+        if not hmac.compare_digest(str(k).encode("utf-8"), IP_ADMIN_KEY.encode("utf-8")):
+            return _json({"ok": False, "khoa": True, "loi": "can admin key (header X-Admin-Key)"}, 403)
+    b = request.get_json(silent=True) or {}
+    mode = "legacy" if str(b.get("mode") or "").lower() == "legacy" else "all"
+    return _json(ip_clear(mode))
 
 
 def _hist_n():
@@ -13148,6 +13421,8 @@ def tool_autocuoc_env():
         try:
             resp = fn()
             status, payload = resp.status_code, json.loads(resp.get_data(as_text=True))
+            if 200 <= status < 400 and getattr(flask_g, "ab_key", ""):
+                flask_g.ab_ok = True
         except HTTPException_:
             status, payload = 404, {"ok": False, "loi": "not found"}
         except Exception as ex:  # noqa: BLE001
