@@ -11844,6 +11844,16 @@ def _ab_pick_money(d):
     return None
 
 
+_ab_dead_jwt = set()          # token đã bị server trả 401/403 (phân biệt với lỗi mạng)
+_ab_login_locks = {}          # username -> Lock: 2 bàn không đăng nhập chồng nhau (đá token của nhau)
+
+
+def ab_jwt_dead(jwt, margin=900):
+    """True = token trống / bị server từ chối / sắp hết hạn trong `margin` giây."""
+    ex = _ab_jwt_exp(jwt) if jwt else 0
+    return not jwt or jwt in _ab_dead_jwt or bool(ex and ex - time.time() < margin)
+
+
 def ab_fetch_balance(jwt):
     """Số dư thật từ server LC79 (0 là số dư hợp lệ). None = JWT hết hạn (401/403) hoặc không đọc được."""
     if not jwt:
@@ -11854,6 +11864,7 @@ def ab_fetch_balance(jwt):
         except Exception:  # noqa: BLE001
             continue
         if st in (401, 403):
+            _ab_dead_jwt.add(jwt)
             return None
         if st == 200:
             m = _ab_pick_money(d)
@@ -11864,12 +11875,10 @@ def ab_fetch_balance(jwt):
 
 # ── Auto cược qua WebSocket Socket.IO (namespace /txmd5) — thay cho POST REST cũ ──
 #   Nghe:  42/txmd5,["tick-update", {id, tick, subTick, state, data, timestamp}]
-#          state == BETTING -> MỞ cược (chỉ POST cược khi có state này) · các state khác (RESULT, ...) -> KHÔNG cược
-#   Gửi:   khi state == BETTING -> emit qua WS:  42/txmd5,<ackId>["bet", {"type": "XIU"|"TAI", "amount": 1000}]   (server trả ack 43/txmd5,<ackId>[...] -> ghi vào nhật ký)
-#          WS không nghe được / chế độ http (AUTOBET_BET_MODE=http) -> POST HTTP {"type","amount"} + Authorization: Bearer <jwt> tới AUTOBET_BET_URL (mặc định thử wtxmd52 rồi wlb)
-#   Env:   AUTOBET_WS_URL (URL websocket, mặc định wss://wtxmd52.tele68.com/txmd5/?EIO=4&transport=websocket — copy từ DevTools > Network > WS) · AUTOBET_WS_NS (mặc định /txmd5)
-#          AUTOBET_BET_URL (URL POST cược dự phòng) · AUTOBET_BET_MODE (ws | http) · AUTOBET_WS_BET_STATES (mặc định BETTING, nhiều state cách nhau dấu phẩy) · AUTOBET_WS_AUTH (json auth gửi kèm packet connect, mặc định {"token": "<jwt>"})
-#          AUTOBET_WS_FALLBACK (mặc định 1: WS không nghe được state thì vẫn POST cược ngay khi có dự đoán như bot_lc79_v23.py · 0 = bắt buộc phải có state BETTING mới cược)
+#          state == BETTING -> MỞ cược
+#   Gửi:   CHỈ qua WS (không POST HTTP):  42/<ns>,<ackId>["bet", {"type": "XIU"|"TAI", "amount": 1000}]
+#   Kết nối luôn kèm token (header Authorization + packet 40 {"token": "<jwt>"})
+#   Env:   AUTOBET_WS_URL · AUTOBET_WS_NS · AUTOBET_WS_BET_STATES · AUTOBET_WS_AUTH · AUTOBET_WS_RESULT_STATES · AUTOBET_WS_RESULT_EVENTS
 #   Lỗi WS (thiếu thư viện, sai URL, namespace từ chối, mất tick...) được ghi vào NHẬT KÝ phiên auto cược + trường "ws" trong JSON phiên.
 #   Cần: pip install websocket-client
 _AB_WS_URL_ENV = os.environ.get("AUTOBET_WS_URL", "").strip()
@@ -11881,34 +11890,25 @@ AB_WS_URLS = [_AB_WS_URL_ENV] if _AB_WS_URL_ENV else [         # URL WS thật c
 AB_WS_URL = AB_WS_URLS[0]
 AB_WS_NS = os.environ.get("AUTOBET_WS_NS", "/txmd5")
 AB_WS_BET_STATES = {x.strip().upper() for x in os.environ.get("AUTOBET_WS_BET_STATES", "BETTING").split(",") if x.strip()}
-_AB_BET_URL_ENV = os.environ.get("AUTOBET_BET_URL", "").strip()
-AB_BET_URLS = [_AB_BET_URL_ENV] if _AB_BET_URL_ENV else [      # URL POST cược DỰ PHÒNG (wlb.tele68.com/v1/txmd5/bet của bot_lc79_v23.py đã trả 404) — chỉ 404 mới thử URL kế
-    "https://wtxmd52.tele68.com/v1/txmd5/bet",
-    "https://wlb.tele68.com/v1/txmd5/bet",
-]
-AB_BET_URL = AB_BET_URLS[0]
 
 # ── 2 BÀN CƯỢC: MD5 (namespace /txmd5) + HŨ (namespace /tx) — mỗi bàn 1 phiên auto cược RIÊNG (WS riêng · config riêng · sổ cược riêng) ──
 #   Bàn HŨ:  wss://wtx.tele68.com/tx/?EIO=4&transport=websocket   (copy từ DevTools)
 #            nghe  42/tx,["tick-update", {id, tick, subTick, state: "BETTING", ...}]   · cược  42/tx,<ack>["bet", {"type": "TAI"|"XIU", "amount": 1000}]
-#   Env bàn HŨ:  AUTOBET_HU_WS_URL · AUTOBET_HU_WS_NS (mặc định /tx) · AUTOBET_HU_BET_URL (URL POST dự phòng khi WS hỏng)
+#   Env bàn HŨ:  AUTOBET_HU_WS_URL · AUTOBET_HU_WS_NS (mặc định /tx)
 _AB_HU_WS_URL_ENV = os.environ.get("AUTOBET_HU_WS_URL", "").strip()
-_AB_HU_BET_URL_ENV = os.environ.get("AUTOBET_HU_BET_URL", "").strip()
 AB_TABLES = {
-    "lcmd5": {"label": "LC MD5", "short": "MD5", "ws_urls": AB_WS_URLS, "ns": AB_WS_NS, "bet_urls": AB_BET_URLS},
+    "lcmd5": {"label": "LC MD5", "short": "MD5", "ws_urls": AB_WS_URLS, "ns": AB_WS_NS},
     "lchu": {"label": "LC Hũ", "short": "HŨ",
              "ws_urls": [_AB_HU_WS_URL_ENV] if _AB_HU_WS_URL_ENV else [
                  "wss://wtx.tele68.com/tx/?EIO=4&transport=websocket",
                  "wss://wtx.tele68.com/tx/?EIO=4&transport=websocket&cp=R&cl=R&pf=web",
              ],
-             "ns": os.environ.get("AUTOBET_HU_WS_NS", "/tx"),
-             "bet_urls": [_AB_HU_BET_URL_ENV] if _AB_HU_BET_URL_ENV else ["https://wtx.tele68.com/v1/tx/bet"]},
+             "ns": os.environ.get("AUTOBET_HU_WS_NS", "/tx")},
 }
 AB_TABLE_KEYS = tuple(AB_TABLES)
-AB_BET_MODE = os.environ.get("AUTOBET_BET_MODE", "ws").strip().lower()   # "ws" (mặc định): WS khoẻ + state BETTING -> emit event "bet" qua WS (như bản gốc), WS hỏng -> POST HTTP · "http": luôn POST HTTP
-AB_BET_TIMEOUT = 8.0
+AB_WS_RESULT_STATES = {x.strip().upper() for x in os.environ.get("AUTOBET_WS_RESULT_STATES", "RESULT").split(",") if x.strip()}
+AB_WS_RESULT_EVENTS = {x.strip() for x in os.environ.get("AUTOBET_WS_RESULT_EVENTS", "session-result").split(",") if x.strip()}
 AB_WS_STALE = 15.0          # quá N giây không nhận tick-update -> coi như mất đồng bộ
-AB_WS_FALLBACK = _env_bool("AUTOBET_WS_FALLBACK", True)   # WS không nghe được state (chưa cài thư viện / sai URL / mất kết nối) -> vẫn POST cược ngay khi có dự đoán phiên mới, y như bot_lc79_v23.py (đặt AUTOBET_WS_FALLBACK=0 để BẮT BUỘC có state BETTING mới cược)
 
 
 def ab_mult(table):
@@ -11943,10 +11943,9 @@ class AbWs:
         self.last_err = ""
         self._tick_logged = False
         self._ack_id = 0                # số ack tăng dần cho event bet
-        self._bet_url_i = 0             # URL POST đang dùng được
+        self._res_round = 0             # ván đã báo kết quả (mỗi ván gọi số dư 1 lần)
         self._ev_budget = 10            # số event KHÁC tick-update được ghi vào nhật ký (để thấy server phản hồi cược thế nào)
         self._url_i = 0                 # chỉ số URL đang thử
-        self._noauth = False            # True: vào namespace KHÔNG kèm token (chỉ nghe state thì không cần đăng nhập)
         self._t_conn = 0.0              # lúc mở kết nối gần nhất
         self._logged = {}               # chống spam nhật ký: nội dung -> lần ghi gần nhất
 
@@ -11970,14 +11969,14 @@ class AbWs:
     def info(self):
         return {"ok": self.healthy(), "state": self.state or None, "err": self.last_err or None,
                 "age": (round(time.time() - self.last_tick_t, 1) if self.last_tick_t else None),
-                "fallback": bool(AB_WS_FALLBACK and not self.healthy())}
+                "fallback": False}
 
     def watchdog(self):
         """Session gọi mỗi nhịp: WS không khoẻ thì báo lý do vào nhật ký (tối đa 1 lần / 90s) và ép nối lại bằng URL / kiểu auth khác."""
         if self.stop_flag or self.healthy():
             return
         reason = self.last_err or ("đã nối nhưng chưa nhận tick-update" if self.connected else "chưa kết nối được")
-        tail = "đang cược bằng POST ngay khi có dự đoán (không cần state)" if AB_WS_FALLBACK else "chưa thể cược (AUTOBET_WS_FALLBACK=0)"
+        tail = "chỉ cược qua WS nên đang chờ nối lại"
         self._log_once("warn", f"WS chưa nghe được state ({reason}) — {tail}", every=90.0)
         if self._t_conn and time.time() - self._t_conn > 20 and self.ws is not None:   # nối >20s mà không có tick -> đóng để vòng lặp thử URL / auth kế
             try:
@@ -11993,7 +11992,7 @@ class AbWs:
             import websocket  # noqa: F401
         except ImportError:
             self.last_err = "thiếu thư viện websocket-client"
-            tail = "tạm cược bằng POST ngay khi có dự đoán (không cần state)" if AB_WS_FALLBACK else "sẽ KHÔNG cược được"
+            tail = "sẽ KHÔNG cược được"
             self._log_once("warn", f"KHÔNG nghe được WS: server chưa cài thư viện websocket-client (pip install websocket-client rồi khởi động lại) — {tail}", every=3600.0)
             return
         self.stop_flag = False
@@ -12017,56 +12016,38 @@ class AbWs:
         except Exception:  # noqa: BLE001
             pass
 
-    # ── cược ──
+    # ── cược (CHỈ qua WebSocket, bắt buộc kết nối có token) ──
     def can_bet(self):
-        if self.healthy():                                                 # nghe được WS -> CHỈ cược khi state == BETTING, mỗi ván 1 lần
-            return self.state in AB_WS_BET_STATES and bool(self.round_id) and self.bet_round != self.round_id
-        return bool(AB_WS_FALLBACK and self.sess.jwt)                      # WS không nghe được -> cược như bot_lc79_v23.py (POST ngay khi có dự đoán phiên mới)
-
-    def _bet_http(self, side, amount):
-        """POST HTTP dự phòng. Chỉ khi 404 (sai đường dẫn) mới thử URL kế. Lỗi mạng / timeout -> ném exception."""
-        last = (False, 0, "")
-        n = len(self.t["bet_urls"])
-        for k in range(n):
-            i = (self._bet_url_i + k) % n
-            st, _js, raw = _ab_req("POST", self.t["bet_urls"][i], AB_P, jwt=self.sess.jwt,
-                                   body={"type": side, "amount": int(amount)}, timeout=AB_BET_TIMEOUT)
-            if st in (200, 201):
-                self._bet_url_i = i
-                return True, st, raw[:120]
-            last = (False, st, f"HTTP {st} {_ab_url_host(self.t["bet_urls"][i])}: {raw[:100]}")
-            if st != 404:
-                break
-        return last
+        return bool(self.healthy() and self.ws is not None and self.state in AB_WS_BET_STATES
+                    and self.round_id and self.bet_round != self.round_id)
 
     def send_bet(self, side, amount):
-        """Gửi cược. WS khoẻ + state BETTING -> emit event "bet" qua WS (đúng như bản gốc của tool); WS hỏng / chế độ http -> POST HTTP.
-        Trả (ok, status, raw). ok=False + status=0 nghĩa là CHẮC CHẮN chưa gửi. Lỗi mạng / timeout HTTP -> ném exception (không rõ nhà cái nhận chưa) để phía gọi KHÔNG thử lại, tránh cược đôi."""
+        """Emit event "bet" qua WS. Trả (ok, status, raw); ok=False nghĩa là chưa gửi được."""
         if not self.can_bet():
             return False, 0, f"chưa mở cược (state={self.state or '?'})"
-        if not self.sess.jwt:
-            return False, 0, "chưa có JWT"
-        ws_mode = self.healthy()
-        rid = self.round_id if ws_mode else 0
-        if ws_mode:
-            self.bet_round = rid                                           # khoá ván này TRƯỚC khi gửi -> không cược đôi cùng 1 ván
-        else:
-            self._log_once("info", "Cược KHÔNG theo state WS (WS chưa nghe được) — POST HTTP ngay khi có dự đoán", every=300.0)
-        if ws_mode and AB_BET_MODE != "http" and not self._noauth and self.ws is not None:
-            self._ack_id += 1
-            pkt = "42" + self.ns + "," + str(self._ack_id) + json.dumps(["bet", {"type": side, "amount": int(amount)}], separators=(",", ":"))
-            try:
-                self.ws.send(pkt)
-            except Exception as e:  # noqa: BLE001 - chưa gửi được -> thử HTTP ngay
-                self._log_once("warn", f"Gửi cược qua WS lỗi ({type(e).__name__}) — thử POST HTTP", every=30.0)
-            else:
-                self._ev_budget = 6                                        # ghi vài event server trả về ngay sau khi cược
-                self._log_once("info", 'Cược gửi bằng WS event "bet"', every=300.0)
-                return True, 200, pkt
-        ok, st, raw = self._bet_http(side, amount)
-        if not ok and ws_mode and self.bet_round == rid:
-            self.bet_round = 0                                             # bị từ chối rõ ràng -> cho thử lại trong cùng ván
-        return ok, st, raw
+        rid = self.round_id
+        self.bet_round = rid                     # khoá ván TRƯỚC khi gửi -> không cược đôi
+        self._ack_id += 1
+        pkt = "42" + self.ns + "," + str(self._ack_id) + json.dumps(["bet", {"type": side, "amount": int(amount)}], separators=(",", ":"))
+        try:
+            self.ws.send(pkt)
+        except Exception as e:  # noqa: BLE001 - chưa gửi được -> nối lại, thử lại trong cùng ván
+            self.bet_round = 0
+            self.restart()
+            return False, 0, f"gửi WS lỗi ({type(e).__name__})"
+        self._ev_budget = 6
+        return True, 200, pkt
+
+    def _on_result_signal(self):
+        """WS báo có kết quả -> gọi số dư ngay (mỗi ván 1 lần, chỉ khi tài khoản có cược thật đang chờ)."""
+        if self._res_round == self.round_id:
+            return
+        grp = [self.sess] + _ab_siblings(self.sess)
+        o = self.sess.open
+        if o and o.get("entry") is not None:
+            self._res_round = self.round_id
+            self.sess._peek_balance(grp)
+        self.sess.wake.set()
 
     # ── kết nối ──
     def _loop(self):
@@ -12082,14 +12063,19 @@ class AbWs:
         while not self.stop_flag and self.sess.alive:
             self.connected = False
             self._tick_logged = False
+            if ab_jwt_dead(self.sess.jwt, margin=60):          # bắt buộc có token còn hạn mới nối
+                self.sess._relogin()
+                if ab_jwt_dead(self.sess.jwt, margin=0):
+                    self.last_err = "chưa có token hợp lệ (đăng nhập lại thất bại)"
+                    time.sleep(10)
+                    continue
             url = self.t["ws_urls"][self._url_i % len(self.t["ws_urls"])]
             tick_before = self.last_tick_t
             self._t_conn = time.time()
             try:
                 hdr = ["User-Agent: " + AB_HEADERS["User-Agent"]]            # KHÔNG đưa Origin vào header: websocket-client tự thêm Origin -> gửi trùng 2 Origin thì server trả 400 lúc bắt tay
-                if self.sess.jwt and not self._noauth:
-                    hdr.append("Authorization: Bearer " + self.sess.jwt)
-                self._log_once("info", f"WS đang kết nối {_ab_url_host(url)}{' (không kèm token)' if self._noauth else ''}", every=300.0)
+                hdr.append("Authorization: Bearer " + self.sess.jwt)
+                self._log_once("info", f"WS đang kết nối {_ab_url_host(url)} (kèm token)", every=300.0)
                 self.ws = websocket.WebSocketApp(url, header=hdr, on_message=self._on_msg, on_error=self._on_err, on_close=self._on_close)
                 self.ws.run_forever(ping_interval=0, origin=AB_ORIGIN, **kw)   # Origin truyền qua tham số origin (không trùng)
             except Exception as e:  # noqa: BLE001
@@ -12103,8 +12089,6 @@ class AbWs:
             else:                                                          # chưa nhận tick nào -> thử URL kế; hết vòng URL thì đổi kiểu auth
                 fails += 1
                 self._url_i += 1
-                if self._url_i % len(self.t["ws_urls"]) == 0:
-                    self._noauth = not self._noauth
             time.sleep(min(2.0 + fails, 10.0))                             # nối lại
 
     def _on_err(self, *a):
@@ -12126,16 +12110,13 @@ class AbWs:
         if not isinstance(msg, str) or not msg:
             return
         t = msg[0]
-        if t == "0":                                                        # Engine.IO open -> vào namespace (kèm token, hoặc không kèm khi _noauth)
-            if self._noauth:
-                ws.send("40" + self.ns + ",")
-            else:
-                auth = os.environ.get("AUTOBET_WS_AUTH")
-                try:
-                    auth = json.loads(auth.replace("<jwt>", self.sess.jwt)) if auth else {"token": self.sess.jwt}
-                except ValueError:
-                    auth = {"token": self.sess.jwt}
-                ws.send("40" + self.ns + "," + json.dumps(auth, separators=(",", ":")))
+        if t == "0":                                                        # Engine.IO open -> vào namespace, LUÔN kèm token
+            auth = os.environ.get("AUTOBET_WS_AUTH")
+            try:
+                auth = json.loads(auth.replace("<jwt>", self.sess.jwt)) if auth else {"token": self.sess.jwt}
+            except ValueError:
+                auth = {"token": self.sess.jwt}
+            ws.send("40" + self.ns + "," + json.dumps(auth, separators=(",", ":")))
         elif t == "2":                                                      # ping -> pong
             ws.send("3")
         elif msg.startswith("40"):                                          # đã vào namespace (hoặc namespace mặc định)
@@ -12147,6 +12128,8 @@ class AbWs:
             self.connected = False
             self.last_err = "namespace từ chối: " + msg[:100]
             self._log_once("warn", f"WS {self.last_err}")
+            if any(k in msg.lower() for k in ("jwt", "token", "auth", "expired")):
+                _ab_dead_jwt.add(self.sess.jwt)                            # vòng nối lại sẽ đăng nhập lấy token mới
             try:
                 ws.close()
             except Exception:  # noqa: BLE001
@@ -12178,6 +12161,12 @@ class AbWs:
                     self._tick_logged = True
                     self.sess.log("info", f"WS đã nhận tick-update (state={self.state}, ván {self.round_id}) — cược khi state = {'/'.join(sorted(AB_WS_BET_STATES))}")
                 self.connected = True
+                if self.state in AB_WS_RESULT_STATES:
+                    self._on_result_signal()
+                elif self.state in AB_WS_BET_STATES and self.bet_round != self.round_id:
+                    self.sess.wake.set()                                   # mở cược -> đánh thức phiên cược ngay
+            elif ev[0] in AB_WS_RESULT_EVENTS:
+                self._on_result_signal()
             elif ev[0] in ("bet-error", "error", "bet-failed") and len(ev) > 1:
                 self.sess.log("warn", f"Server báo lỗi cược: {str(ev[1])[:120]}")
             elif ev[0] != "tick-update" and self._ev_budget > 0:
@@ -12614,6 +12603,7 @@ class AbSession:
         self._unrec = []                   # các ván đã chấm nhưng CHƯA đối soát với ví thật
         self._jwt_chk = 0.0                # lần cuối kiểm tra hạn JWT
         self.thread = None
+        self.wake = threading.Event()      # WS đánh thức khi mở cược / có kết quả
         self.ws = AbWs(self)               # WebSocket cược của bàn (Socket.IO /txmd5 hoặc /tx)
         self.owner = ""                    # key AUTO CƯỢC LC sở hữu phiên này ("" = phiên cũ tạo trước bản có key)
         # thống kê rủi ro (hiện trên giao diện)
@@ -12909,7 +12899,8 @@ class AbSession:
                 self._tick()
             except Exception as e:  # noqa: BLE001 - giữ luồng sống
                 self.log("error", f"Lỗi nội bộ: {type(e).__name__}: {e}")
-            time.sleep(AB_TICK)
+            self.wake.wait(AB_TICK)
+            self.wake.clear()
 
     @property
     def tlabel(self):
@@ -12937,9 +12928,8 @@ class AbSession:
             self.stop(why[0], why[1])
             return
         if self.password and time.time() >= self._jwt_chk:                 # JWT sống 8 giờ -> tự đăng nhập lại khi còn < 15 phút (không đợi bị 401)
-            self._jwt_chk = time.time() + 60
-            ex = _ab_jwt_exp(self.jwt)
-            if ex and ex - time.time() < 900:
+            self._jwt_chk = time.time() + 20
+            if ab_jwt_dead(self.jwt):
                 self._relogin()
         self.ws.watchdog()                                                 # WS không nghe được -> báo lý do vào nhật ký + ép nối lại
         tb, latest, pend = self._feed()
@@ -13002,6 +12992,8 @@ class AbSession:
             self.stop("nofund", f"Không đủ số dư để cược (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
             return
         if not self.ws.can_bet():                                          # WS chưa vào namespace / state chưa phải BETTING -> chờ, chưa tính là lần thử
+            if not self.ws.healthy():
+                self.ws._log_once("warn", f"#{phien}: WS chưa sẵn sàng nên chưa gửi được cược", every=45.0)
             return
         n = self._attempts.get(phien, 0)
         if n >= AB_BET_RETRY:
@@ -13147,27 +13139,44 @@ class AbSession:
     # ── đồng bộ số dư thật + auto rút ──
     def _relogin(self):
         if not (self.username and self.password):
+            self.ws._log_once("warn", "Token hết hạn nhưng không còn mật khẩu để đăng nhập lại — hãy đăng nhập lại trên giao diện", every=300.0)
             return False
-        try:
-            jwt, bal, nick, err = ab_login(self.username, self.password)
-        except Exception:  # noqa: BLE001
-            return False
-        if jwt:
-            self.jwt = jwt
-            self._login_money = bal
-            self.log("info", "Đã đăng nhập lại (JWT hết hạn)")
+        old = self.jwt
+        with _ab_login_locks.setdefault(self.username, threading.Lock()):
+            if self.jwt != old and not ab_jwt_dead(self.jwt, margin=0):    # bàn kia vừa lấy token mới
+                return True
+            if time.time() - getattr(self, "_login_try", 0.0) < 20:        # không dội đăng nhập liên tục
+                return False
+            self._login_try = time.time()
             try:
-                self.ws.restart()
-            except Exception:  # noqa: BLE001
-                pass
-            for sib in _ab_siblings(self):                                 # bàn còn lại của cùng tài khoản dùng chung JWT mới (không đăng nhập đá nhau)
-                sib.jwt, sib._login_money = jwt, bal
-                try:
-                    sib.ws.restart()
-                except Exception:  # noqa: BLE001
-                    pass
+                jwt, bal, _nick, err = ab_login(self.username, self.password)
+            except Exception as e:  # noqa: BLE001
+                jwt, bal, err = None, 0, type(e).__name__
+            if not jwt:
+                self.log("warn", f"Đăng nhập lại thất bại: {err}")
+                return False
+            for x in [self] + _ab_siblings(self):                          # 2 bàn dùng chung token mới
+                x.jwt, x._login_money, x._login_try = jwt, bal, self._login_try
+                x.ws.restart()
+            self.log("info", "Đã đăng nhập lại, lấy token mới")
             return True
-        return False
+
+    def _peek_balance(self, grp):
+        """Gọi số dư khi WS báo kết quả. Còn ván chưa chấm thì chỉ ghi nhật ký (tránh cộng tiền thắng 2 lần);
+        sổ được đối soát ngay sau khi ván được chấm."""
+        def run():
+            time.sleep(AB_SYNC_DELAY)
+            r = ab_fetch_balance(self.jwt)
+            if r is None and ab_jwt_dead(self.jwt, margin=0) and self._relogin():
+                r = ab_fetch_balance(self.jwt)
+            if r is None:
+                return
+            if any(x.open and x.open.get("entry") is not None for x in grp):
+                self.log("info", f"Số dư ví sau kết quả WS: {r:,}")
+            else:
+                with self._sync_lk:
+                    self._sync_balance(self.last_phien)
+        threading.Thread(target=run, daemon=True, name=f"abpeek-{self.sid}").start()
 
     def _sync_after(self, delay=0.0, check_target=True):
         """Quét số dư thật ở luồng nền sau `delay` giây (không chặn vòng cược). Chỉ gọi theo SỰ KIỆN: ngay sau khi đặt cược · sau khi có kết quả + AB_SYNC_DELAY."""
@@ -13195,7 +13204,7 @@ class AbSession:
                 prev = None
                 continue
             r = ab_fetch_balance(self.jwt)
-            if r is None and self._relogin():
+            if r is None and ab_jwt_dead(self.jwt, margin=0) and self._relogin():   # lỗi mạng thường thì KHÔNG đăng nhập lại
                 r = ab_fetch_balance(self.jwt)
             if r is None:
                 prev = None
