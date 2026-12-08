@@ -12298,6 +12298,7 @@ AB_CFG_DEFAULT = {
     "reduce_on": False, "reduce_streak": 3, "reduce_bet": 0,       # thua N ván liên tiếp -> giảm cược xuống reduce_bet
     "pause_on": False, "pause_streak": 5, "resume_wins": 2,        # thua N ván liên tiếp -> pause (theo dõi ảo) · thắng M ván liên tiếp -> cược lại
     "dir_mode": "follow", "flip_streak": 2,            # HƯỚNG CƯỢC: "follow" theo dự đoán · "reverse" luôn cược ngược · "flip" tự đảo chiều mỗi khi thua flip_streak ván liên tiếp
+    "flip_back_on": False, "flip_back_n": 3,           # (chế độ "flip") TỰ VỀ BÌNH THƯỜNG: đang cược NGƯỢC đủ flip_back_n ván thật -> tự về cược THEO dự đoán, không đảo nữa (cho tới lần thua chuỗi kế tiếp)
     "side_only": "both",                               # chỉ cược 1 cửa: "both" · "TAI" · "XIU" (ván dự đoán cửa kia -> bỏ qua)
     "form_on": False, "form_n": 10, "form_min": 50, "form_act": "skip",   # LỌC PHONG ĐỘ: tỉ lệ đúng của dự đoán N ván gần nhất < form_min % -> "skip" bỏ ván · "reverse" cược ngược
     "tp_on": False, "tp": 0,                           # CHỐT LÃI BÀN: lãi của riêng bàn này ≥ tp -> dừng bàn
@@ -12345,9 +12346,9 @@ def _ab_float(v, lo, hi):
 
 
 _AB_BOOLS = ("loss_x2_on", "win_x2_keep", "reduce_on", "pause_on", "form_on", "tp_on", "sl_on", "sls_on",
-             "goal_on", "goal_wd", "floor_on", "trail_on")
+             "goal_on", "goal_wd", "floor_on", "trail_on", "flip_back_on")
 _AB_INTS = (("bet", 1), ("loss_x2_streak", 1), ("win_x2_streak", 1), ("reduce_streak", 1), ("reduce_bet", 0),
-            ("pause_streak", 1), ("resume_wins", 0), ("max_bet", 0), ("max_steps", 0), ("flip_streak", 1),
+            ("pause_streak", 1), ("resume_wins", 0), ("max_bet", 0), ("max_steps", 0), ("flip_streak", 1), ("flip_back_n", 1),
             ("form_n", 1), ("form_min", 0), ("tp", 0), ("sl", 0), ("sls_streak", 1), ("max_rounds", 0), ("time_limit", 0),
             ("goal_bal", 0), ("wd_amount", 0), ("floor_bal", 0), ("trail_drop", 0))
 _AB_ENUMS = (("loss_mode", ("keep", "reset", "x2", "recover", "fibo")), ("win_mode", ("keep", "reset", "x2")),
@@ -12357,7 +12358,7 @@ _AB_ENUMS = (("loss_mode", ("keep", "reset", "x2", "recover", "fibo")), ("win_mo
 _AB_LABEL = {"bet": "Cược gốc", "max_bet": "Trần cược", "max_steps": "Số lần gấp tối đa", "form_n": "Số ván xét phong độ",
              "form_min": "Tỉ lệ đúng tối thiểu", "tp": "Chốt lãi bàn", "sl": "Cắt lỗ bàn", "sls_streak": "Số ván thua để dừng",
              "max_rounds": "Số ván tối đa", "time_limit": "Số phút", "goal_bal": "Mục tiêu số dư", "floor_bal": "Sàn số dư",
-             "trail_drop": "Mức tụt từ đỉnh", "wd_amount": "Số tiền rút", "reduce_bet": "Mức cược giảm", "flip_streak": "Số ván thua để đảo chiều"}
+             "trail_drop": "Mức tụt từ đỉnh", "wd_amount": "Số tiền rút", "reduce_bet": "Mức cược giảm", "flip_streak": "Số ván thua để đảo chiều", "flip_back_n": "Số ván đảo rồi tự về bình thường"}
 
 
 def ab_clean_cfg(raw, old=None):
@@ -12634,6 +12635,7 @@ class AbSession:
         self._lost = 0                     # tổng tiền thua của chuỗi đang gỡ (chế độ gỡ lỗ)
         self._fib = 0                      # vị trí trong dãy Fibonacci
         self._flip = False                 # đang cược NGƯỢC dự đoán (chế độ tự đảo chiều)
+        self._flip_rounds = 0              # số ván thật đã cược NGƯỢC trong đợt đảo hiện tại (để tự về bình thường sau flip_back_n ván)
         self._last_base = self.base_bet
         self.current_bet = self._last_base
 
@@ -12841,6 +12843,8 @@ class AbSession:
                 self._steps, self._lost, self._fib, changed = 0, 0, 0, True
             if newcfg.get("dir_mode") != "flip" and self._flip:
                 self._flip = False
+            if not self._flip:
+                self._flip_rounds = 0
             if not self.double_on_win and self._x2_active:
                 self._x2_active, changed = False, True
             if not newcfg["loss_x2_on"] and self._loss_x2_triggered:
@@ -13095,6 +13099,7 @@ class AbSession:
         del self._unrec[:-50]
         self.log("win" if win else "loss", f"#{phien} KQ {res_txt} · {'+' if pnl > 0 else ''}{pnl:,}", phien=phien, pnl=pnl)
         c = self.cfg
+        was_rev = self._flip                                               # ván này đang cược NGƯỢC (chế độ tự đảo) — dùng đếm "đảo N ván tự về bình thường"
         if win:
             was_reduced, was_x2 = self._is_reduced, self._x2_active
             self.on_win(pnl)
@@ -13125,11 +13130,18 @@ class AbSession:
                 self.log("pause", f"Thua {self.loss_streak} ván liên tiếp — TẠM DỪNG, chờ thắng {need} ván liên tiếp để cược lại")
             if c.get("dir_mode") == "flip" and c.get("flip_streak", 0) > 0 and self.loss_streak % c["flip_streak"] == 0:
                 self._flip = not self._flip
+                self._flip_rounds = 0                                      # đợt đảo mới -> đếm lại từ đầu
                 self.log("info", f"Thua {self.loss_streak} ván liên tiếp — đảo chiều: từ giờ cược {'NGƯỢC' if self._flip else 'THEO'} dự đoán")
             self._peak_update()
             if self.trail_hit():
                 self._finish_group("trail", f"Chốt lời đuổi: số dư {self.ledger.balance:,} tụt {self.peak - self.ledger.balance:,} so với đỉnh {self.peak:,} — đã dừng cả 2 bàn giữ lãi")
                 return
+        # ── TỰ VỀ BÌNH THƯỜNG: đã cược NGƯỢC đủ flip_back_n ván thật (thắng hay thua đều tính) -> về cược THEO dự đoán, không đảo nữa ──
+        if was_rev and self._flip and c.get("dir_mode") == "flip" and c.get("flip_back_on") and int(c.get("flip_back_n") or 0) > 0:
+            self._flip_rounds += 1
+            if self._flip_rounds >= int(c["flip_back_n"]):
+                self._flip, self._flip_rounds = False, 0
+                self.log("info", f"Đã cược NGƯỢC đủ {int(c['flip_back_n'])} ván — tự về cược THEO dự đoán như bình thường")
         # ── điều kiện dừng RIÊNG của bàn ──
         net = self.ledger.net()
         if c.get("tp_on") and c.get("tp", 0) > 0 and net >= c["tp"]:
@@ -13370,7 +13382,7 @@ class AbSession:
                       "amount": (o["entry"] or {}).get("amount")} if o else None),
             "cfg": self.cfg, "t0": L.t0, "has_pw": bool(self.password), "ws": self.ws.info(),
             "staked": L.staked, "peak": self.peak, "mdd": self.mdd, "max_ls": self.max_ls, "max_ws": self.max_ws,
-            "max_bet_used": self.max_bet_used, "skips": self.skips, "steps": self._steps, "flip": self._flip,
+            "max_bet_used": self.max_bet_used, "skips": self.skips, "steps": self._steps, "flip": self._flip, "flip_rounds": self._flip_rounds,
             "roi": round(n / L.staked * 100, 2) if L.staked else None,
             "run_s": int(time.time() - self._t_start) if self.alive and self._t_start else 0,
             "run_rounds": max(L.rounds - self._r0, 0) if self.alive else 0,
@@ -13389,7 +13401,7 @@ class AbSession:
              "state": {"current_bet": self.current_bet, "loss_streak": self.loss_streak, "win_streak": self.win_streak,
                        "recovery_wins": self.recovery_wins, "paused": self.paused, "reduced": self._is_reduced,
                        "lx2": self._loss_x2_triggered, "x2": self._x2_active, "steps": self._steps, "lost": self._lost,
-                       "fib": self._fib, "flip": self._flip, "last_base": self._last_base},
+                       "fib": self._fib, "flip": self._flip, "flip_rounds": self._flip_rounds, "last_base": self._last_base},
              "stats": {"peak": self.peak, "mdd": self.mdd, "max_ls": self.max_ls, "max_ws": self.max_ws,
                        "max_bet_used": self.max_bet_used, "skips": self.skips}, "last_phien": self.last_phien}
         if AB_SAVE_PW:
@@ -13493,6 +13505,7 @@ def ab_boot():
             s._is_reduced, s._loss_x2_triggered, s._x2_active = bool(st.get("reduced")), bool(st.get("lx2")), bool(st.get("x2"))
             s._steps, s._lost, s._fib = int(st.get("steps") or 0), int(st.get("lost") or 0), min(int(st.get("fib") or 0), len(AB_FIB) - 1)
             s._flip, s._last_base = bool(st.get("flip")), int(st.get("last_base") or s.base_bet)
+            s._flip_rounds = int(st.get("flip_rounds") or 0) if s._flip else 0
             sx = d.get("stats") or {}
             s.peak = int(sx.get("peak") or s.ledger.balance)
             s.mdd, s.max_ls, s.max_ws = int(sx.get("mdd") or 0), int(sx.get("max_ls") or 0), int(sx.get("max_ws") or 0)
@@ -14061,7 +14074,7 @@ def ab_strategy(cfg, label="LC MD5"):
            "x2": f"gấp thếp x{float(c.get('loss_mult') or 2):g}", "recover": "gỡ lỗ (1 ván thắng bù hết lỗ chuỗi + lãi 1 ván gốc)",
            "fibo": "tăng theo dãy Fibonacci (thắng lùi 2 bậc)"}
     goc = f"{float(c.get('bet_pct') or 1):g}% số dư" if c.get("bet_mode") == "pct" else f"{gi('bet'):,}"
-    dir_t = {"reverse": " · cược NGƯỢC dự đoán", "flip": f" · tự đảo chiều sau mỗi {gi('flip_streak', 2)} ván thua liên tiếp"}.get(c.get("dir_mode"), "")
+    dir_t = {"reverse": " · cược NGƯỢC dự đoán", "flip": f" · tự đảo chiều sau mỗi {gi('flip_streak', 2)} ván thua liên tiếp" + (f" (đảo {gi('flip_back_n', 3)} ván thì tự về bình thường)" if c.get("flip_back_on") else "")}.get(c.get("dir_mode"), "")
     dong = [f"Cược gốc {goc} / ván — theo dự đoán bàn {label}{dir_t}"]
     dong.append("Khi THUA → " + act.get(lm, str(lm)))
     if wm == "x2":
@@ -14612,6 +14625,8 @@ function deckCfg(c){
   <div class="gh2">Hướng cược và bộ lọc</div>
   <div class="rw">${rt('Hướng cược','Theo dự đoán · luôn ngược · tự đảo chiều khi thua chuỗi')}${seg('dir_mode',[['follow','Theo'],['reverse','Ngược'],['flip','Tự đảo']],c.dir_mode)}</div>
   <div class="sub" data-show="dir_mode=flip">Mỗi khi thua ${ni('flip_streak',c.flip_streak,60)} ván liên tiếp thì đổi chiều (theo ↔ ngược dự đoán)</div>
+  <div class="rw" data-show="dir_mode=flip">${rt('Đảo N ván tự về bình thường','Cược ngược đủ N ván thì tự về cược THEO dự đoán, không đảo nữa')}${sw('flip_back_on',c.flip_back_on)}</div>
+  <div class="sub" data-show="dir_mode=flip,flip_back_on">Cược ngược đủ ${ni('flip_back_n',c.flip_back_n,60)} ván (thắng hay thua đều tính) thì tự về cược theo dự đoán · lần thua chuỗi kế tiếp mới đảo lại</div>
   <div class="rw">${rt('Lọc phong độ dự đoán','Dự đoán đang trật nhiều thì bỏ ván hoặc cược ngược')}${sw('form_on',c.form_on)}</div>
   <div class="sub" data-show="form_on">Trong ${ni('form_n',c.form_n,56)} ván gần nhất, dự đoán đúng dưới ${ni('form_min',c.form_min,56)} % thì ${seg('form_act',[['skip','Bỏ ván'],['reverse','Cược ngược']],c.form_act)}<span class="mut" data-form></span></div>
   <div class="rw">${rt('Chỉ cược 1 cửa','Ván dự đoán cửa còn lại sẽ bỏ qua')}${seg('side_only',[['both','Cả 2'],['TAI','Tài'],['XIU','Xỉu']],c.side_only)}</div>
