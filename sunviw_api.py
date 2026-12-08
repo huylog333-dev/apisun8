@@ -5619,7 +5619,7 @@ AB_API_PREFIX = "/tool/autocuoc/api/"
 AB_UI_URL = os.environ.get("AUTOBET_UI_URL", "https://toolautocuoclc79.netlify.app/").strip()
 if AB_UI_URL and not AB_UI_URL.lower().startswith(("http://", "https://")):
     AB_UI_URL = ""                                       # chỉ nhận link http(s) — tránh chuyển hướng tới scheme lạ (javascript:, data:...)
-AB_ALLOWED_ORIGINS = {o.strip().rstrip("/").lower() for o in os.environ.get("AUTOBET_ALLOWED_ORIGINS", "").split(",") if o.strip()}
+AB_ALLOWED_ORIGINS = {o.strip().rstrip("/").lower() for o in os.environ.get("AUTOBET_ALLOWED_ORIGINS", "*").split(",") if o.strip()}
 if AB_UI_URL:                                            # origin của trang giao diện luôn được phép gọi chéo API (vẫn bắt buộc key + HWID)
     _ab_ui_p = urllib.parse.urlsplit(AB_UI_URL)
     if _ab_ui_p.scheme and _ab_ui_p.netloc:
