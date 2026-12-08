@@ -13146,7 +13146,7 @@ class AbSession:
             if self.jwt != old and not ab_jwt_dead(self.jwt, margin=0):    # bàn kia vừa lấy token mới
                 return True
             if time.time() - getattr(self, "_login_try", 0.0) < 20:        # không dội đăng nhập liên tục
-                return False
+                return not ab_jwt_dead(self.jwt, margin=0)                 # token vừa lấy còn dùng được -> không tính là thất bại
             self._login_try = time.time()
             try:
                 jwt, bal, _nick, err = ab_login(self.username, self.password)
@@ -13155,6 +13155,7 @@ class AbSession:
             if not jwt:
                 self.log("warn", f"Đăng nhập lại thất bại: {err}")
                 return False
+            _ab_dead_jwt.discard(jwt)
             for x in [self] + _ab_siblings(self):                          # 2 bàn dùng chung token mới
                 x.jwt, x._login_money, x._login_try = jwt, bal, self._login_try
                 x.ws.restart()
