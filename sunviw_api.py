@@ -28,7 +28,7 @@ Endpoint:
     GET /api/predictbetviphu     -> [BETVIP HŨ] như trên (ban="betviphu")
     GET /api/predictmax789md5    -> [MAX789 MD5] JSON dự đoán (game="max789", ban="max789md5"); nguồn trả CẢ DANH SÁCH phiên [{SessionId, FirstDice, SecondDice, ThirdDice, DiceSum, BetSide, CreatedDate}, ...] (phiên ĐẦU = MỚI NHẤT), cùng cơ chế LC / BetVip, config + data RIÊNG (khối "CONFIG MAX789"). Key game Max789 (tiền tố MAX789-) dùng được cả 2 bàn Max789; key game khác / key cũ "mọi game" KHÔNG vào được
     GET /api/predictmax789hu     -> [MAX789 HŨ] như trên (ban="max789hu")
-    GET /tool/autocuoc           -> (chuyển hướng 302 sang https://toolautocuoclc79.netlify.app/ — đổi bằng AUTOBET_UI_URL) [AUTO CƯỢC LC79 · 1 TÀI KHOẢN = 1 TAB, 2 BÀN MD5 + HŨ: luật cược riêng từng bàn, mục tiêu SỐ DƯ + sàn số dư + chốt lời đuổi + tự rút DÙNG CHUNG] trang web điều khiển auto cược + auto rút (thay bot Telegram): đăng nhập LC79, bật/tắt từng luật (gấp thếp có hệ số/trần/số bậc, gỡ lỗ, Fibonacci, cược theo % số dư, đảo chiều, lọc phong độ dự đoán, chỉ 1 cửa, giảm cược, pause, chốt lãi/cắt lỗ/giới hạn từng bàn, dừng khi số dư đạt, sàn số dư, chốt lời đuổi, tự rút Momo/Ngân hàng), biểu đồ lãi/lỗ. GIAO DIỆN BỊ ẨN: chỉ có ô nhập KEY AUTO CƯỢC LC (game "autolc", tiền tố AUTOLC-, tạo ở /api/admin); nhập đúng key mới nhận được giao diện, và MỖI request /tool/autocuoc/api/* (kể cả nhận dự đoán) đều phải kèm X-User-Key + X-HWID. Mỗi key chỉ thấy tài khoản LC79 của mình; key hết hạn -> phiên auto cược tự dừng. Chạy gunicorn --workers 1 (xem khối "AUTO CƯỢC LC79")
+    GET /tool/autocuoc           -> (chuyển hướng 302 sang https://toolautocuoclc79.netlify.app/ — đổi bằng AUTOBET_UI_URL) [AUTO CƯỢC LC79 · 1 TÀI KHOẢN = 1 TAB, 2 BÀN MD5 + HŨ: luật cược riêng từng bàn, mục tiêu lãi + tự rút DÙNG CHUNG] trang web điều khiển auto cược + auto rút (thay bot Telegram): đăng nhập LC79, bật/tắt từng luật (x2 thắng/thua, giảm cược, pause, mục tiêu lãi, tự rút Momo/Ngân hàng), biểu đồ lãi/lỗ. GIAO DIỆN BỊ ẨN: chỉ có ô nhập KEY AUTO CƯỢC LC (game "autolc", tiền tố AUTOLC-, tạo ở /api/admin); nhập đúng key mới nhận được giao diện, và MỖI request /tool/autocuoc/api/* (kể cả nhận dự đoán) đều phải kèm X-User-Key + X-HWID. Mỗi key chỉ thấy tài khoản LC79 của mình; key hết hạn -> phiên auto cược tự dừng. Chạy gunicorn --workers 1 (xem khối "AUTO CƯỢC LC79")
     GET /api/html                -> panel HTML theo dõi Sun + Hit, đổi qua lại, chọn số ván lịch sử. CHỈ MỞ KHI ADMIN CHÍNH DUYỆT THIẾT BỊ (HWID): máy lạ thấy bảng "Đang chờ admin duyệt", được duyệt thì tự mở, KHÔNG cần key, vào cả Sun + Hit
     GET /api/panel/status        -> panel hỏi trạng thái duyệt của thiết bị này (gửi yêu cầu lần đầu): {"status": "approved" | "pending" | "denied" | "limit"} (xem khối "DUYỆT THIẾT BỊ VÀO PANEL")
     GET /api/admin/panel (+ POST /approve · /deny · /remove · /ban · /unban) -> admin CHÍNH xem + duyệt / từ chối / gỡ quyền / BAN (danh sách đen: chặn cả IP + thiết bị khỏi /api/html, trả 404) thiết bị vào panel (mục "Duyệt thiết bị vào panel HTML" ở trang /api/admin)
@@ -10897,7 +10897,7 @@ function pvRow(x){const st=x.trang_thai,bl={pending:'Chờ duyệt',approved:'Đ
  return `<div class="rw" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto"><div><span class="mono s">${esc(shw(x.hw))}</span> <span class="bd ${st==='approved'?'ok':st==='pending'?'wait':'ex'}">${bl}</span><div class="s mu">${esc((x.ua||'').slice(0,40))} · IP ${esc(x.ip||'?')}</div></div><div class="s"><div>Gửi ${esc(fmt(x.lan_dau))}</div><div class="mu">Thấy ${esc(ago(x.gan_nhat))}</div></div><div class="ra">${act}</div></div>`}
 function vPv(){const cnt=s=>PV.filter(x=>x.trang_thai===s).length,rows=PV.filter(x=>PF==='all'||x.trang_thai===PF),p=cnt('pending');
  return `<div class="cd"><div class="hd"><h2>Duyệt thiết bị vào panel HTML</h2>${p?`<button class="pr sm" data-a="pall">Duyệt cả ${p} máy chờ</button>`:''}<button class="gh" data-a="pvrf">${I.rf}</button></div><div class="cp">${['pending','approved','denied','banned','all'].map(f=>`<button data-pf="${f}" class="${PF===f?'on':''}">${{pending:'Chờ duyệt',approved:'Đã duyệt',denied:'Từ chối',banned:'Danh sách đen',all:'Tất cả'}[f]} ${f==='all'?PV.length:cnt(f)}</button>`).join('')}</div>${rows.length?rows.map(pvRow).join(''):'<div class="em">Không có thiết bị ở mục này.</div>'}</div>`}
-const ACL={running:'Đang cược',paused:'Pause',hold:'Tạm dừng',ready:'Sẵn sàng',stopped:'Đã dừng',target:'Đạt mục tiêu số dư',floor:'Chạm sàn số dư',trail:'Chốt lời đuổi',tp:'Chốt lãi bàn',sl:'Cắt lỗ bàn',limit:'Hết giới hạn',nofund:'Hết số dư',wd_stop:'Đã rút',error:'Lỗi',restart:'Cần đăng nhập',expired:'Key hết hạn',none:'Chưa có phiên'};
+const ACL={running:'Đang cược',paused:'Pause',hold:'Tạm dừng',ready:'Sẵn sàng',stopped:'Đã dừng',target:'Đạt mục tiêu số dư',stoploss:'Cắt lỗ',trail:'Khoá lãi',tp:'Chốt lời bàn',seq_stop:'Hết dãy cược',maxrounds:'Đủ số ván',maxloss:'Chạm chuỗi thua',nofund:'Hết số dư',wd_stop:'Đã rút',error:'Lỗi',restart:'Cần đăng nhập',expired:'Key hết hạn',none:'Chưa có phiên'};
 const acOn=a=>{const o=(a.bans||[]).filter(b=>b.alive);return o.length?o.map(b=>`<span class="bd ok">${esc(b.short)}</span>`).join(' '):'<span class="mu s">Chưa bật bàn nào</span>'};
 function vAc(){const all=(AC&&AC.accounts)||[],run=all.filter(s=>s.alive),rows=ACF==='run'?run:ACF==='stop'?all.filter(s=>!s.alive):all,tn=all.reduce((n,s)=>n+s.net,0);
  return `<div class="gd"><div class="st"><b>${all.length}</b><span>Tài khoản</span></div><div class="st"><b>${run.length}</b><span>Đang bật cược</span></div><div class="st"><b>${fN(all.reduce((n,s)=>n+s.balance,0))}</b><span>Tổng số dư</span></div><div class="st"><b class="${tn>=0?'okc':'noc'}">${fNet(tn)}</b><span>Tổng lãi / lỗ</span></div></div>
@@ -11685,17 +11685,13 @@ def health():
 # ═══════════════════════════════════════════════════════════════════════════
 #   Trang điều khiển:  GET /tool/autocuoc   (cùng cơ chế DUYỆT THIẾT BỊ như /api/html: máy lạ thấy bảng "đang chờ admin duyệt")
 #   Nguồn dự đoán:    2 BÀN — LC MD5 (HIT_TABLES["lcmd5"], WS wss://wtxmd52.tele68.com/txmd5/ · namespace /txmd5) và LC HŨ (HIT_TABLES["lchu"], WS wss://wtx.tele68.com/tx/ · namespace /tx) — dùng ĐÚNG dự đoán final mà /api/predictlcmd5 · /api/predictlchu đang trả.
-#   MỖI BÀN = 1 PHIÊN RIÊNG của tài khoản: luật cược riêng, sổ cược + WebSocket riêng, bật / tắt độc lập. Các mốc theo SỐ DƯ VÍ dùng CHUNG (ví chung 2 bàn):
-#   dừng khi số dư đạt mục tiêu (+ tự rút: toàn bộ lãi / toàn bộ số dư / số cố định) · sàn số dư giữ vốn · chốt lời đuổi — chạm mốc nào cũng dừng cả 2 bàn. 1 lần đăng nhập = 1 tab tài khoản chứa đủ 2 bàn; MD5 và Hũ dùng chung 1 ví.
+#   MỖI BÀN = 1 PHIÊN RIÊNG của tài khoản: luật cược riêng (cược gốc · thua / thắng x2 · giảm cược · pause), sổ cược + WebSocket riêng, bật / tắt độc lập. MỤC TIÊU LÃI + TỰ RÚT dùng CHUNG: so với TỔNG lãi/lỗ 2 bàn, chạm mục tiêu thì dừng cả 2 bàn rồi rút 1 lần. 1 lần đăng nhập = 1 tab tài khoản chứa đủ 2 bàn; MD5 và Hũ dùng chung 1 ví.
 #                     Mỗi phiên mới có dự đoán (tb.pending) -> đặt cược tự động · khi API trả kết quả phiên đó -> chấm thắng/thua rồi tính tiền cược phiên kế.
 #   Mỗi tài khoản LC79 = 1 phiên auto cược chạy luồng riêng (nhiều tài khoản chạy song song). Tất cả tính năng bật / tắt ngay trên trang, đổi khi đang chạy cũng được:
-#     · Cược gốc: cố định hoặc % số dư ví (tự co giãn theo vốn)
-#     · Khi THUA: giữ / về gốc / gấp thếp (hệ số tuỳ chỉnh) / GỠ LỖ (1 ván thắng bù hết lỗ chuỗi + lãi 1 ván gốc) / FIBONACCI · x2 một lần sau N thua · giảm cược sau N thua
+#     · Khi THUA: giữ nguyên / reset về gốc / x2 (Martingale)  ·  x2 sau chuỗi N ván thua (một lần)  ·  giảm cược sau N ván thua liên tiếp
 #     · Khi THẮNG: giữ nguyên / reset về gốc / x2 sau N ván thắng liên tiếp (về gốc hoặc giữ x2 tới khi thua)
-#     · Bảo vệ vốn: TRẦN CƯỢC (giữ ở trần / về gốc) · SỐ LẦN GẤP TỐI ĐA · pause khi thua N ván (theo dõi ảo, thắng M ván thì cược lại)
-#     · Hướng cược: theo / ngược dự đoán / tự đảo chiều sau N thua · LỌC PHONG ĐỘ (dự đoán N ván gần nhất đúng < X% -> bỏ ván / cược ngược) · chỉ cược 1 cửa
-#     · Dừng riêng bàn: chốt lãi · cắt lỗ · thua N ván thật liên tiếp · sau N ván · sau N phút
-#     · Dừng chung: SỐ DƯ ĐẠT MỤC TIÊU (đối soát ví thật trước) + tự rút · SÀN SỐ DƯ · CHỐT LỜI ĐUỔI (JWT hết hạn tự đăng nhập lại 1 lần)
+#     · Pause khi thua liên tiếp N ván (vẫn theo dõi ảo) -> tự cược lại khi thắng M ván liên tiếp  ·  Dừng khi lãi đạt mục tiêu
+#     · Dừng khi đạt lãi + (tuỳ chọn) TỰ RÚT: quét số dư thật thấy lãi ≥ mục tiêu -> dừng toàn bộ cược rồi gửi lệnh rút đúng số tiền ngưỡng về Momo / Ngân hàng đã chọn (JWT hết hạn tự đăng nhập lại 1 lần)
 #   Biến môi trường:  AUTOBET=0 (tắt hẳn) · AUTOBET_PATH (file lưu phiên) · AUTOBET_SAVE_PW=1 (lưu mật khẩu LC79 vào file để tự chạy lại sau restart — MẶC ĐỊNH TẮT, mật khẩu chỉ nằm trong RAM)
 #   ⚠ Auto cược chạy trong tiến trình server ⇒ chạy gunicorn với 1 WORKER (vd:  gunicorn sunviw_api:app --workers 1 --threads 8). Có khoá file chống 2 worker cùng đặt cược 1 ván.
 import urllib.error  # noqa: E402
@@ -12284,38 +12280,40 @@ def ab_withdraw(jwt, amount, kind, code, number, name=""):
 
 
 # ── cấu hình mặc định + kiểm tra đầu vào ──
+AB_FIB_STEPS = (1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610)
 AB_CFG_DEFAULT = {
-    # ── RIÊNG TỪNG BÀN ──
-    "bet": 1000,                                       # cược gốc / ván (chế độ "fixed")
-    "bet_mode": "fixed", "bet_pct": 1.0,               # "fixed" cược gốc cố định · "pct" cược gốc = bet_pct % số dư ví (tính lại mỗi lần về gốc, làm tròn xuống 1.000, tối thiểu 1.000)
-    "loss_mode": "keep",                               # khi THUA: "keep" giữ · "reset" về gốc · "x2" gấp thếp (nhân loss_mult) · "recover" gỡ lỗ (đủ bù lỗ chuỗi + lãi 1 ván gốc) · "fibo" Fibonacci
-    "loss_mult": 2.0,                                  # hệ số gấp khi loss_mode = "x2" (2 = x2 cổ điển; ~2.05 để bù hệ số trả 1.98)
+    "bet": 1000,                                       # cược gốc / ván
+    "pct_bet_on": False, "pct_bet": 1.0,               # cược gốc theo % số dư (làm tròn 1.000đ)
+    "loss_mode": "keep",                               # khi THUA: "keep" | "reset" | "x2" | "fib" | "dalembert" | "seq"
+    "loss_seq": "",                                    # dãy mức cược tuỳ chọn (vd "1000,2000,4000,8000")
+    "loss_seq_end": "reset",                           # hết dãy: "reset" | "hold" | "stop"
     "loss_x2_on": False, "loss_x2_streak": 3,          # x2 MỘT LẦN sau N ván thua liên tiếp (thắng lại -> về gốc)
-    "win_mode": "keep",                                # khi THẮNG: "keep" · "reset" · "x2" (x2 sau N ván thắng liên tiếp)
+    "win_mode": "keep",                                # khi THẮNG: "keep" | "reset" | "x2" (x2 sau N ván thắng liên tiếp)
     "win_x2_streak": 1, "win_x2_keep": False,          # win_x2_keep: True = giữ x2 tới khi thua · False = thắng 1 ván x2 thì về gốc
-    "max_bet": 0, "cap_act": "hold",                   # TRẦN CƯỢC (0 = không giới hạn): gấp chạm trần -> "hold" giữ ở trần · "reset" về cược gốc
-    "max_steps": 0,                                    # tối đa N lần gấp liên tiếp (x2 / gỡ lỗ / Fibonacci); quá N vẫn thua -> chấp nhận lỗ, về gốc (0 = không giới hạn)
     "reduce_on": False, "reduce_streak": 3, "reduce_bet": 0,       # thua N ván liên tiếp -> giảm cược xuống reduce_bet
     "pause_on": False, "pause_streak": 5, "resume_wins": 2,        # thua N ván liên tiếp -> pause (theo dõi ảo) · thắng M ván liên tiếp -> cược lại
-    "dir_mode": "follow", "flip_streak": 2,            # HƯỚNG CƯỢC: "follow" theo dự đoán · "reverse" luôn cược ngược · "flip" tự đảo chiều mỗi khi thua flip_streak ván liên tiếp
-    "side_only": "both",                               # chỉ cược 1 cửa: "both" · "TAI" · "XIU" (ván dự đoán cửa kia -> bỏ qua)
-    "form_on": False, "form_n": 10, "form_min": 50, "form_act": "skip",   # LỌC PHONG ĐỘ: tỉ lệ đúng của dự đoán N ván gần nhất < form_min % -> "skip" bỏ ván · "reverse" cược ngược
-    "tp_on": False, "tp": 0,                           # CHỐT LÃI BÀN: lãi của riêng bàn này ≥ tp -> dừng bàn
-    "sl_on": False, "sl": 0,                           # CẮT LỖ BÀN: lỗ của riêng bàn này ≥ sl -> dừng bàn
-    "sls_on": False, "sls_streak": 8,                  # thua N ván THẬT liên tiếp -> dừng hẳn bàn (khác pause: không tự chạy lại)
-    "max_rounds": 0,                                   # dừng bàn sau N ván đặt thật kể từ lúc bấm chạy (0 = không giới hạn)
-    "time_limit": 0,                                   # dừng bàn sau N phút kể từ lúc bấm chạy (0 = không giới hạn)
-    # ── CHUNG CẢ TÀI KHOẢN (MD5 + Hũ dùng chung 1 ví) ──
-    "goal_on": False, "goal_bal": 0,                   # DỪNG KHI SỐ DƯ VÍ ĐẠT goal_bal (đối soát ví thật trước khi dừng) -> dừng cả 2 bàn
-    "goal_wd": False,                                  # True = đạt mục tiêu số dư -> dừng + tự rút
-    "wd_amt_mode": "profit", "wd_amount": 0,           # số tiền rút: "profit" toàn bộ lãi tool tạo ra · "all" toàn bộ số dư · "fixed" đúng wd_amount
-    "floor_on": False, "floor_bal": 0,                 # SÀN SỐ DƯ: ván kế mà thua sẽ làm số dư < floor_bal -> dừng cả 2 bàn (giữ lại vốn)
-    "trail_on": False, "trail_drop": 0,                # CHỐT LỜI ĐUỔI: đã có lãi, số dư tụt ≥ trail_drop so với đỉnh cao nhất -> dừng cả 2 bàn
-    "wd_on": False,                                    # (tự suy ra = goal_on and goal_wd — không chỉnh tay)
+    "max_bet_on": False, "max_bet": 0, "max_bet_act": "cap",       # giới hạn cược tối đa: "cap" giữ trần | "reset" về gốc
+    "allin_cap": False,                                # số dư < mức cược kế -> đánh phần còn lại (bội 1.000đ) thay vì dừng
+    "flip_bet": False,                                 # bẻ ngược dự đoán tool (TÀI <-> XỈU)
+    "auto_flip_on": False, "auto_flip_streak": 3,      # thua liên tiếp N ván -> tự đảo kèo cho tới khi thắng 1 ván
+    "min_conf_on": False, "min_conf": 53,              # lọc độ tin cậy tối thiểu (%)
+    "min_vote_on": False, "min_vote": 8,               # lọc số logic đồng thuận tối thiểu (7..13)
+    "af_modes": "ALL,CAO,THAP",                        # lọc chế độ AF được phép cược
+    "cool_on": False, "cool_every": 10, "cool_skip": 2,# nghỉ giải lao: cứ N ván thật thì nghỉ M ván
+    "tbl_tp_on": False, "tbl_tp": 0,                   # chốt lời riêng bàn này (lãi bàn >= X -> dừng bàn)
+    "tbl_sl_on": False, "tbl_sl": 0,                   # cắt lỗ riêng bàn này (lỗ bàn >= X -> dừng bàn)
+    "max_rounds_on": False, "max_rounds": 0,           # giới hạn tối đa N ván cược thật trong phiên
+    "max_loss_stop_on": False, "max_loss_stop": 0,     # dừng hẳn bàn nếu thua liên tiếp N ván
+    "dry_run": False,                                  # chế độ đánh thử (ảo, không gửi cược thật, không đụng ví)
+    "target_on": False, "target": 0,                   # tự dừng cả 2 bàn khi SỐ DƯ ĐẠT >= target
+    "min_bal_on": False, "min_bal": 0,                 # tự dừng cả 2 bàn khi SỐ DƯ TỤT <= min_bal
+    "trail_on": False, "trail_drop": 0,                # khoá lãi (Trailing Stop): từ đỉnh lãi tụt lại >= X -> dừng cả 2 bàn
+    "target_wd": False,                                # True = khi số dư đạt mục tiêu -> dừng cược + gửi lệnh rút
+    "wd_on": False,                                    # (tự suy ra = target_on and target_wd — không chỉnh tay)
+    "wd_mode": "target",                               # "target" | "all" | "custom"
+    "wd_amount": 0,                                    # số tiền rút khi wd_mode == "custom"
     "wd_kind": "momo", "wd_code": "MOMO", "wd_number": "", "wd_name": "",
 }
-AB_LEGACY_KEYS = ("target_on", "target", "target_wd")   # bản cũ: "dừng khi TỔNG LÃI đạt" — đã thay bằng "dừng khi SỐ DƯ đạt" (goal_*), khoá cũ bị bỏ khi nạp
-AB_FIB = (1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987)
 
 
 def _ab_int(v, lo=0, hi=10**12):
@@ -12334,98 +12332,138 @@ def _ab_int(v, lo=0, hi=10**12):
     return max(lo, min(hi, n))
 
 
-def _ab_float(v, lo, hi):
+def _ab_float(v, lo=0.1, hi=100.0):
     try:
-        f = float(str(v).strip().replace(",", ".")) if isinstance(v, str) else float(v)
+        if isinstance(v, str):
+            v = v.strip().replace(",", ".").replace("%", "")
+        n = float(v)
+        if not math.isfinite(n):
+            raise ValueError
     except (TypeError, ValueError):
-        raise ValueError("số không hợp lệ")
-    if f != f:                                          # NaN
-        raise ValueError("số không hợp lệ")
-    return max(lo, min(hi, round(f, 3)))
+        raise ValueError("số thập phân không hợp lệ")
+    return round(max(lo, min(hi, n)), 1)
 
 
-_AB_BOOLS = ("loss_x2_on", "win_x2_keep", "reduce_on", "pause_on", "form_on", "tp_on", "sl_on", "sls_on",
-             "goal_on", "goal_wd", "floor_on", "trail_on")
-_AB_INTS = (("bet", 1), ("loss_x2_streak", 1), ("win_x2_streak", 1), ("reduce_streak", 1), ("reduce_bet", 0),
-            ("pause_streak", 1), ("resume_wins", 0), ("max_bet", 0), ("max_steps", 0), ("flip_streak", 1),
-            ("form_n", 1), ("form_min", 0), ("tp", 0), ("sl", 0), ("sls_streak", 1), ("max_rounds", 0), ("time_limit", 0),
-            ("goal_bal", 0), ("wd_amount", 0), ("floor_bal", 0), ("trail_drop", 0))
-_AB_ENUMS = (("loss_mode", ("keep", "reset", "x2", "recover", "fibo")), ("win_mode", ("keep", "reset", "x2")),
-             ("wd_kind", ("momo", "bank")), ("bet_mode", ("fixed", "pct")), ("cap_act", ("hold", "reset")),
-             ("dir_mode", ("follow", "reverse", "flip")), ("side_only", ("both", "TAI", "XIU")), ("form_act", ("skip", "reverse")),
-             ("wd_amt_mode", ("profit", "all", "fixed")))
-_AB_LABEL = {"bet": "Cược gốc", "max_bet": "Trần cược", "max_steps": "Số lần gấp tối đa", "form_n": "Số ván xét phong độ",
-             "form_min": "Tỉ lệ đúng tối thiểu", "tp": "Chốt lãi bàn", "sl": "Cắt lỗ bàn", "sls_streak": "Số ván thua để dừng",
-             "max_rounds": "Số ván tối đa", "time_limit": "Số phút", "goal_bal": "Mục tiêu số dư", "floor_bal": "Sàn số dư",
-             "trail_drop": "Mức tụt từ đỉnh", "wd_amount": "Số tiền rút", "reduce_bet": "Mức cược giảm", "flip_streak": "Số ván thua để đảo chiều"}
+def _ab_parse_seq(raw):
+    """Phân tích dãy cược tuỳ chỉnh (vd '1k, 2k, 4k, 8k') -> list int > 0."""
+    if isinstance(raw, (list, tuple)):
+        parts = [str(x).strip() for x in raw]
+    else:
+        parts = [p.strip() for p in re.split(r"[,;\s/|]+", str(raw or "").strip()) if p.strip()]
+    out = []
+    for p in parts[:30]:
+        v = _ab_int(p, 0, 10**11)
+        if v <= 0:
+            raise ValueError("Mỗi mức trong dãy cược phải lớn hơn 0")
+        out.append(v)
+    return out
 
 
 def ab_clean_cfg(raw, old=None):
     """Gộp cấu hình gửi lên vào cấu hình cũ, ép kiểu + kiểm tra. Ném ValueError(thông báo tiếng Việt) nếu sai."""
     c = dict(AB_CFG_DEFAULT)
-    c.update({k: v for k, v in (old or {}).items() if k in AB_CFG_DEFAULT})   # khoá mới chưa có -> mặc định · khoá cũ (target_*) -> bỏ
+    if old:
+        c.update(old)
     r = raw if isinstance(raw, dict) else {}
-    for k in _AB_BOOLS:
+    c.setdefault("target_wd", False)                   # phiên lưu từ bản cũ chưa có khoá này
+    for k in ("pct_bet_on", "loss_x2_on", "win_x2_keep", "reduce_on", "pause_on",
+              "max_bet_on", "allin_cap", "flip_bet", "auto_flip_on", "min_conf_on",
+              "min_vote_on", "cool_on", "tbl_tp_on", "tbl_sl_on", "max_rounds_on",
+              "max_loss_stop_on", "dry_run", "target_on", "min_bal_on", "trail_on", "target_wd"):
         if k in r:
             c[k] = bool(r[k])
-    for k, lo in _AB_INTS:
+    for k, lo, hi in (
+        ("bet", 1, 10**12), ("loss_x2_streak", 1, 100), ("win_x2_streak", 1, 100),
+        ("reduce_streak", 1, 100), ("reduce_bet", 0, 10**12), ("pause_streak", 1, 100),
+        ("resume_wins", 0, 100), ("max_bet", 0, 10**12), ("auto_flip_streak", 1, 100),
+        ("min_vote", 7, 13), ("cool_every", 1, 1000), ("cool_skip", 1, 100),
+        ("tbl_tp", 0, 10**12), ("tbl_sl", 0, 10**12), ("max_rounds", 0, 100000),
+        ("max_loss_stop", 0, 100), ("target", 0, 10**12), ("min_bal", 0, 10**12),
+        ("trail_drop", 0, 10**12), ("wd_amount", 0, 10**12),
+    ):
         if k in r:
-            if k != "bet" and r[k] in ("", None):
-                c[k] = 0 if lo == 0 else c[k]
-                continue
             try:
-                c[k] = _ab_int(r[k], lo)
+                c[k] = _ab_int(r[k], lo, hi)
             except ValueError:
-                raise ValueError(f"Ô «{_AB_LABEL.get(k, k)}» phải là số nguyên ≥ {lo}")
-    for k, lo, hi in (("loss_mult", 1.1, 5.0), ("bet_pct", 0.1, 50.0)):
-        if k in r:
-            try:
-                c[k] = _ab_float(r[k], lo, hi)
-            except ValueError:
-                raise ValueError("Hệ số gấp phải từ 1.1 đến 5" if k == "loss_mult" else "% số dư phải từ 0.1 đến 50")
-    for k, allow in _AB_ENUMS:
+                raise ValueError(f"Ô «{k}» phải là số nguyên từ {lo} đến {hi}")
+    if "pct_bet" in r:
+        try:
+            c["pct_bet"] = _ab_float(r["pct_bet"], 0.1, 50.0)
+        except ValueError:
+            raise ValueError("Tỉ lệ cược % số dư phải từ 0.1 đến 50")
+    if "min_conf" in r:
+        try:
+            c["min_conf"] = _ab_float(r["min_conf"], 40.0, 90.0)
+        except ValueError:
+            raise ValueError("Độ tin cậy tối thiểu phải từ 40 đến 90%")
+    for k, allow in (
+        ("loss_mode", ("keep", "reset", "x2", "fib", "dalembert", "seq")),
+        ("loss_seq_end", ("reset", "hold", "stop")),
+        ("win_mode", ("keep", "reset", "x2")),
+        ("max_bet_act", ("cap", "reset")),
+        ("wd_mode", ("target", "all", "custom")),
+        ("wd_kind", ("momo", "bank")),
+    ):
         if k in r:
             if r[k] not in allow:
                 raise ValueError(f"Giá trị «{k}» không hợp lệ")
             c[k] = r[k]
+    if "af_modes" in r:
+        raw_m = r["af_modes"]
+        parts = raw_m if isinstance(raw_m, (list, tuple)) else str(raw_m or "").upper().split(",")
+        norm_m = [m for m in ("ALL", "CAO", "THAP") if m in {str(x).strip().upper() for x in parts}]
+        if not norm_m:
+            raise ValueError("Chọn ít nhất 1 chế độ AF (ALL / CAO / THẤP)")
+        c["af_modes"] = ",".join(norm_m)
+    if "loss_seq" in r:
+        seq = _ab_parse_seq(r["loss_seq"])
+        c["loss_seq"] = ",".join(str(x) for x in seq)
     for k, n in (("wd_code", 20), ("wd_number", 40), ("wd_name", 80)):
         if k in r:
             c[k] = str(r[k] or "").strip()[:n]
-    c["form_min"] = min(c["form_min"], 100)
-    c["form_n"] = min(c["form_n"], 100)
     if c["wd_kind"] == "momo":
         c["wd_code"] = "MOMO"
-    if c["bet_mode"] == "fixed" and c["reduce_on"] and c["reduce_bet"] >= c["bet"]:
+    if c["loss_mode"] == "seq":
+        seq = _ab_parse_seq(c.get("loss_seq") or "")
+        if len(seq) < 2:
+            raise ValueError("Nhập dãy cược ít nhất 2 mức (vd: 1000,2000,4000,8000)")
+    if c["reduce_on"] and c["reduce_bet"] >= c["bet"]:
         raise ValueError("Mức cược giảm phải NHỎ HƠN cược gốc")
     if c["reduce_on"] and c["reduce_bet"] <= 0:
         raise ValueError("Nhập mức cược sau khi giảm")
-    if c["max_bet"] and c["bet_mode"] == "fixed" and c["max_bet"] < c["bet"]:
-        raise ValueError("Trần cược phải ≥ cược gốc (hoặc để 0 = không giới hạn)")
-    if c["tp_on"] and c["tp"] <= 0:
-        raise ValueError("Nhập mức chốt lãi của bàn lớn hơn 0")
-    if c["sl_on"] and c["sl"] <= 0:
-        raise ValueError("Nhập mức cắt lỗ của bàn lớn hơn 0")
-    if c["goal_on"] and c["goal_bal"] <= 0:
+    if c["max_bet_on"] and c["max_bet"] <= 0:
+        raise ValueError("Nhập mức cược tối đa lớn hơn 0")
+    if c["max_bet_on"] and not c["pct_bet_on"] and c["max_bet"] < c["bet"]:
+        raise ValueError("Mức cược tối đa phải ≥ cược gốc")
+    if c["tbl_tp_on"] and c["tbl_tp"] <= 0:
+        raise ValueError("Nhập mức chốt lời riêng của bàn lớn hơn 0")
+    if c["tbl_sl_on"] and c["tbl_sl"] <= 0:
+        raise ValueError("Nhập mức cắt lỗ riêng của bàn lớn hơn 0")
+    if c["max_rounds_on"] and c["max_rounds"] <= 0:
+        raise ValueError("Nhập giới hạn số ván lớn hơn 0")
+    if c["max_loss_stop_on"] and c["max_loss_stop"] <= 0:
+        raise ValueError("Nhập giới hạn chuỗi thua dừng bàn lớn hơn 0")
+    if c["target_on"] and c["target"] <= 0:
         raise ValueError("Nhập mục tiêu số dư lớn hơn 0")
-    if c["floor_on"] and c["floor_bal"] <= 0:
-        raise ValueError("Nhập sàn số dư lớn hơn 0")
-    if c["goal_on"] and c["floor_on"] and c["floor_bal"] >= c["goal_bal"]:
-        raise ValueError("Sàn số dư phải NHỎ HƠN mục tiêu số dư")
+    if c["target_on"] and c["min_bal_on"] and c["min_bal"] >= c["target"]:
+        raise ValueError("Mức cắt lỗ số dư phải NHỎ HƠN mục tiêu số dư")
     if c["trail_on"] and c["trail_drop"] <= 0:
-        raise ValueError("Nhập mức tụt từ đỉnh lớn hơn 0")
-    c["wd_on"] = bool(c["goal_on"] and c["goal_wd"])          # tự rút chỉ có nghĩa khi đang bật "Dừng khi số dư đạt"
-    if c["wd_on"] and c["wd_amt_mode"] == "fixed" and c["wd_amount"] <= 0:
-        raise ValueError("Nhập số tiền muốn rút")
+        raise ValueError("Nhập mức tụt lãi khoá lời lớn hơn 0")
+    c["wd_on"] = bool(c["target_on"] and c["target_wd"])      # tự rút chỉ có nghĩa khi đang bật "Dừng khi số dư đạt"
+    if c["wd_on"] and c["wd_mode"] == "custom" and c["wd_amount"] <= 0:
+        raise ValueError("Nhập số tiền muốn rút lớn hơn 0")
     if c["wd_on"] and not c["wd_number"]:
         raise ValueError("Chọn nơi nhận tiền: nhập SĐT Momo / số tài khoản ngân hàng (hoặc bấm «Lấy từ LC79»)")
     return c
 
 
 # ── CẤU HÌNH CHUNG CẢ TÀI KHOẢN ──
-#   1 tài khoản = 1 tab, 2 bàn (MD5 + Hũ). Mỗi bàn có luật cược RIÊNG, còn các điều kiện theo SỐ DƯ VÍ (ví dùng chung 2 bàn) là CHUNG:
-#   mục tiêu số dư (+ tự rút) · sàn số dư · chốt lời đuổi. Chạm 1 trong các mốc này -> dừng cả 2 bàn.
-AB_SHARED_KEYS = ("goal_on", "goal_bal", "goal_wd", "wd_amt_mode", "wd_amount", "floor_on", "floor_bal", "trail_on", "trail_drop",
-                  "wd_on", "wd_kind", "wd_code", "wd_number", "wd_name")
+#   1 tài khoản = 1 tab, 2 bàn (MD5 + Hũ). Mỗi bàn có luật cược RIÊNG (cược gốc · thua / thắng · Fibonacci · D'Alembert · dãy cược · lọc tín hiệu · chốt lời/cắt lỗ bàn),
+#   còn MỤC TIÊU SỐ DƯ + CẮT LỖ VÍ + KHOÁ LÃI + TỰ RÚT dùng CHUNG; chạm mục tiêu -> dừng cả 2 bàn rồi rút 1 lần.
+AB_SHARED_KEYS = (
+    "target_on", "target", "min_bal_on", "min_bal", "trail_on", "trail_drop",
+    "target_wd", "wd_on", "wd_mode", "wd_amount", "wd_kind", "wd_code", "wd_number", "wd_name",
+)
 
 
 def ab_split_cfg(raw):
@@ -12451,9 +12489,9 @@ def ab_prepare_cfg(s, raw):
 
 
 def _ab_unify_shared(s):
-    """Đồng bộ khoá chung giữa 2 bàn của 1 tài khoản: lấy theo bàn đang chạy -> bàn đã bật mục tiêu số dư -> MD5."""
+    """Đồng bộ khoá chung giữa 2 bàn của 1 tài khoản (phiên lưu từ bản cũ mỗi bàn 1 mục tiêu riêng): lấy theo bàn đang chạy -> bàn đã bật mục tiêu -> MD5."""
     grp = [s] + _ab_siblings(s)
-    src = next((x for x in grp if x.alive), None) or next((x for x in grp if x.cfg.get("goal_on")), None) \
+    src = next((x for x in grp if x.alive), None) or next((x for x in grp if x.cfg.get("target_on")), None) \
         or next((x for x in grp if x.table == "lcmd5"), s)
     for x in grp:
         if x is not src:
@@ -12534,7 +12572,6 @@ class AbLedger:
         return o
 
 
-AB_STOP_REASONS = ("ready", "target", "nofund", "wd_stop", "error", "restart", "expired", "floor", "trail", "tp", "sl", "limit")
 _ab_lock = threading.RLock()
 _ab_fin_lk = threading.RLock()  # đạt mục tiêu lãi chung: chỉ MỘT bàn được chốt "dừng cả 2 bàn + rút" (bàn kia thấy cờ _fin_done thì bỏ qua)
 _ab_sessions = {}               # sid -> AbSession
@@ -12616,26 +12653,12 @@ class AbSession:
         self.thread = None
         self.ws = AbWs(self)               # WebSocket cược của bàn (Socket.IO /txmd5 hoặc /tx)
         self.owner = ""                    # key AUTO CƯỢC LC sở hữu phiên này ("" = phiên cũ tạo trước bản có key)
-        # thống kê rủi ro (hiện trên giao diện)
-        self.peak = balance                # số dư cao nhất từ lúc bấm chạy (dùng cho chốt lời đuổi + sụt giảm tối đa)
-        self.mdd = 0                       # sụt giảm tối đa từ đỉnh (max drawdown)
-        self.max_ls = self.max_ws = 0      # chuỗi thua / thắng THẬT dài nhất
-        self.max_bet_used = 0              # mức cược lớn nhất đã đặt
-        self.skips = 0                     # số ván bỏ qua do bộ lọc (phong độ / chỉ 1 cửa)
-        self._t_start = 0.0                # lúc bấm chạy (giới hạn thời gian)
-        self._r0 = 0                       # số ván lúc bấm chạy (giới hạn số ván)
-        self._skip_note = None             # lý do bỏ ván gần nhất đã ghi nhật ký (không ghi lặp)
 
     def reset_state(self):
+        self.current_bet = self.cfg["bet"]
         self.loss_streak = self.win_streak = self.recovery_wins = 0
         self.paused = False
         self._is_reduced = self._loss_x2_triggered = self._x2_active = False
-        self._steps = 0                    # số lần gấp liên tiếp (x2 / gỡ lỗ / Fibonacci)
-        self._lost = 0                     # tổng tiền thua của chuỗi đang gỡ (chế độ gỡ lỗ)
-        self._fib = 0                      # vị trí trong dãy Fibonacci
-        self._flip = False                 # đang cược NGƯỢC dự đoán (chế độ tự đảo chiều)
-        self._last_base = self.base_bet
-        self.current_bet = self._last_base
 
     # ── nhật ký sự kiện (hiện ở UI) ──
     def log(self, kind, msg, **extra):
@@ -12648,46 +12671,7 @@ class AbSession:
     # ── dẫn xuất từ cấu hình (các công tắc trên UI) ──
     @property
     def base_bet(self):
-        c = self.cfg
-        if c.get("bet_mode") == "pct":                                     # cược gốc theo % số dư ví (làm tròn xuống 1.000, tối thiểu 1.000)
-            v = int(max(self.ledger.balance, 0) * float(c.get("bet_pct") or 1) / 100) // 1000 * 1000
-            v = max(v, 1000)
-            if c.get("max_bet"):
-                v = min(v, c["max_bet"])
-            return v
-        return c["bet"]
-
-    def _unit(self):
-        b = self.base_bet
-        return 100 if b >= 100 and b % 100 == 0 else 1                  # làm tròn LÊN tới 100đ (x2 cược chẵn nghìn vẫn ra số chẵn nghìn)
-
-    def _to_base(self):
-        """Về cược gốc + xoá mọi tiến trình gấp."""
-        self._steps, self._lost, self._fib = 0, 0, 0
-        self._x2_active = False
-        self._last_base = self.base_bet
-        self.current_bet = self._last_base
-
-    def _set_bet(self, v, step=True):
-        """Đặt mức cược ván kế: làm tròn lên theo đơn vị, áp TRẦN CƯỢC + SỐ LẦN GẤP TỐI ĐA, không vượt số dư."""
-        c = self.cfg
-        u = self._unit()
-        v = int(math.ceil(max(v, 1) / u) * u)
-        if step:
-            self._steps += 1
-            if c.get("max_steps") and self._steps > c["max_steps"]:
-                self.log("info", f"Đã gấp {c['max_steps']} lần vẫn thua — chấp nhận lỗ chuỗi, về cược gốc")
-                self._to_base()
-                return
-        if c.get("max_bet") and v > c["max_bet"]:
-            if c.get("cap_act") == "reset":
-                self.log("info", f"Mức cược {v:,} vượt trần {c['max_bet']:,} — về cược gốc")
-                self._to_base()
-                return
-            v = c["max_bet"]
-        if self.ledger.balance > 0:
-            v = min(v, self.ledger.balance)
-        self.current_bet = max(v, 1)
+        return self.cfg["bet"]
 
     @property
     def double_on_loss(self):
@@ -12710,9 +12694,8 @@ class AbSession:
         return self.double_on_loss
 
     # ── logic thắng / thua (ported) ──
-    def on_win(self, profit=0):
+    def on_win(self):
         c = self.cfg
-        lm = c.get("loss_mode")
         with self.mlock:
             self.win_streak += 1
             self.loss_streak = 0
@@ -12721,77 +12704,56 @@ class AbSession:
                 return
             if self._loss_x2_triggered:
                 self._loss_x2_triggered = False
-                self._to_base()
+                self.current_bet = self.base_bet
                 return
             if self._is_reduced:
                 self._is_reduced = False
-                self._to_base()
+                self.current_bet = self.base_bet
                 return
             if self.double_on_win:
                 threshold = c["win_x2_streak"] if c["win_x2_streak"] > 0 else 1
                 if self.win_streak >= threshold:
-                    doubled = self.base_bet * 2
+                    doubled = min(self.base_bet * 2, self.ledger.balance)
                     if self.current_bet < doubled:
-                        self._set_bet(doubled, step=False)
-                        self._x2_active = self.current_bet > self.base_bet
+                        self.current_bet = doubled
+                        self._x2_active = True
                     elif self._x2_active:
                         if not c["win_x2_keep"]:
-                            self._to_base()
+                            self.current_bet = self.base_bet
+                            self._x2_active = False
                             self.win_streak = 0
-            elif lm == "recover" and self._lost > 0:                       # gỡ lỗ: trừ phần đã gỡ được, còn thiếu thì tính tiếp
-                self._lost -= max(int(profit), 0)
-                if self._lost <= 0:
-                    self._to_base()
-                else:
-                    m = ab_mult(self.table) - 1
-                    self._set_bet(self.base_bet + self._lost / max(m, 0.01), step=False)
-            elif lm == "fibo" and self._fib > 0:                            # Fibonacci: thắng lùi 2 bậc
-                self._fib = max(self._fib - 2, 0)
-                if self._fib == 0:
-                    self._to_base()
-                else:
-                    self._steps = self._fib
-                    self._set_bet(self.base_bet * AB_FIB[self._fib], step=False)
-            elif self.reset_on_win or lm in ("x2", "recover", "fibo"):
-                self._to_base()
+            elif self.reset_on_win or self.martingale:
+                self.current_bet = self.base_bet
+                self._x2_active = False
                 self.win_streak = 0
-            elif self.current_bet == self._last_base and self.base_bet != self._last_base:   # cược theo % số dư: cập nhật cược gốc mới
-                self._to_base()
 
-    def on_loss(self, amount=0):
+    def on_loss(self):
         c = self.cfg
-        lm = c.get("loss_mode")
         with self.mlock:
             self.loss_streak += 1
             self.win_streak = 0
             if self.paused:
                 self.recovery_wins = 0
                 return
-            self._lost += max(int(amount), 0)
             lx2 = c["loss_x2_streak"] if c["loss_x2_on"] else 0
             if lx2 > 0 and self.loss_streak >= lx2:
                 if not self._loss_x2_triggered:
                     self._loss_x2_triggered = True
-                    self._set_bet(self.base_bet * 2, step=False)
+                    self.current_bet = min(self.base_bet * 2, self.ledger.balance)
                 return
             lsr = c["reduce_streak"] if c["reduce_on"] else 0
             if lsr > 0 and self.loss_streak >= lsr and not self._is_reduced:
                 self._is_reduced = True
-                self._steps, self._lost, self._fib = 0, 0, 0
                 self.current_bet = max(c["reduce_bet"] or self.base_bet, 1)
                 return
             if self.double_on_win:
-                self._to_base()
-            elif lm == "x2":
-                self._set_bet(self.current_bet * float(c.get("loss_mult") or 2))
-            elif lm == "recover":                                           # cược đủ để 1 ván thắng bù hết lỗ chuỗi + lãi bằng 1 ván gốc
-                m = ab_mult(self.table) - 1
-                self._set_bet(self.base_bet + self._lost / max(m, 0.01))
-            elif lm == "fibo":
-                self._fib = min(self._fib + 1, len(AB_FIB) - 1)
-                self._set_bet(self.base_bet * AB_FIB[self._fib])
+                self._is_reduced = False
+                self._x2_active = False
+                self.current_bet = self.base_bet
+            elif self.double_on_loss:
+                self.current_bet = min(self.current_bet * 2, self.ledger.balance)
             elif self.reset_on_loss:
-                self._to_base()
+                self.current_bet = self.base_bet
 
     def should_pause(self):
         return self.cfg["pause_on"] and self.cfg["pause_streak"] > 0 and self.loss_streak >= self.cfg["pause_streak"]
@@ -12803,44 +12765,16 @@ class AbSession:
         """TỔNG lãi/lỗ của cả tài khoản (MD5 + Hũ) — mục tiêu lãi dùng CHUNG nên so với tổng này."""
         return self.ledger.net() + sum(x.ledger.net() for x in _ab_siblings(self))
 
-    def group_open(self):
-        """Tổng tiền cược THẬT đang chờ kết quả của cả tài khoản (đã bị trừ khỏi số dư sổ)."""
-        return sum(int(x.open["entry"]["amount"]) for x in [self] + _ab_siblings(self) if x.open and x.open.get("entry") is not None)
-
     def hit_target(self):
-        """Đạt MỤC TIÊU SỐ DƯ chung: số dư ví (chưa tính tiền đang treo ở ván chờ — thận trọng) ≥ goal_bal."""
-        c = self.cfg
-        return (not self._fin_done) and c.get("goal_on") and c.get("goal_bal", 0) > 0 and self.ledger.balance >= c["goal_bal"]
-
-    def _peak_update(self):
-        """Cập nhật đỉnh số dư + sụt giảm tối đa (chỉ khi cả tài khoản không còn ván thật đang treo)."""
-        if self.group_open():
-            return
-        b = self.ledger.balance
-        grp = [self] + _ab_siblings(self)
-        pk = max(max(x.peak for x in grp), b)
-        for x in grp:
-            x.peak = pk
-            x.mdd = max(x.mdd, pk - b)
-
-    def trail_hit(self):
-        """Chốt lời đuổi: đã từng lãi (đỉnh > số dư lúc chạy) và số dư tụt ≥ trail_drop so với đỉnh."""
-        c = self.cfg
-        if self._fin_done or not c.get("trail_on") or c.get("trail_drop", 0) <= 0 or self.group_open():
-            return False
-        return self.peak > self.ledger.start_bal and self.peak - self.ledger.balance >= c["trail_drop"]
+        return (not self._fin_done) and self.cfg["target_on"] and self.cfg["target"] > 0 and self.group_net() >= self.cfg["target"]
 
     def apply_cfg(self, newcfg):
         """Đổi cấu hình khi đang chạy: cược gốc đổi thì cược hiện tại theo (nếu đang ở mức gốc); công tắc nào tắt thì bỏ trạng thái đặc biệt tương ứng."""
         with self.mlock:
             old = self.cfg
-            was_base = self.current_bet == self._last_base
             self.cfg = newcfg
+            was_base = self.current_bet == old["bet"]
             changed = False
-            if any(old.get(k) != newcfg.get(k) for k in ("loss_mode", "bet_mode", "bet_pct", "loss_mult")):
-                self._steps, self._lost, self._fib, changed = 0, 0, 0, True
-            if newcfg.get("dir_mode") != "flip" and self._flip:
-                self._flip = False
             if not self.double_on_win and self._x2_active:
                 self._x2_active, changed = False, True
             if not newcfg["loss_x2_on"] and self._loss_x2_triggered:
@@ -12851,9 +12785,7 @@ class AbSession:
                 self.paused, self.recovery_wins, self.loss_streak, changed = False, 0, 0, True
                 self.log("info", "Đã tắt Pause — cược lại bình thường")
             if changed or was_base:
-                self._to_base()
-            elif newcfg.get("max_bet") and self.current_bet > newcfg["max_bet"]:   # vừa đặt trần thấp hơn mức đang cược
-                self.current_bet = newcfg["max_bet"]
+                self.current_bet = newcfg["bet"]
 
     # ── vòng đời ──
     def start(self):
@@ -12863,8 +12795,6 @@ class AbSession:
             self.alive = True
             self.stop_reason = "running"
             self._fin_done, self._grp_stop = False, None
-            self._t_start, self._r0, self._skip_note = time.time(), self.ledger.rounds, None
-            self.peak = max(self.ledger.balance, max([x.peak for x in _ab_siblings(self) if x.alive] or [0]))
             self.thread = threading.Thread(target=self._run, daemon=True, name=f"autobet-{self.sid}")
             self.thread.start()
             self.ws.start()
@@ -12879,7 +12809,7 @@ class AbSession:
         except Exception:  # noqa: BLE001
             pass
         if msg:
-            self.log("warn" if reason in ("nofund", "error", "wd_stop", "expired", "floor", "sl") else "info", msg)
+            self.log("warn" if reason in ("nofund", "error", "wd_stop", "expired") else "info", msg)
         ab_save(force=True)
 
     def _zero_guard(self):
@@ -12968,35 +12898,13 @@ class AbSession:
                 self.log("warn", f"Server {_who} đang OFF — tạm ngừng đặt cược mới, tự chạy tiếp khi server bật lại")
             return
         self._off_noted = False
-        c = self.cfg
-        if c.get("time_limit") and time.time() - self._t_start >= c["time_limit"] * 60:   # hết giờ chạy (chỉ dừng khi không còn ván thật đang chờ — đã return ở trên nếu có)
-            self.stop("limit", f"Đã chạy đủ {c['time_limit']} phút — dừng bàn {self.tlabel}")
-            return
         if not pend or pend["phien"] <= latest or pend["phien"] <= self.last_phien:        # 2) phiên mới có dự đoán -> đặt cược
             return
         phien = pend["phien"]
-        pred = "TAI" if pend["du_doan"] == TAI else "XIU"
-        side, why = self._choose_side(pred, tb)
-        if side is None:                                                   # bộ lọc: bỏ ván này (không cược, không theo dõi ảo)
-            self.last_phien = phien
-            self.skips += 1
-            if why != self._skip_note:
-                self._skip_note = why
-                self.log("info", f"#{phien} bỏ qua — {why}")
-            return
-        if self._skip_note:
-            self._skip_note = None
-            self.log("info", f"#{phien} điều kiện lọc đạt lại — cược tiếp")
+        side = "TAI" if pend["du_doan"] == TAI else "XIU"
         if self.paused:                                                    # đang pause: theo dõi ảo, không tốn tiền
             self.last_phien = phien
             self.open = {"phien": phien, "side": side, "entry": None}
-            return
-        if c.get("bet_mode") == "pct" and self.current_bet == self._last_base and self.base_bet != self._last_base and not self._steps:
-            self._to_base()                                                # cược theo % số dư: số dư đổi -> cược gốc đổi theo
-        if c.get("floor_on") and c.get("floor_bal", 0) > 0 and self.ledger.balance - self.current_bet < c["floor_bal"]:
-            if self.group_open():                                          # bàn kia đang treo tiền cược -> chờ kết quả rồi xét lại
-                return
-            self._finish_group("floor", f"Ván kế cược {self.current_bet:,} — nếu thua số dư sẽ dưới sàn {c['floor_bal']:,} (đang {self.ledger.balance:,}) — đã dừng cả 2 bàn để giữ vốn")
             return
         if self.ledger.balance < self.current_bet:
             self.stop("nofund", f"Không đủ số dư để cược (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
@@ -13027,45 +12935,11 @@ class AbSession:
         self.last_phien = phien
         entry = self.ledger.bet(side, self.current_bet, phien)
         entry["bt"] = self._ev_t = time.time()
-        if side != pred:
-            entry["rev"] = True                                            # ván cược NGƯỢC dự đoán
-        self.max_bet_used = max(self.max_bet_used, self.current_bet)
         for sib in _ab_siblings(self):                                     # ví CHUNG 2 bàn: tiền cược trừ ở cả 2 sổ
             sib.ledger.balance -= entry["amount"]
         self.open = {"phien": phien, "side": side, "entry": entry}
-        self.log("bet", f"#{phien} đặt {'Tài' if side == 'TAI' else 'Xỉu'} {self.current_bet:,}" + (" (ngược dự đoán)" if side != pred else ""), phien=phien)
+        self.log("bet", f"#{phien} đặt {'Tài' if side == 'TAI' else 'Xỉu'} {self.current_bet:,}", phien=phien)
         self._sync_after(AB_SETTLE, check_target=False)                    # đợi nhà cái trừ tiền rồi đối soát với ví thật (xác nhận cược có thật · không đọc sớm gây lệch)
-
-    def form(self, tb=None, n=None):
-        """Phong độ dự đoán của bàn: (số ván đúng, số ván xét) trong n ván đã chấm gần nhất của nguồn dự đoán."""
-        tb = tb or HIT_TABLES.get(self.table)
-        n = n or int(self.cfg.get("form_n") or 10)
-        try:
-            g = [x for x in list(tb.graded)[-n:] if isinstance(x, dict) and "ok" in x]
-        except Exception:  # noqa: BLE001
-            return 0, 0
-        return sum(1 for x in g if x["ok"]), len(g)
-
-    def _choose_side(self, pred, tb):
-        """Cửa sẽ cược cho dự đoán `pred` -> (side | None nếu bỏ ván, lý do bỏ)."""
-        c = self.cfg
-        opp = "XIU" if pred == "TAI" else "TAI"
-        side = pred
-        if c.get("dir_mode") == "reverse" or (c.get("dir_mode") == "flip" and self._flip):
-            side = opp
-        if c.get("form_on"):
-            ok, n = self.form(tb)
-            need = int(c.get("form_n") or 10)
-            if n >= need and ok * 100 < int(c.get("form_min") or 0) * n:
-                pct = round(ok * 100 / n)
-                if c.get("form_act") == "reverse":
-                    side = "XIU" if side == "TAI" else "TAI"
-                else:
-                    return None, f"phong độ dự đoán {ok}/{n} ván đúng ({pct}%) < {c['form_min']}%"
-        so = c.get("side_only") or "both"
-        if so != "both" and side != so:
-            return None, f"chỉ cược cửa {'Tài' if so == 'TAI' else 'Xỉu'}"
-        return side, None
 
     def _on_result(self, o, actual):
         """Có kết quả phiên o['phien'] (actual = TÀI | XỈU)."""
@@ -13078,7 +12952,7 @@ class AbSession:
             self.on_win() if virt_win else self.on_loss()
             if self.should_resume():
                 self.paused, self.recovery_wins, self.loss_streak = False, 0, 0
-                self._to_base()
+                self.current_bet = self.base_bet
                 self.log("info", f"Thắng đủ {self.cfg['resume_wins']} ván liên tiếp — cược lại, mức {self.current_bet:,}")
             else:
                 need = max(self.cfg["resume_wins"] - self.recovery_wins, 0)
@@ -13094,52 +12968,31 @@ class AbSession:
         self._unrec.append(entry)
         del self._unrec[:-50]
         self.log("win" if win else "loss", f"#{phien} KQ {res_txt} · {'+' if pnl > 0 else ''}{pnl:,}", phien=phien, pnl=pnl)
-        c = self.cfg
         if win:
             was_reduced, was_x2 = self._is_reduced, self._x2_active
-            self.on_win(pnl)
-            self.max_ws = max(self.max_ws, self.win_streak)
+            self.on_win()
             if was_reduced and not self._is_reduced:
                 self.log("info", f"Thắng — về cược gốc {self.current_bet:,}")
-            elif was_x2 and self.double_on_win and not c["win_x2_keep"] and not self._x2_active:
+            elif was_x2 and self.double_on_win and not self.cfg["win_x2_keep"] and not self._x2_active:
                 self.log("info", f"Thắng x2 — về cược gốc {self.current_bet:,}")
             elif was_x2 is False and self._x2_active:
                 self.log("info", f"Thắng {self.win_streak} ván liên tiếp — x2 cược: {self.current_bet:,}")
-            self._peak_update()
-            if self.hit_target():                                          # đạt mục tiêu số dư theo sổ -> ĐỐI SOÁT ví thật trước (chưa có thật thì không dừng / không rút)
+            if self.hit_target():                                          # đạt mục tiêu theo sổ -> ĐỐI SOÁT ví thật trước (lãi chưa có thật thì không dừng / không rút)
                 with self._sync_lk:
                     self._sync_balance(phien, check_target=False)
                 if self.hit_target():
                     self._finish_target()                                  # dừng toàn bộ cược (+ rút luôn nếu đã chọn)
                     return
         else:
-            self.on_loss(entry["amount"])
-            self.max_ls = max(self.max_ls, self.loss_streak)
-            if self._loss_x2_triggered and self.loss_streak == c["loss_x2_streak"]:
+            self.on_loss()
+            if self._loss_x2_triggered and self.loss_streak == self.cfg["loss_x2_streak"]:
                 self.log("info", f"Thua {self.loss_streak} ván liên tiếp — x2 một lần: {self.current_bet:,}")
-            if self._is_reduced and self.loss_streak == c["reduce_streak"]:
+            if self._is_reduced and self.loss_streak == self.cfg["reduce_streak"]:
                 self.log("info", f"Thua {self.loss_streak} ván liên tiếp — giảm cược xuống {self.current_bet:,}")
             elif self.should_pause():
                 self.paused, self.recovery_wins = True, 0
-                need = c["resume_wins"] if c["resume_wins"] > 0 else "?"
+                need = self.cfg["resume_wins"] if self.cfg["resume_wins"] > 0 else "?"
                 self.log("pause", f"Thua {self.loss_streak} ván liên tiếp — TẠM DỪNG, chờ thắng {need} ván liên tiếp để cược lại")
-            if c.get("dir_mode") == "flip" and c.get("flip_streak", 0) > 0 and self.loss_streak % c["flip_streak"] == 0:
-                self._flip = not self._flip
-                self.log("info", f"Thua {self.loss_streak} ván liên tiếp — đảo chiều: từ giờ cược {'NGƯỢC' if self._flip else 'THEO'} dự đoán")
-            self._peak_update()
-            if self.trail_hit():
-                self._finish_group("trail", f"Chốt lời đuổi: số dư {self.ledger.balance:,} tụt {self.peak - self.ledger.balance:,} so với đỉnh {self.peak:,} — đã dừng cả 2 bàn giữ lãi")
-                return
-        # ── điều kiện dừng RIÊNG của bàn ──
-        net = self.ledger.net()
-        if c.get("tp_on") and c.get("tp", 0) > 0 and net >= c["tp"]:
-            self.stop("tp", f"Chốt lãi bàn {self.tlabel}: lãi {net:+,} ≥ {c['tp']:,} — đã dừng bàn")
-        elif c.get("sl_on") and c.get("sl", 0) > 0 and net <= -c["sl"]:
-            self.stop("sl", f"Cắt lỗ bàn {self.tlabel}: lỗ {net:,} (giới hạn {c['sl']:,}) — đã dừng bàn")
-        elif not win and c.get("sls_on") and c.get("sls_streak", 0) > 0 and self.loss_streak >= c["sls_streak"]:
-            self.stop("sl", f"Thua {self.loss_streak} ván thật liên tiếp — dừng hẳn bàn {self.tlabel}")
-        elif c.get("max_rounds") and self.ledger.rounds - self._r0 >= c["max_rounds"]:
-            self.stop("limit", f"Đã cược đủ {c['max_rounds']} ván — dừng bàn {self.tlabel}")
         self._sync_after(AB_SYNC_DELAY)                                    # có kết quả -> đợi ~2s rồi quét số dư 1 lần (nền)
         if self.alive and self.ledger.balance < self.current_bet and not self.paused:
             self.stop("nofund", f"Không đủ số dư để cược tiếp (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
@@ -13212,9 +13065,7 @@ class AbSession:
         self._bal_fail = 0
         self._apply_real(grp, real)
         ab_save()
-        if self.alive:
-            self._peak_update()
-        if check_target and self.alive and self.hit_target():              # ví thật xác nhận đạt mục tiêu số dư -> dừng hết + rút luôn
+        if check_target and self.alive and self.hit_target():              # ví thật xác nhận đạt ngưỡng lãi -> dừng hết + rút luôn
             self._finish_target()
         if self.alive:
             self._zero_guard()                                             # số dư thật về 0 -> dừng hẳn
@@ -13270,34 +13121,31 @@ class AbSession:
                 L.series[-1]["bal"] = real
                 L.series[-1]["net"] = L.net()
 
-    def _finish_group(self, reason, msg, withdraw=False):
-        """Chạm mốc CHUNG của tài khoản (mục tiêu số dư · sàn số dư · chốt lời đuổi): DỪNG CẢ 2 BÀN, rồi (nếu là mục tiêu + đã chọn) rút. Chỉ chạy 1 lần cho cả tài khoản."""
+    def _finish_target(self):
+        """Đạt mục tiêu lãi CHUNG (tổng lãi MD5 + Hũ): DỪNG CẢ 2 BÀN trước, rồi (nếu đã chọn) rút về tài khoản đã chọn. Chỉ chạy 1 lần cho cả tài khoản."""
         with _ab_fin_lk:
             if not self.alive or self._fin_done:
                 return
+            c = self.cfg
             others = _ab_siblings(self)
             grp = [self] + others
+            net = self.group_net()
             for x in grp:
                 x._fin_done = True
-            self.stop(reason, msg)
+            self.stop("target", f"Đạt mục tiêu lãi chung {net:+,} (≥ {c['target']:,}) — đã dừng cả 2 bàn")
             for x in others:
                 if x.alive:
                     x.hold = True                                          # không đặt thêm ván mới; ván thật đang chờ vẫn được chấm rồi bàn tự dừng
-                    x._grp_stop = (reason, f"Bàn {self.tlabel} đã chạm mốc chung của tài khoản — dừng bàn {x.tlabel}")
-        if not (withdraw and self.cfg.get("wd_on")):
+                    x._grp_stop = ("target", f"Bàn {self.tlabel} đã chạm mục tiêu lãi chung — dừng bàn {x.tlabel}")
+        if not c["wd_on"]:
             return
         t_end = time.time() + 25                                           # chờ ván THẬT đang mở của bàn kia có kết quả (tối đa 25s) để rút đúng số dư
         while time.time() < t_end and any(x.alive and x.open and x.open.get("entry") is not None for x in others):
             time.sleep(1)
         self._withdraw_all()
 
-    def _finish_target(self):
-        """Đạt MỤC TIÊU SỐ DƯ chung: dừng cả 2 bàn (+ tự rút nếu đã chọn)."""
-        c = self.cfg
-        self._finish_group("target", f"Số dư đạt {self.ledger.balance:,} (mục tiêu {c.get('goal_bal', 0):,}) — đã dừng cả 2 bàn", withdraw=True)
-
     def _withdraw_all(self):
-        """Gửi ĐÚNG 1 lệnh rút (không làm tròn mệnh giá, không chia nhỏ): số tiền theo wd_amt_mode — toàn bộ lãi tool tạo ra · toàn bộ số dư · số cố định."""
+        """Gửi ĐÚNG 1 lệnh rút bằng số tiền ngưỡng người dùng đặt (không làm tròn mệnh giá, không chia nhỏ, không áp hạn mức của tool)."""
         c = self.cfg
         dest = _ab_wd_label(c["wd_kind"], c["wd_code"], c["wd_number"])
         self._wd_lock = True
@@ -13309,16 +13157,9 @@ class AbSession:
                 self.ledger.balance = bal
                 for sib in _ab_siblings(self):
                     sib.ledger.balance = bal
-            mode = c.get("wd_amt_mode") or "profit"
-            if mode == "all":
-                want = bal if bal is not None else self.ledger.balance
-            elif mode == "fixed":
-                want = int(c.get("wd_amount") or 0)
-            else:
-                want = max(self.group_net(), 0)                            # lãi chung 2 bàn do tool tạo ra
-            amt = want if bal is None else min(want, bal)                  # số dư không đủ thì rút tối đa số dư đang có
+            amt = c["target"] if bal is None else min(c["target"], bal)      # số dư không đủ ngưỡng thì rút tối đa số dư đang có
             if amt <= 0:
-                self.log("warn", "Rút: không có lãi / số dư để rút", ok=False)
+                self.log("warn", "Rút: số dư bằng 0 — không có gì để rút", ok=False)
                 return
             self.log("wd", f"Đang gửi lệnh rút {amt:,} → {dest}")
             ok, msg = False, ""
@@ -13349,7 +13190,7 @@ class AbSession:
     # ── xuất dữ liệu cho UI (KHÔNG có mật khẩu / JWT) ──
     def status(self):
         if not self.alive:
-            return self.stop_reason if self.stop_reason in AB_STOP_REASONS else "stopped"
+            return self.stop_reason if self.stop_reason in ("ready", "target", "nofund", "wd_stop", "error", "restart", "expired") else "stopped"
         if self.hold:
             return "hold"
         return "paused" if self.paused else "running"
@@ -13369,14 +13210,7 @@ class AbSession:
             "open": ({"phien": o["phien"], "side": o["side"], "virtual": o.get("entry") is None,
                       "amount": (o["entry"] or {}).get("amount")} if o else None),
             "cfg": self.cfg, "t0": L.t0, "has_pw": bool(self.password), "ws": self.ws.info(),
-            "staked": L.staked, "peak": self.peak, "mdd": self.mdd, "max_ls": self.max_ls, "max_ws": self.max_ws,
-            "max_bet_used": self.max_bet_used, "skips": self.skips, "steps": self._steps, "flip": self._flip,
-            "roi": round(n / L.staked * 100, 2) if L.staked else None,
-            "run_s": int(time.time() - self._t_start) if self.alive and self._t_start else 0,
-            "run_rounds": max(L.rounds - self._r0, 0) if self.alive else 0,
         }
-        ok_f, n_f = self.form(n=int(self.cfg.get("form_n") or 10))
-        d["form"] = {"ok": ok_f, "n": n_f, "pct": round(ok_f * 100 / n_f) if n_f else None}
         if full:
             d["series"] = [{"r": p["r"], "t": p["t"], "net": p["net"], "bal": p["bal"], "pnl": p["pnl"], "win": p["win"],
                             "side": p["side"], "res": p["res"], "amount": p["amount"], "phien": p["phien"]} for p in L.series]
@@ -13388,10 +13222,7 @@ class AbSession:
              "hold": self.hold, "owner": self.owner, "stop_reason": self.stop_reason, "wd_count": self.wd_count, "logs": self.logs[-AB_LOG_KEEP:],
              "state": {"current_bet": self.current_bet, "loss_streak": self.loss_streak, "win_streak": self.win_streak,
                        "recovery_wins": self.recovery_wins, "paused": self.paused, "reduced": self._is_reduced,
-                       "lx2": self._loss_x2_triggered, "x2": self._x2_active, "steps": self._steps, "lost": self._lost,
-                       "fib": self._fib, "flip": self._flip, "last_base": self._last_base},
-             "stats": {"peak": self.peak, "mdd": self.mdd, "max_ls": self.max_ls, "max_ws": self.max_ws,
-                       "max_bet_used": self.max_bet_used, "skips": self.skips}, "last_phien": self.last_phien}
+                       "lx2": self._loss_x2_triggered, "x2": self._x2_active}, "last_phien": self.last_phien}
         if AB_SAVE_PW:
             _e = _ab_encrypt(self.password)
             if _e:                                          # không mã hoá được (thiếu SUNVIW_SECRET / thư viện cryptography) -> KHÔNG lưu mật khẩu
@@ -13491,12 +13322,6 @@ def ab_boot():
             s.loss_streak, s.win_streak = int(st.get("loss_streak") or 0), int(st.get("win_streak") or 0)
             s.recovery_wins, s.paused = int(st.get("recovery_wins") or 0), bool(st.get("paused"))
             s._is_reduced, s._loss_x2_triggered, s._x2_active = bool(st.get("reduced")), bool(st.get("lx2")), bool(st.get("x2"))
-            s._steps, s._lost, s._fib = int(st.get("steps") or 0), int(st.get("lost") or 0), min(int(st.get("fib") or 0), len(AB_FIB) - 1)
-            s._flip, s._last_base = bool(st.get("flip")), int(st.get("last_base") or s.base_bet)
-            sx = d.get("stats") or {}
-            s.peak = int(sx.get("peak") or s.ledger.balance)
-            s.mdd, s.max_ls, s.max_ws = int(sx.get("mdd") or 0), int(sx.get("max_ls") or 0), int(sx.get("max_ws") or 0)
-            s.max_bet_used, s.skips = int(sx.get("max_bet_used") or 0), int(sx.get("skips") or 0)
             s.last_phien = int(d.get("last_phien") or 0)
             was_alive = bool(d.get("alive"))
             s.stop_reason = d.get("stop_reason") or "stopped"
@@ -13791,7 +13616,7 @@ def tool_autocuoc_ui():
     return resp
 
 
-_AB_ST_ORDER = ("running", "paused", "hold", "target", "trail", "floor", "tp", "sl", "limit", "expired", "nofund", "error", "restart", "wd_stop", "stopped", "ready")
+_AB_ST_ORDER = ("running", "paused", "hold", "target", "expired", "nofund", "error", "restart", "wd_stop", "stopped", "ready")
 
 
 def _ab_groups(own):
@@ -13818,7 +13643,6 @@ def _ab_acc_view(grp, full=False):
         "wr": round(w / (w + l) * 100, 1) if (w + l) else None, "withdrawn": sum(x.ledger.withdrawn for x in grp),
         "wd_count": sum(x.wd_count for x in grp), "has_pw": bool(base.password),
         "shared": {k: base.cfg.get(k) for k in AB_SHARED_KEYS},
-        "peak": max(x.peak for x in grp), "mdd": max(x.mdd for x in grp), "staked": sum(x.ledger.staked for x in grp),
         "tables": {x.table: x.view(full=full) for x in grp},
     }
 
@@ -13927,16 +13751,10 @@ def tool_autocuoc_start():
     s.cfg = cfg
     for x, nc in others:                                     # mục tiêu lãi + tự rút dùng chung: bàn kia nhận luôn
         x.apply_cfg(nc)
-    if b.get("reset") or not s.ledger.rounds:
-        s.peak, s.mdd, s.max_ls, s.max_ws, s.max_bet_used, s.skips = real, 0, 0, 0, 0, 0
     s.reset_state()
     s.hold, s._wd_fails, s._wd_next, s._bal_fail = False, 0, 0.0, 0
-    if real < s.base_bet:
-        return _json({"ok": False, "loi": f"Số dư {real:,} không đủ cho mức cược {s.base_bet:,}"}, 400)
-    if cfg["goal_on"] and real >= cfg["goal_bal"]:
-        return _json({"ok": False, "loi": f"Số dư hiện tại {real:,} đã ≥ mục tiêu số dư {cfg['goal_bal']:,} — đặt mục tiêu cao hơn"}, 400)
-    if cfg["floor_on"] and real - s.base_bet < cfg["floor_bal"]:
-        return _json({"ok": False, "loi": f"Số dư {real:,} trừ 1 ván cược {s.base_bet:,} đã dưới sàn {cfg['floor_bal']:,} — hạ sàn số dư xuống"}, 400)
+    if real < cfg["bet"]:
+        return _json({"ok": False, "loi": f"Số dư {real:,} không đủ cho mức cược {cfg['bet']:,}"}, 400)
     s.start()
     return _json({"ok": True, "id": s.sid})
 
@@ -14034,70 +13852,39 @@ def _ab_mask(s, keep=4):
     return ("•" * max(0, len(s) - keep) + s[-keep:]) if s else ""
 
 
-def ab_shared_lines(cfg):
-    """Các dòng mô tả điều kiện CHUNG của tài khoản (theo số dư ví dùng chung 2 bàn)."""
-    c = cfg or {}
-    gi = lambda k, d=0: int(c.get(k) or d)
-    out = []
-    if c.get("goal_on") and gi("goal_bal") > 0:
-        tail = " → dừng cược"
-        if c.get("goal_wd") or c.get("wd_on"):
-            amt = {"all": "toàn bộ số dư", "fixed": f"{gi('wd_amount'):,}"}.get(c.get("wd_amt_mode"), "toàn bộ lãi")
-            tail = f" → dừng + tự rút {amt} về " + ("Momo" if c.get("wd_kind") == "momo" else "Ngân hàng")
-        out.append(f"Mục tiêu số dư ví {gi('goal_bal'):,}" + tail)
-    if c.get("floor_on") and gi("floor_bal") > 0:
-        out.append(f"Sàn số dư {gi('floor_bal'):,} — không cược ván có thể làm số dư xuống dưới mức này")
-    if c.get("trail_on") and gi("trail_drop") > 0:
-        out.append(f"Chốt lời đuổi: đã lãi mà số dư tụt {gi('trail_drop'):,} so với đỉnh → dừng")
-    return out
-
-
 def ab_strategy(cfg, label="LC MD5"):
-    """Mô tả CHIẾN THUẬT cược RIÊNG của 1 bàn từ cấu hình -> {"ten": tên ngắn, "dong": [các dòng mô tả]} (hồ sơ tài khoản trên trang admin)."""
+    """Mô tả CHIẾN THUẬT cược từ cấu hình -> {"ten": tên ngắn, "dong": [các dòng mô tả]} (hiện ở hồ sơ tài khoản trên trang admin)."""
     c = cfg or {}
     gi = lambda k, d=0: int(c.get(k) or d)
     lm, wm = c.get("loss_mode", "keep"), c.get("win_mode", "keep")
-    act = {"keep": "giữ nguyên mức cược", "reset": "về cược gốc",
-           "x2": f"gấp thếp x{float(c.get('loss_mult') or 2):g}", "recover": "gỡ lỗ (1 ván thắng bù hết lỗ chuỗi + lãi 1 ván gốc)",
-           "fibo": "tăng theo dãy Fibonacci (thắng lùi 2 bậc)"}
-    goc = f"{float(c.get('bet_pct') or 1):g}% số dư" if c.get("bet_mode") == "pct" else f"{gi('bet'):,}"
-    dir_t = {"reverse": " · cược NGƯỢC dự đoán", "flip": f" · tự đảo chiều sau mỗi {gi('flip_streak', 2)} ván thua liên tiếp"}.get(c.get("dir_mode"), "")
-    dong = [f"Cược gốc {goc} / ván — theo dự đoán bàn {label}{dir_t}"]
-    dong.append("Khi THUA → " + act.get(lm, str(lm)))
+    act = {"keep": "giữ nguyên mức cược", "reset": "về cược gốc", "x2": "nhân đôi cược"}
+    dong = [f"Cược gốc {gi('bet'):,} / ván — theo dự đoán bàn {label}"]
+    dong.append("Khi THUA → " + act.get(lm, str(lm)) + (" (gấp thếp / Martingale)" if lm == "x2" else ""))
     if wm == "x2":
         dong.append(f"Khi THẮNG → nhân đôi sau {gi('win_x2_streak', 1)} ván thắng liên tiếp" + (" · giữ x2 tới khi thua" if c.get("win_x2_keep") else " · thắng 1 ván x2 xong về cược gốc"))
     else:
-        dong.append("Khi THẮNG → " + {"keep": "giữ nguyên mức cược", "reset": "về cược gốc"}.get(wm, str(wm)))
-    if gi("max_bet"):
-        dong.append(f"Trần cược {gi('max_bet'):,} → " + ("về cược gốc" if c.get("cap_act") == "reset" else "giữ ở trần"))
-    if gi("max_steps"):
-        dong.append(f"Gấp tối đa {gi('max_steps')} lần, quá thì chấp nhận lỗ về gốc")
+        dong.append("Khi THẮNG → " + act.get(wm, str(wm)))
     if c.get("loss_x2_on"):
         dong.append(f"Thua {gi('loss_x2_streak', 3)} ván liên tiếp → nhân đôi một lần (thắng lại về gốc)")
     if c.get("reduce_on"):
         dong.append(f"Thua {gi('reduce_streak', 3)} ván liên tiếp → giảm cược xuống {gi('reduce_bet'):,}")
     if c.get("pause_on"):
         dong.append(f"Thua {gi('pause_streak', 5)} ván liên tiếp → pause (theo dõi ảo), thắng {gi('resume_wins')} ván liên tiếp thì cược lại")
-    if c.get("form_on"):
-        dong.append(f"Lọc phong độ: {gi('form_n', 10)} ván gần nhất đúng < {gi('form_min')}% → " + ("cược ngược" if c.get("form_act") == "reverse" else "bỏ ván"))
-    if c.get("side_only") in ("TAI", "XIU"):
-        dong.append("Chỉ cược cửa " + ("Tài" if c["side_only"] == "TAI" else "Xỉu"))
-    if c.get("tp_on") and gi("tp"):
-        dong.append(f"Chốt lãi bàn {gi('tp'):,} → dừng bàn")
-    if c.get("sl_on") and gi("sl"):
-        dong.append(f"Cắt lỗ bàn {gi('sl'):,} → dừng bàn")
-    if c.get("sls_on"):
-        dong.append(f"Thua {gi('sls_streak', 8)} ván thật liên tiếp → dừng hẳn bàn")
-    if gi("max_rounds") or gi("time_limit"):
-        dong.append("Giới hạn: " + " · ".join(x for x in ((f"{gi('max_rounds')} ván" if gi("max_rounds") else ""), (f"{gi('time_limit')} phút" if gi("time_limit") else "")) if x))
+    if c.get("target_on") and gi("target") > 0:
+        tail = (" → dừng + tự rút về " + ("Momo" if c.get("wd_kind") == "momo" else "Ngân hàng")) if (c.get("target_wd") or c.get("wd_on")) else " → dừng cược"
+        dong.append(f"Mục tiêu lãi chung (MD5 + Hũ) {gi('target'):,}" + tail)
     dong.append("Số dư về 0 → tự dừng hẳn auto cược")
-    ten = {"x2": "Gấp thếp", "recover": "Gỡ lỗ thông minh", "fibo": "Fibonacci"}.get(lm)
-    if not ten:
-        ten = "Tăng cược khi thắng" if wm == "x2" else "x2 một lần sau chuỗi thua" if c.get("loss_x2_on") else \
-            "Cược gốc, reset theo kết quả" if (lm == "reset" or wm == "reset") else "Cược phẳng"
-    ex = [t for t, on in (("% số dư", c.get("bet_mode") == "pct"), ("trần", gi("max_bet")), ("giảm cược", c.get("reduce_on")), ("pause", c.get("pause_on")),
-                          ("lọc phong độ", c.get("form_on")), ("đảo chiều", c.get("dir_mode") in ("reverse", "flip")),
-                          ("chốt lãi / cắt lỗ", c.get("tp_on") or c.get("sl_on") or c.get("sls_on"))) if on]
+    if lm == "x2":
+        ten = "Gấp thếp (x2 khi thua)"
+    elif wm == "x2":
+        ten = "Tăng cược khi thắng"
+    elif c.get("loss_x2_on"):
+        ten = "x2 một lần sau chuỗi thua"
+    elif lm == "reset" or wm == "reset":
+        ten = "Cược gốc, reset theo kết quả"
+    else:
+        ten = "Cược phẳng"
+    ex = [t for t, on in (("giảm cược", c.get("reduce_on")), ("pause", c.get("pause_on")), ("mục tiêu lãi", c.get("target_on") and gi("target") > 0)) if on]
     if ex:
         ten += " + " + " · ".join(ex)
     return {"ten": ten, "dong": dong}
@@ -14118,8 +13905,7 @@ def _ab_admin_tbl(s):
         "wr": round(L.w / tong * 100, 1) if tong else None,
         "total_bet": int(getattr(L, "staked", 0) or 0), "current_bet": s.current_bet,
         "win_streak": s.win_streak, "loss_streak": s.loss_streak,
-        "ten": st["ten"], "chien_thuat": st["dong"],
-        "peak": s.peak, "mdd": s.mdd, "max_ls": s.max_ls, "max_ws": s.max_ws, "max_bet_used": s.max_bet_used,
+        "ten": st["ten"], "chien_thuat": [x for x in st["dong"] if not x.startswith("Mục tiêu lãi chung")],
         "cfg": {k: v for k, v in s.cfg.items() if k not in AB_SHARED_KEYS},
         "recent": [{k: p.get(k) for k in ("phien", "side", "res", "amount", "pnl", "win", "t", "bal")} for p in list(L.series[-12:])[::-1]],
         "logs": list(s.logs[-20:])[::-1],
@@ -14139,7 +13925,7 @@ def _ab_admin_acc(grp):
             {"table": t, "ban": AB_TABLES[t]["label"], "short": AB_TABLES[t]["short"], "co_phien": False, "status": "none",
              "alive": False, "hold": False, "paused": False, "dang_cuoc": False}
             for t in AB_TABLE_KEYS]
-    mt = " · ".join(ab_shared_lines(base.cfg)) or None
+    mt = next((x for x in ab_strategy(base.cfg, base.tlabel)["dong"] if x.startswith("Mục tiêu lãi chung")), None)
     t0 = [int(x.ledger.t0 or 0) for x in grp if x.ledger.t0]
     return {
         "id": base.sid, "username": base.username, "nick": base.nick or base.username, "owner": base.owner or "",
@@ -14289,8 +14075,8 @@ button{cursor:pointer}
 .pl.md5{--c:var(--md5)}.pl.hu{--c:var(--hu)}
 .pl.running{background:var(--c);border-color:var(--c);color:#04101a;box-shadow:0 0 12px -2px var(--c)}
 .pl.paused,.pl.hold{border:1px dashed var(--c);color:var(--c)}
-.pl.target,.pl.trail,.pl.tp{border-color:var(--vault);color:var(--vault)}
-.pl.nofund,.pl.error,.pl.expired,.pl.restart,.pl.floor,.pl.sl{border-color:var(--dn);color:var(--dn)}
+.pl.target{border-color:var(--vault);color:var(--vault)}
+.pl.nofund,.pl.error,.pl.expired,.pl.restart{border-color:var(--dn);color:var(--dn)}
 .ax{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .add{height:44px;border-radius:13px;border:1.5px dashed var(--line2);background:transparent;color:var(--mut);font-weight:700}
 .add:hover{color:var(--tx);border-color:var(--md5)}
@@ -14322,8 +14108,8 @@ button{cursor:pointer}
 .chip.running::before{animation:ping2 1.6s infinite}
 @keyframes ping2{50%{opacity:.25}}
 .chip.paused,.chip.hold{color:var(--hu);background:var(--hud);border-color:rgba(255,176,32,.4)}
-.chip.target,.chip.trail,.chip.tp{color:var(--vault);background:var(--vaultd);border-color:rgba(182,144,255,.45)}
-.chip.nofund,.chip.error,.chip.expired,.chip.restart,.chip.floor,.chip.sl{color:var(--dn);background:var(--dnd);border-color:rgba(255,93,115,.45)}
+.chip.target{color:var(--vault);background:var(--vaultd);border-color:rgba(182,144,255,.45)}
+.chip.nofund,.chip.error,.chip.expired,.chip.restart{color:var(--dn);background:var(--dnd);border-color:rgba(255,93,115,.45)}
 .figs{display:grid;gap:14px}
 .fig .fl{display:block;color:var(--mut);font-size:12.5px;margin-bottom:2px}
 .fig b{display:block;font-size:30px;font-weight:700;line-height:1.15;word-break:break-all}
@@ -14393,12 +14179,6 @@ button{cursor:pointer}
 .ck input{accent-color:var(--c,var(--md5));width:16px;height:16px}
 .dk-f{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 20px 16px;min-height:38px;margin-top:auto}
 .sv{font-size:12px;color:var(--dim);font-weight:600}.sv.ok{color:var(--up)}.sv.bad{color:var(--dn)}
-.gh2{margin:16px 0 0;padding:9px 0 0;border-top:1px solid var(--line);font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--c,var(--md5))}
-.gh2+.rw{border-top:0}
-.dk-x{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 20px 4px}
-.dk-x div{padding:6px 10px;border-radius:10px;background:rgba(6,10,19,.35);border:1px dashed var(--line);min-width:0}
-.dk-x div>span:first-child{display:block;font-size:10.5px;color:var(--dim);white-space:nowrap}.dk-x b{display:block;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.warnbox{margin:-2px 0 10px;padding:9px 12px;border-radius:11px;background:var(--dnd);border:1px solid rgba(255,93,115,.35);color:#ffb3bf;font-size:12.5px}
 .err{margin:0 20px 12px;padding:9px 13px;border-radius:11px;background:var(--dnd);border:1px solid rgba(255,93,115,.4);color:#ff9aa9;font-size:13px;font-weight:600}
 
 /* ── cầu nối + ví chung ── */
@@ -14480,9 +14260,9 @@ button{cursor:pointer}
   .vg{grid-template-columns:1fr}.ticker{grid-template-columns:1fr}
 }
 @media (max-width:560px){
-  .dk-s,.dk-x{grid-template-columns:1fr 1fr}.mini{grid-template-columns:1fr 1fr 1fr}.fig.net b{font-size:32px}
+  .dk-s{grid-template-columns:1fr 1fr}.mini{grid-template-columns:1fr 1fr 1fr}.fig.net b{font-size:32px}
   .rw{flex-wrap:wrap}.rw .seg{width:100%}.rw .seg button{flex:1}.two{grid-template-columns:1fr}.two .c{grid-column:auto}
-  .login{padding:24px 18px;margin-top:2vh}.dk-h,.dk-s,.dk-a,.dk-c,.dk-f,.dk-x{padding-left:15px;padding-right:15px}.err{margin-left:15px;margin-right:15px}
+  .login{padding:24px 18px;margin-top:2vh}.dk-h,.dk-s,.dk-a,.dk-c,.dk-f{padding-left:15px;padding-right:15px}.err{margin-left:15px;margin-right:15px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -14512,8 +14292,8 @@ const fmtS=n=>(n>0?'+':'')+fmt(n);
 const BASE='/tool/autocuoc/api/';
 const TK=['lcmd5','lchu'];
 const TBL={lcmd5:{s:'MD5',n:'Bàn MD5',c:'md5',sub:'Luật cược riêng của bàn MD5'},lchu:{s:'Hũ',n:'Bàn Hũ',c:'hu',sub:'Luật cược riêng của bàn Hũ'}};
-const SHARED_KEYS=['goal_on','goal_bal','goal_wd','wd_amt_mode','wd_amount','floor_on','floor_bal','trail_on','trail_drop','wd_kind','wd_code','wd_number','wd_name'];
-const STATUS={expired:'Key hết hạn',running:'Đang cược',paused:'Pause · theo dõi ảo',hold:'Tạm dừng',ready:'Sẵn sàng',stopped:'Đã dừng',target:'Đạt mục tiêu số dư',floor:'Chạm sàn số dư',trail:'Chốt lời đuổi',tp:'Chốt lãi bàn',sl:'Cắt lỗ bàn',limit:'Hết giới hạn',nofund:'Hết số dư',wd_stop:'Dừng sau khi rút',error:'Lỗi',restart:'Cần đăng nhập lại'};
+const SHARED_KEYS=['target_on','target','target_wd','wd_kind','wd_code','wd_number','wd_name'];
+const STATUS={expired:'Key hết hạn',running:'Đang cược',paused:'Pause · theo dõi ảo',hold:'Tạm dừng',ready:'Sẵn sàng',stopped:'Đã dừng',target:'Đạt mục tiêu lãi',nofund:'Hết số dư',wd_stop:'Dừng sau khi rút',error:'Lỗi',restart:'Cần đăng nhập lại'};
 /* ── mỗi máy chỉ thấy tài khoản đã đăng nhập trên máy đó (localStorage theo HWID) ── */
 const AB_LS_KEY='ab_accs_'+HWID;
 function lsGetAccs(){try{return JSON.parse(localStorage.getItem(AB_LS_KEY)||'[]')}catch(e){return[]}}
@@ -14567,7 +14347,7 @@ function renderLogin(){
   const key='login|'+PREFILL;if(FORMKEY===key)return;FORMKEY=key;
   $('#main').innerHTML=`<section class="login"><h2>Thêm tài khoản LC79</h2>
     <p class="lead">Đăng nhập một lần. Tài khoản mở thành một tab, chứa cả bàn MD5 và bàn Hũ.</p>
-    <div class="two"><div class="a"><b>Bàn MD5</b>Luật cược riêng</div><div class="b"><b>Bàn Hũ</b>Luật cược riêng</div><div class="c"><b>Mục tiêu số dư, sàn giữ vốn và rút tiền</b>Dùng chung cho cả 2 bàn</div></div>
+    <div class="two"><div class="a"><b>Bàn MD5</b>Luật cược riêng</div><div class="b"><b>Bàn Hũ</b>Luật cược riêng</div><div class="c"><b>Mục tiêu lãi và rút tiền</b>Dùng chung cho cả 2 bàn</div></div>
     <label class="fld"><span>Tên đăng nhập</span><input id="lu" value="${esc(PREFILL)}" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
     <div class="fld"><span>Mật khẩu</span><div class="pwb"><input id="lp" type="password" autocomplete="current-password"><button type="button" class="eye" id="lpe" aria-label="Hiện mật khẩu">${EYE}</button></div></div>
     <button class="btn go" id="lgo" type="button">Đăng nhập</button><div class="msg" id="lmsg"></div></section>`;
@@ -14589,73 +14369,34 @@ const seg=(k,list,val,cls)=>`<div class="seg ${cls||''}" data-k="${k}">${list.ma
 const ni=(k,v,w,ph)=>`<input class="ni" data-k="${k}" inputmode="numeric" value="${esc(v==null?'':v)}" ${ph?`placeholder="${ph}"`:''} ${w?`style="width:${w}px"`:''}>`;
 const rt=(t,d)=>`<div class="rt"><b>${t}</b><small>${d}</small></div>`;
 function deckCfg(c){
-  return `<div class="betbox"><div class="rw" style="border-top:0;padding-top:0">${rt('Cược gốc mỗi ván','Cố định, hoặc theo % số dư ví (tự tăng / giảm theo vốn)')}${seg('bet_mode',[['fixed','Cố định'],['pct','% số dư']],c.bet_mode)}</div>
-    <div data-show="bet_mode=fixed"><div class="money"><input data-k="bet" inputmode="numeric" value="${esc(c.bet)}" aria-label="Cược gốc"><em>đ</em></div>
+  return `<div class="betbox"><div class="rt"><b>Cược gốc mỗi ván</b><small>Mức cược khi chưa có luật nào kích hoạt</small></div>
+    <div class="money"><input data-k="bet" inputmode="numeric" value="${esc(c.bet)}" aria-label="Cược gốc"><em>đ</em></div>
     <div class="qk">${[1000,5000,10000,50000,100000].map(v=>`<button type="button" data-set="bet" data-val="${v}">${v>=1000?(v/1000)+'k':v}</button>`).join('')}</div></div>
-    <div class="sub" data-show="bet_mode=pct">Cược gốc = ${ni('bet_pct',c.bet_pct,64)} % số dư ví · làm tròn xuống 1.000, tối thiểu 1.000, tính lại mỗi lần về gốc</div></div>
-  <div class="gh2">Khi thua / thắng</div>
-  <div class="rw">${rt('Khi thua','Giữ · về gốc · gấp thếp · gỡ lỗ · Fibonacci')}${seg('loss_mode',[['keep','Giữ'],['reset','Về gốc'],['x2','Gấp'],['recover','Gỡ lỗ'],['fibo','Fibo']],c.loss_mode)}</div>
-  <div class="sub" data-show="loss_mode=x2">Mỗi ván thua nhân cược với hệ số ${ni('loss_mult',c.loss_mult,64)} <span class="mut">(2 = x2 cổ điển · ~2.05 để bù hệ số trả 1.98)</span></div>
-  <div class="sub" data-show="loss_mode=recover">Ván kế = cược gốc + tiền thua của chuỗi ÷ (hệ số trả − 1) → thắng 1 ván là gỡ hết lỗ chuỗi và lãi thêm bằng 1 ván gốc. Tăng chậm hơn gấp x2 khi chuỗi thua ngắn.</div>
-  <div class="sub" data-show="loss_mode=fibo">Thua tiến 1 bậc dãy 1-1-2-3-5-8-13… × cược gốc, thắng lùi 2 bậc. Tăng chậm, an toàn hơn gấp thếp.</div>
+  <div class="rw">${rt('Khi thua','Giữ mức, về gốc hoặc nhân đôi')}${seg('loss_mode',[['keep','Giữ'],['reset','Về gốc'],['x2','Nhân đôi']],c.loss_mode)}</div>
   <div class="rw">${rt('Khi thắng','Giữ mức, về gốc hoặc nhân đôi')}${seg('win_mode',[['keep','Giữ'],['reset','Về gốc'],['x2','Nhân đôi']],c.win_mode)}</div>
   <div class="sub" data-show="win_mode=x2">Nhân đôi sau ${ni('win_x2_streak',c.win_x2_streak,60)} ván thắng liên tiếp <label class="ck"><input type="checkbox" data-k="win_x2_keep" ${c.win_x2_keep?'checked':''}> giữ x2 tới khi thua</label></div>
   <div class="rw">${rt('x2 sau chuỗi thua','Nhân đôi một lần, thắng lại về gốc')}${sw('loss_x2_on',c.loss_x2_on)}</div>
   <div class="sub" data-show="loss_x2_on">Sau ${ni('loss_x2_streak',c.loss_x2_streak,60)} ván thua liên tiếp</div>
-  <div class="gh2">Bảo vệ vốn</div>
-  <div class="rw">${rt('Trần cược','Gấp không bao giờ vượt mức này (0 = không giới hạn)')}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ni('max_bet',c.max_bet||'',110,'0')}${seg('cap_act',[['hold','Giữ ở trần'],['reset','Về gốc']],c.cap_act)}</div></div>
-  <div class="rw">${rt('Số lần gấp tối đa','Gấp N lần vẫn thua → chấp nhận lỗ, về gốc (0 = không giới hạn)')}${ni('max_steps',c.max_steps||'',70,'0')}</div>
   <div class="rw">${rt('Giảm cược khi thua dài','Hạ xuống mức thấp hơn, thắng lại về gốc')}${sw('reduce_on',c.reduce_on)}</div>
   <div class="sub" data-show="reduce_on">Sau ${ni('reduce_streak',c.reduce_streak,60)} ván thua, cược ${ni('reduce_bet',c.reduce_bet||'',100,'mức giảm')}</div>
   <div class="rw">${rt('Pause khi thua dài','Ngừng cược nhưng vẫn theo dõi ảo')}${sw('pause_on',c.pause_on)}</div>
-  <div class="sub" data-show="pause_on">Pause sau ${ni('pause_streak',c.pause_streak,60)} ván thua, cược lại khi thắng ${ni('resume_wins',c.resume_wins,60)} ván liên tiếp</div>
-  <div class="gh2">Hướng cược và bộ lọc</div>
-  <div class="rw">${rt('Hướng cược','Theo dự đoán · luôn ngược · tự đảo chiều khi thua chuỗi')}${seg('dir_mode',[['follow','Theo'],['reverse','Ngược'],['flip','Tự đảo']],c.dir_mode)}</div>
-  <div class="sub" data-show="dir_mode=flip">Mỗi khi thua ${ni('flip_streak',c.flip_streak,60)} ván liên tiếp thì đổi chiều (theo ↔ ngược dự đoán)</div>
-  <div class="rw">${rt('Lọc phong độ dự đoán','Dự đoán đang trật nhiều thì bỏ ván hoặc cược ngược')}${sw('form_on',c.form_on)}</div>
-  <div class="sub" data-show="form_on">Trong ${ni('form_n',c.form_n,56)} ván gần nhất, dự đoán đúng dưới ${ni('form_min',c.form_min,56)} % thì ${seg('form_act',[['skip','Bỏ ván'],['reverse','Cược ngược']],c.form_act)}<span class="mut" data-form></span></div>
-  <div class="rw">${rt('Chỉ cược 1 cửa','Ván dự đoán cửa còn lại sẽ bỏ qua')}${seg('side_only',[['both','Cả 2'],['TAI','Tài'],['XIU','Xỉu']],c.side_only)}</div>
-  <div class="gh2">Dừng riêng bàn này</div>
-  <div class="rw">${rt('Chốt lãi bàn','Lãi của bàn này đạt mức → dừng bàn')}${sw('tp_on',c.tp_on)}</div>
-  <div class="sub" data-show="tp_on">Lãi ≥ ${ni('tp',c.tp||'',110,'vd 100000')} đ</div>
-  <div class="rw">${rt('Cắt lỗ bàn','Lỗ của bàn này chạm mức → dừng bàn')}${sw('sl_on',c.sl_on)}</div>
-  <div class="sub" data-show="sl_on">Lỗ ≥ ${ni('sl',c.sl||'',110,'vd 200000')} đ</div>
-  <div class="rw">${rt('Dừng khi thua liên tiếp','Khác pause: dừng hẳn, không tự chạy lại')}${sw('sls_on',c.sls_on)}</div>
-  <div class="sub" data-show="sls_on">Thua ${ni('sls_streak',c.sls_streak,60)} ván thật liên tiếp</div>
-  <div class="rw">${rt('Giới hạn phiên chạy','Dừng sau N ván cược hoặc N phút (0 = tắt)')}<div style="display:flex;gap:6px;align-items:center">${ni('max_rounds',c.max_rounds||'',64,'0')}<span class="mut">ván</span>${ni('time_limit',c.time_limit||'',64,'0')}<span class="mut">phút</span></div></div>
-  <div class="warnbox" data-warn></div>`;
-}
-function riskWarn(box,F){
-  const w=box.querySelector('[data-warn]');if(!w)return;const m=[];
-  if((F.loss_mode==='x2'||F.loss_mode==='recover'||F.loss_mode==='fibo')&&!(+F.max_bet)&&!(+F.max_steps))m.push('Đang gấp cược mà chưa đặt <b>trần cược</b> hoặc <b>số lần gấp tối đa</b> — chuỗi thua dài có thể cháy tài khoản.');
-  if(F.loss_mode==='x2'&&(+F.loss_mult||2)<2.03)m.push('Hệ số trả ~1.98 nên gấp x2 thắng lại chỉ hoà vốn chuỗi, không lãi. Hệ số ≈ 2.05 hoặc chế độ <b>Gỡ lỗ</b> sẽ có lãi.');
-  if(F.win_mode==='x2'&&F.loss_mode!=='keep'&&F.loss_mode!=='reset')m.push('Đang bật Nhân đôi khi thắng — luật gấp khi thua sẽ không chạy (thua là về gốc).');
-  w.innerHTML=m.join('<br>');w.hidden=!m.length;
+  <div class="sub" data-show="pause_on">Pause sau ${ni('pause_streak',c.pause_streak,60)} ván thua, cược lại khi thắng ${ni('resume_wins',c.resume_wins,60)} ván liên tiếp</div>`;
 }
 function vaultCfg(c){
   return `<div class="vg"><div>
-      <div class="rw" style="border-top:0">${rt('Dừng khi số dư đạt','Số dư ví (dùng chung 2 bàn) chạm mức → dừng cả 2 bàn')}${sw('goal_on',c.goal_on)}</div>
-      <div data-show="goal_on"><div class="gl">Mục tiêu số dư ví</div>
-        <div class="money"><input data-k="goal_bal" inputmode="numeric" value="${esc(c.goal_bal||'')}" placeholder="vd 1000000" aria-label="Mục tiêu số dư"><em>đ</em></div>
-        <div class="qk"><button type="button" data-goal="1.1">+10%</button><button type="button" data-goal="1.2">+20%</button><button type="button" data-goal="1.5">+50%</button><button type="button" data-goal="2">x2 vốn</button><button type="button" data-set="goal_bal" data-val="">Xoá</button></div>
-        <div class="hint" id="goal_hint"></div></div>
-      <div class="rw">${rt('Sàn số dư (giữ vốn)','Ván kế mà thua sẽ làm số dư dưới mức này → dừng cả 2 bàn')}${sw('floor_on',c.floor_on)}</div>
-      <div data-show="floor_on"><div class="money"><input data-k="floor_bal" inputmode="numeric" value="${esc(c.floor_bal||'')}" placeholder="vd 300000" aria-label="Sàn số dư"><em>đ</em></div>
-        <div class="qk"><button type="button" data-floor="0.9">−10%</button><button type="button" data-floor="0.8">−20%</button><button type="button" data-floor="0.5">−50%</button></div></div>
-      <div class="rw">${rt('Chốt lời đuổi','Đã có lãi, số dư tụt quá X so với đỉnh cao nhất → dừng, giữ phần lãi')}${sw('trail_on',c.trail_on)}</div>
-      <div data-show="trail_on"><div class="money"><input data-k="trail_drop" inputmode="numeric" value="${esc(c.trail_drop||'')}" placeholder="vd 100000" aria-label="Mức tụt từ đỉnh"><em>đ</em></div></div>
+      <div class="rw" style="border-top:0">${rt('Dừng khi tổng lãi đạt mục tiêu','Cộng lãi/lỗ của MD5 và Hũ, chạm mục tiêu thì dừng cả 2 bàn')}${sw('target_on',c.target_on)}</div>
+      <div data-show="target_on"><div class="gl">Mục tiêu lãi</div>
+        <div class="money"><input data-k="target" inputmode="numeric" value="${esc(c.target||'')}" placeholder="vd 200000" aria-label="Mục tiêu lãi"><em>đ</em></div>
+        <div class="qk">${[100000,200000,500000,1000000].map(v=>`<button type="button" data-add="target" data-val="${v}">+${v>=1e6?(v/1e6)+'tr':(v/1e3)+'k'}</button>`).join('')}<button type="button" data-set="target" data-val="">Xoá</button></div></div>
     </div><div>
-      <div class="rw" data-show="goal_on" style="border-top:0">${rt('Tự rút khi đạt mục tiêu','Dừng xong gửi 1 lệnh rút')}${sw('goal_wd',c.goal_wd)}</div>
-      <div data-show="goal_on,goal_wd"><div class="gl">Số tiền rút</div>
-        ${seg('wd_amt_mode',[['profit','Toàn bộ lãi'],['all','Toàn bộ số dư'],['fixed','Số cố định']],c.wd_amt_mode,'kind')}
-        <div data-show="wd_amt_mode=fixed"><div class="money"><input data-k="wd_amount" inputmode="numeric" value="${esc(c.wd_amount||'')}" placeholder="Số tiền rút" aria-label="Số tiền rút"><em>đ</em></div></div>
-        <div class="gl" style="margin-top:12px">Rút về</div>
+      <div class="rw" data-show="target_on" style="border-top:0">${rt('Tự rút khi đạt mục tiêu','Gửi lệnh rút đúng bằng mức mục tiêu')}${sw('target_wd',c.target_wd)}</div>
+      <div data-show="target_on,target_wd"><div class="gl">Rút về</div>
         ${seg('wd_kind',[['momo','Momo'],['bank','Ngân hàng']],c.wd_kind,'kind')}
         <button type="button" class="btn sm ghost pull" id="wd_pull">Lấy tài khoản đã liên kết từ LC79</button>
         <div id="wd_list" class="wlist"></div>
         <input class="fi" data-k="wd_number" id="f_wd_number" placeholder="${c.wd_kind==='bank'?'Số tài khoản':'SĐT Momo'}" value="${esc(c.wd_number)}" inputmode="numeric">
         <input class="fi" data-k="wd_name" placeholder="Tên chủ tài khoản (tuỳ chọn)" value="${esc(c.wd_name)}">
-        <div class="hint">Gửi đúng 1 lệnh, không làm tròn hay chia nhỏ. Hạn mức do LC79 quyết định.</div></div>
+        <div class="hint">Tool gửi đúng số tiền bằng mục tiêu, không làm tròn hay chia nhỏ. Hạn mức do LC79 quyết định.</div></div>
     </div></div>
     <div style="padding:0 22px 6px"><div class="wsum" id="wd_sum"></div></div>`;
 }
@@ -14678,14 +14419,11 @@ function bindBox(box,scope){
       showRules(box,scope);dirty(scope);return}
     const st=e.target.closest('[data-set]');
     if(st&&box.contains(st)){const k=st.dataset.set;F()[k]=st.dataset.val;const i=box.querySelector('input[data-k="'+k+'"]');if(i)i.value=st.dataset.val;dirty(scope);return}
-    const gq=e.target.closest('[data-goal],[data-floor]');
-    if(gq&&box.contains(gq)){const a=S&&S.selected;const bal=a?a.balance:0;if(!bal)return;const k=gq.dataset.goal?'goal_bal':'floor_bal';const v=String(Math.round(bal*(+(gq.dataset.goal||gq.dataset.floor))/1000)*1000);
-      F()[k]=v;const i=box.querySelector('input[data-k="'+k+'"]');if(i)i.value=v;dirty(scope);return}
     const ad=e.target.closest('[data-add]');
     if(ad&&box.contains(ad)){const k=ad.dataset.add;F()[k]=String((+F()[k]||0)+(+ad.dataset.val));const i=box.querySelector('input[data-k="'+k+'"]');if(i)i.value=F()[k];dirty(scope);return}
     if(e.target.closest('#wd_pull'))pullWallets();
   };
-  showRules(box,scope);if(scope!=='shared')riskWarn(box,FM[scope]);
+  showRules(box,scope);
 }
 async function pullWallets(){
   const a=S&&S.selected;if(!a)return;const F=FM.shared,l=$('#wd_list');l.innerHTML='<span class="mut">Đang lấy…</span>';
@@ -14697,7 +14435,7 @@ async function pullWallets(){
     $('#cfg_shared').querySelector('input[data-k="wd_number"]').value=w.number;$('#cfg_shared').querySelector('input[data-k="wd_name"]').value=w.name||'';
     l.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));dirty('shared')});
 }
-function setSv(scope,t,cls){if(scope!=='shared'){const b=$('#cfg_'+scope);if(b)riskWarn(b,FM[scope])}const e=$('#sv_'+scope);if(e){e.textContent=t;e.className='sv '+(cls||'')}}
+function setSv(scope,t,cls){const e=$('#sv_'+scope);if(e){e.textContent=t;e.className='sv '+(cls||'')}}
 function dirty(scope){
   if(scope==='shared')sumVault();
   clearTimeout(ST[scope]);setSv(scope,'Đang lưu…');
@@ -14711,15 +14449,11 @@ async function saveScope(scope){
   else{setSv(scope,'Chưa lưu','bad');if(e){e.textContent=j.loi||'Cấu hình chưa hợp lệ';e.hidden=false}}
 }
 function sumVault(){
-  const e=$('#wd_sum');if(!e)return;const F=FM.shared,a=S&&S.selected,bal=a?a.balance:0;const parts=[];
-  const gh=$('#goal_hint');if(gh)gh.textContent=(+F.goal_bal&&bal)?('Số dư hiện tại '+fmt(bal)+' · còn thiếu '+fmt(Math.max(0,+F.goal_bal-bal))+(+F.goal_bal<=bal?' — mục tiêu phải LỚN HƠN số dư hiện tại':'')):'';
-  if(F.goal_on){const t=+F.goal_bal?fmt(+F.goal_bal):'…';
-    let w='';if(F.goal_wd){const amt=F.wd_amt_mode==='all'?'toàn bộ số dư':F.wd_amt_mode==='fixed'?('<b>'+(+F.wd_amount?fmt(+F.wd_amount):'…')+'</b>'):'toàn bộ lãi tool tạo ra';
-      const to=F.wd_number?((F.wd_kind==='bank'?(F.wd_code&&F.wd_code!=='MOMO'?F.wd_code.toUpperCase()+' ':'Ngân hàng '):'Momo ')+esc(F.wd_number)):'<i>chưa chọn nơi nhận</i>';w=', rút '+amt+' về <b>'+to+'</b>'}
-    parts.push('Số dư ví ≥ <b>'+t+'</b> → dừng cả 2 bàn'+w+'.')}
-  if(F.floor_on)parts.push('Không cược ván nào mà thua sẽ làm số dư xuống dưới <b>'+(+F.floor_bal?fmt(+F.floor_bal):'…')+'</b>.');
-  if(F.trail_on)parts.push('Đã có lãi mà số dư tụt <b>'+(+F.trail_drop?fmt(+F.trail_drop):'…')+'</b> so với đỉnh → dừng giữ lãi.');
-  e.innerHTML=parts.length?parts.join('<br>'):'Chưa bật mốc dừng chung nào. Hai bàn chạy cho tới khi bạn dừng, chạm điều kiện riêng của bàn hoặc hết số dư.';
+  const e=$('#wd_sum');if(!e)return;const F=FM.shared,t=+F.target?fmt(+F.target):'…';
+  if(!F.target_on){e.innerHTML='Mục tiêu lãi đang tắt. Hai bàn chạy cho tới khi bạn dừng hoặc hết số dư.';return}
+  if(!F.target_wd){e.innerHTML='Khi tổng lãi MD5 + Hũ ≥ <b>'+t+'</b> → dừng cả 2 bàn.';return}
+  const to=F.wd_number?((F.wd_kind==='bank'?(F.wd_code&&F.wd_code!=='MOMO'?F.wd_code.toUpperCase()+' ':'Ngân hàng '):'Momo ')+esc(F.wd_number)):'<i>chưa chọn nơi nhận</i>';
+  e.innerHTML='Khi tổng lãi MD5 + Hũ ≥ <b>'+t+'</b> → dừng cả 2 bàn, gửi lệnh rút <b>'+t+'</b> về <b>'+to+'</b>.';
 }
 
 /* ── màn hình 1 tài khoản (1 tab = cả 2 bàn) ── */
@@ -14730,7 +14464,6 @@ function deckHTML(tk){
   return `<section class="deck ${t.c}" id="deck_${tk}">
     <header class="dk-h"><div class="dk-t"><i>${t.s}</i><div><h3>${t.n}</h3><small>${t.sub}</small></div></div><span class="chip" id="dc_${tk}"></span></header>
     <div class="dk-s" id="ds_${tk}"></div>
-    <div class="dk-x" id="dx_${tk}"></div>
     <div class="dk-a" id="da_${tk}"></div>
     <div class="dk-c" id="cfg_${tk}"></div>
     <div class="err" id="err_${tk}" hidden></div>
@@ -14761,7 +14494,7 @@ function renderAccount(a){
     <div class="decks">${TK.map(deckHTML).join('')}</div>
     <div class="bridge"><i class="arm l"></i><i class="arm r"></i><i class="stem"></i><span class="tag">Dùng chung</span></div>
     <section class="vault" id="vault">
-      <div class="vt"><div><h3>Mục tiêu số dư, giữ vốn và rút tiền</h3><small>Theo số dư ví dùng chung — một cấu hình cho cả MD5 và Hũ</small></div><span class="vbadge">Dùng chung 2 bàn</span></div>
+      <div class="vt"><div><h3>Mục tiêu lãi và rút tiền</h3><small>Một cấu hình cho cả MD5 và Hũ</small></div><span class="vbadge">Dùng chung 2 bàn</span></div>
       <div class="prog"><div class="pbar"><i id="vp_bar"></i></div><div class="ptx"><span id="vp_l"></span><span id="vp_r"></span></div></div>
       <div id="cfg_shared"></div>
       <div class="err" id="err_shared" hidden style="margin-top:6px"></div>
@@ -14794,7 +14527,7 @@ function paintAccount(a){
   $('#h_sub').textContent=a.username;
   $('#h_bal').textContent=fmt(a.balance);
   const n=$('#h_net');n.className='num '+(a.net>0?'up':a.net<0?'dn':'');n.innerHTML=fmtS(a.net)+'<small>đ</small>';
-  setHTML('#h_mini',`<div><span>Thắng / Thua</span><b><span class="up">${a.w}</span> / <span class="dn">${a.l}</span></b></div><div><span>Tỉ lệ thắng</span><b>${a.wr==null?'—':a.wr+'%'}</b></div><div><span>Đã rút</span><b>${fmt(a.withdrawn)}</b></div><div><span>Đỉnh số dư</span><b>${fmt(a.peak)}</b></div><div><span>Sụt tối đa</span><b class="${a.mdd?'dn':''}">${a.mdd?'−'+fmt(a.mdd):'0'}</b></div><div><span>Tổng đã cược</span><b>${fmt(a.staked)}</b></div>`);
+  setHTML('#h_mini',`<div><span>Thắng / Thua</span><b><span class="up">${a.w}</span> / <span class="dn">${a.l}</span></b></div><div><span>Tỉ lệ thắng</span><b>${a.wr==null?'—':a.wr+'%'}</b></div><div><span>Đã rút</span><b>${fmt(a.withdrawn)}</b></div>`);
   /* nút điều khiển cả tài khoản */
   const run=TK.filter(k=>T[k].alive),idle=TK.filter(k=>!T[k].alive);
   const anyHeld=run.some(k=>T[k].hold),anyFree=run.some(k=>!T[k].hold);
@@ -14810,21 +14543,17 @@ function paintAccount(a){
   TK.forEach(k=>{
     const t=T[k],c=$('#dc_'+k);c.className='chip '+t.status;c.textContent=STATUS[t.status]||t.status;
     const st=t.win_streak?('thắng '+t.win_streak):t.loss_streak?('thua '+t.loss_streak):'—';
-    const note=(t.flip?'đang cược ngược · ':'')+(t.x2_active?'đang x2':t.reduced?'đang giảm':t.steps?('gấp bậc '+t.steps):t.paused?'pause':'gốc '+fmt(t.base_bet));
-    const fm=t.form||{},rt2=s=>s?(s>=3600?Math.floor(s/3600)+'h'+String(Math.floor(s%3600/60)).padStart(2,'0'):Math.floor(s/60)+'p'):'—';
-    setHTML('#dx_'+k,`<div><span>Phong độ dự đoán</span><b class="${fm.pct==null?'':fm.pct>=55?'up':fm.pct<45?'dn':''}">${fm.n?fm.ok+'/'+fm.n+' ('+fm.pct+'%)':'—'}</b></div><div><span>Thua dài nhất</span><b>${t.max_ls||0} ván</b></div><div><span>Cược lớn nhất</span><b>${fmt(t.max_bet_used)}</b></div><div><span>${t.alive?'Đã chạy':'ROI'}</span><b>${t.alive?(t.run_rounds+' ván · '+rt2(t.run_s)):(t.roi==null?'—':(t.roi>0?'+':'')+t.roi+'%')}</b></div>`);
-    const fe=document.querySelector('#cfg_'+k+' [data-form]');if(fe)fe.textContent=fm.n?(' · hiện '+fm.ok+'/'+fm.n+' đúng'):'';
-    setHTML('#ds_'+k,`<div><span>Lãi / lỗ bàn</span><b class="${t.net>0?'up':t.net<0?'dn':''}">${fmtS(t.net)}</b></div><div><span>Thắng / Thua</span><b><span class="up">${t.w}</span> / <span class="dn">${t.l}</span></b></div><div><span>Cược ván kế${t.steps?' · bậc '+t.steps:''}${t.flip?' · ngược':''}</span><b title="${note}">${fmt(t.bet)}</b></div><div><span>Chuỗi</span><b>${st}</b></div>`);
+    const note=t.x2_active?'đang x2':t.reduced?'đang giảm':t.paused?'pause':'gốc '+fmt(t.base_bet);
+    setHTML('#ds_'+k,`<div><span>Lãi / lỗ bàn</span><b class="${t.net>0?'up':t.net<0?'dn':''}">${fmtS(t.net)}</b></div><div><span>Thắng / Thua</span><b><span class="up">${t.w}</span> / <span class="dn">${t.l}</span></b></div><div><span>Cược ván kế</span><b title="${note}">${fmt(t.bet)}</b></div><div><span>Chuỗi</span><b>${st}</b></div>`);
     let h='';
     if(t.alive){h+=t.hold?`<button class="btn sm go" data-a="unhold" data-t="${k}">Tiếp tục</button>`:`<button class="btn sm warn" data-a="hold" data-t="${k}">Tạm dừng</button>`;h+=`<button class="btn sm stop" data-a="stop" data-t="${k}">Dừng bàn ${TBL[k].s}</button>`}
     else{h+=`<button class="btn sm go" data-a="start" data-t="${k}" data-r="1">Chạy bàn ${TBL[k].s}</button>`;if(t.rounds)h+=`<button class="btn sm" data-a="start" data-t="${k}" data-r="0">Chạy tiếp</button>`}
     const da=$('#da_'+k);if(da.dataset.h!==h){da.dataset.h=h;da.innerHTML=h;da.querySelectorAll('button').forEach(b=>b.onclick=()=>doAct(b.dataset.a,b.dataset.r,b.dataset.t))}
   });
   /* tiến độ mục tiêu chung */
-  const sh=a.shared||{},tg=+sh.goal_bal||0,b0=a.start_bal||0;
-  if(sh.goal_on&&tg>0){const span=Math.max(tg-b0,1),p=Math.max(0,Math.min(100,(a.balance-b0)/span*100));$('#vp_bar').style.width=p+'%';$('#vp_l').textContent='Số dư '+fmt(a.balance)+' / mục tiêu '+fmt(tg)+(sh.floor_on&&+sh.floor_bal?' · sàn '+fmt(+sh.floor_bal):'');$('#vp_r').textContent=(a.status==='target'?'Đã đạt mục tiêu':Math.round(p)+'% · còn '+fmt(Math.max(0,tg-a.balance)))}
-  else{$('#vp_bar').style.width='0%';$('#vp_l').textContent='Chưa đặt mục tiêu số dư'+(sh.floor_on&&+sh.floor_bal?' · sàn '+fmt(+sh.floor_bal):'');$('#vp_r').textContent=''}
-  sumVault();
+  const sh=a.shared||{},tg=+sh.target||0;
+  if(sh.target_on&&tg>0){const p=Math.max(0,Math.min(100,a.net/tg*100));$('#vp_bar').style.width=p+'%';$('#vp_l').textContent='Tổng lãi '+fmtS(a.net)+' / '+fmt(tg);$('#vp_r').textContent=(a.status==='target'?'Đã đạt mục tiêu':Math.round(p)+'% · còn '+fmt(Math.max(0,tg-a.net)))}
+  else{$('#vp_bar').style.width='0%';$('#vp_l').textContent='Chưa đặt mục tiêu lãi';$('#vp_r').textContent=''}
   window.__a=a;paintSegs();drawChart();paintList();
 }
 async function doAct(act,r,tk){
