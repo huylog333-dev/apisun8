@@ -11745,9 +11745,13 @@ _AB_AT_DEFAULT = ["ef1824c574ee1af6051d14ba998ceb9d", "4ae3141f18b0b121291eac1dd
 AB_AT_TOKENS = [t.strip() for t in os.environ.get("AUTOBET_AT_TOKENS", "").split(",") if t.strip()] or _AB_AT_DEFAULT
 _ab_at = {"v": AB_AT_TOKENS[0]}
 AB_MOMO_AMOUNTS = [100_000, 200_000, 300_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000]
-AB_MOMO_MIN, AB_MOMO_MAX = 200_000, 1_000_000
+AB_MOMO_MIN, AB_MOMO_MAX = 200_000, 10_000_000   # hạn mức MỖI LỆNH của LC79 (khớp lc79_rut_tien.py: 200.000 – 10.000.000). Trước đây để max 1.000.000 -> rút "toàn bộ số dư" > 1tr bị chặn
 AB_BANK_AMOUNTS = list(AB_MOMO_AMOUNTS)   # chưa rõ mệnh giá ngân hàng thật của LC79 -> để giống Momo cho an toàn
-AB_BANK_MIN, AB_BANK_MAX = 200_000, 1_000_000
+AB_BANK_MIN, AB_BANK_MAX = 200_000, 10_000_000
+AB_CASHOUT_URL = {"momo": "https://gameapi.tele68.com/v1/payment-app/cash-out/momo",     # ĐÚNG 2 endpoint web LC79 dùng (trước đây thử bừa 4 URL, Momo cũng bị gửi vào cash-out/bank)
+                  "bank": "https://gameapi.tele68.com/v1/payment-app/cash-out/bank"}
+AB_MIN_STAKE = _env_num("AUTOBET_MIN_STAKE", 1000, int)   # mức cược tối thiểu của LC79: đoạn «rút xong cược tiếp» coi số dư còn dưới mức này là đã hết
+_ab_acc_at = {}                           # username (thường) -> accessToken RIÊNG của tài khoản đó (lấy lúc đăng nhập). Lệnh rút / lấy ví PHẢI dùng token này, không dùng token mặc định ở trên
 AB_WD_COOLDOWN = 60                       # rút lỗi -> chờ N giây mới thử lại
 AB_WD_MAX_FAILS = 3                       # lỗi liên tiếp N lần -> tự tắt auto rút
 
@@ -11799,6 +11803,8 @@ def ab_login(username, password):
                 nick = g.get("nickName") or g.get("username") or username
     except Exception:  # noqa: BLE001
         pass
+    if access_token:
+        _ab_acc_at[_ab_ukey(username)] = access_token       # dùng cho lệnh rút + lấy ví (tham số `at` phải là token CỦA tài khoản này)
     full = {"username": username, "password": password, "nickName": nick,
             "accessToken": access_token, "isLogin": bool(access_token), "money": 0}
     bodies = ([{"nickName": nick, "accessToken": access_token}] if access_token else []) + [full]   # web LC79 hiện chỉ gửi nickName + accessToken
@@ -12607,13 +12613,18 @@ def _ab_snap(amount, valid, mx):
     return max(ok) if ok else 0
 
 
-def ab_wallets(jwt, wtype="bank"):
-    """STK / ví đã liên kết: GET payment-app/wallet-used?type=bank|momo -> list dict {type, wallet_number, wallet_name, id}."""
+def ab_wallets(jwt, wtype="bank", at=""):
+    """STK / ví đã liên kết: GET payment-app/wallet-used?type=bank|momo -> list dict {type, wallet_number, wallet_name, id}.
+    `at` = accessToken của CHÍNH tài khoản (ưu tiên); không có thì mới thử token mặc định."""
     if not jwt:
         return []
-    for at in [_ab_at["v"]] + [t for t in AB_AT_TOKENS if t != _ab_at["v"]]:
+    cands = []
+    for t in ([at] if at else []) + [_ab_at["v"]] + list(AB_AT_TOKENS):
+        if t and t not in cands:
+            cands.append(t)
+    for t in cands:
         try:
-            st, d, _ = _ab_req("GET", "https://gameapi.tele68.com/v1/payment-app/wallet-used", {**AB_P, "type": wtype, "at": at}, jwt=jwt, timeout=10)
+            st, d, _ = _ab_req("GET", "https://gameapi.tele68.com/v1/payment-app/wallet-used", {**AB_P, "type": wtype, "at": t}, jwt=jwt, timeout=10)
         except Exception:  # noqa: BLE001
             continue
         if st != 200:
@@ -12621,73 +12632,73 @@ def ab_wallets(jwt, wtype="bank"):
         if isinstance(d, dict):
             d = d.get("data") or []
         if isinstance(d, list):
-            _ab_at["v"] = at
+            if t != at:
+                _ab_at["v"] = t
             return [w for w in d if isinstance(w, dict)]
     return []
 
 
-def _ab_wd_schemas(kind, code, number, name, amount):
-    """Các dạng payload thử lần lượt (server báo -1111 / 400 thì thử dạng kế)."""
-    if kind == "bank":
-        c_lo, c_up = (code or "").lower(), (code or "").upper()
-    else:
-        c_lo, c_up = "momo", "MOMO"
-    wallet_style = {"type": c_lo, "wallet_number": number, "wallet_name": name, "amount": amount}
-    sch = [
-        {"bank_code": c_up, "bank_number": number, "bank_name": name, "amount": amount},
-        wallet_style,
-        {"type": c_up, "account_number": number, "account_name": name, "amount": amount},
-        {"bank_type": c_up, "bank_account": number, "account_name": name, "amount": amount},
-        {"bank_code": c_up, "phone": number, "name": name, "amount": amount},
-        {"bankCode": c_up, "bankNumber": number, "bankName": name, "amount": amount},
-        {"bank_code": c_up, "card_number": number, "card_name": name, "amount": amount},
-        {"bank": {"code": c_up, "number": number, "name": name}, "amount": amount},
-    ]
-    if kind == "bank":
-        sch.remove(wallet_style)
-        sch.insert(0, wallet_style)
-        sch.insert(1, {"bank_code": c_lo, "bank_number": number, "bank_name": name, "amount": amount})
-    else:
-        sch.append({"bank_code": c_up, "bank_number": number, "bank_name": name, "amount": amount // 1000})
-    return sch
+def _ab_wd_classify(st, resp):
+    """Phân loại phản hồi lệnh rút: 'ok' | 'fail' | 'auth' | 'unknown'.
+    LC79 báo lỗi nghiệp vụ bằng HTTP 200/201 + {"code": -1, "message": ...} nên KHÔNG tin mã HTTP."""
+    if st in (401, 403):
+        return "auth"
+    if isinstance(resp, dict):
+        c = resp.get("code")
+        if c == 0 or resp.get("success") is True or resp.get("status") in ("success", "SUCCESS"):
+            return "ok"
+        if c is not None or resp.get("success") is False or resp.get("error"):
+            return "fail"
+    return "unknown"
 
 
-def ab_withdraw(jwt, amount, kind, code, number, name=""):
-    """Rút tiền (kind = 'momo' | 'bank'): nhiều URL × nhiều payload. Trả (ok, message, resp)."""
+def ab_withdraw(jwt, amount, kind, code, number, name="", at=""):
+    """Gửi ĐÚNG 1 lệnh rút (kind = 'momo' | 'bank') — cùng cách với lc79_rut_tien.py (bản rút được).
+      momo: POST cash-out/momo  {number, amount, otp:""}
+      bank: POST cash-out/bank  {type: <mã NH>, number, name, amount, otp:""}
+      query: cp/cl/pf + at = accessToken CỦA TÀI KHOẢN.
+    KHÔNG tự gửi lại khi lỗi (tránh rút trùng). Trả (ok, message, info) — info["state"]:
+      ok      LC79 nhận lệnh
+      fail    LC79 từ chối (số dư / hạn mức / sai tài khoản nhận ...) — thử lại cũng vậy
+      auth    JWT / accessToken bị từ chối — CHƯA rút, đăng nhập lại rồi gửi lại được
+      net     mất kết nối khi gửi — KHÔNG rõ lệnh đã tới LC79 chưa (đối chiếu số dư, đừng gửi lại)
+      unknown phản hồi không rõ ràng — như net"""
+    kind = "bank" if kind == "bank" else "momo"
     _, mn, mx = _ab_wd_limits(kind)
+    number = str(number or "").strip()
+    amount = int(amount or 0)
     if not jwt or amount <= 0 or not number:
-        return False, "Thiếu thông tin", {}
+        return False, "Thiếu thông tin (token / số tiền / số tài khoản nhận)", {"state": "fail"}
     if amount < mn:
-        return False, f"Số tiền tối thiểu: {mn:,}", {}
+        return False, f"Số tiền tối thiểu mỗi lệnh: {mn:,}", {"state": "fail"}
     if amount > mx:
-        return False, f"Số tiền tối đa/lần: {mx:,}", {}
-    urls = ["https://gameapi.tele68.com/v1/payment-app/cash-out/bank",
-            "https://gameapi.tele68.com/v1/payment-app/withdraw",
-            "https://wlb.tele68.com/v1/lobby/payment/withdraw",
-            "https://wlb.tele68.com/v1/lobby/cash-out"]
-    schemas = _ab_wd_schemas(kind, code, number, name, amount)
-    last_msg, last_resp = "Tất cả URL + schema đều fail", {}
-    for url in urls:
-        for payload in schemas:
-            try:
-                st, resp, raw = _ab_req("POST", url, {**AB_P, "at": _ab_at["v"]}, jwt=jwt, body=payload, timeout=20)
-            except Exception:  # noqa: BLE001
-                continue
-            resp = resp if isinstance(resp, dict) else {}
-            code_r = resp.get("code", -1)
-            msg = resp.get("message") or resp.get("msg") or raw[:100]
-            last_msg, last_resp = msg, resp
-            if code_r == -1111:                    # sai payload -> thử schema kế
-                continue
-            if st == 404:                          # endpoint sai -> bỏ URL này
-                break
-            if st in (200, 201):
-                if code_r == 0 or resp.get("success") is True:
-                    return True, msg, resp
-                return False, f"API từ chối (code={code_r}): {msg}", resp     # lỗi nghiệp vụ -> dừng hẳn
-            if st in (401, 403):
-                return False, "JWT hết hạn", resp
-    return False, str(last_msg), last_resp
+        return False, f"Số tiền tối đa mỗi lệnh: {mx:,}", {"state": "fail"}
+    if not at:
+        return False, "Thiếu accessToken của tài khoản (cần đăng nhập lại)", {"state": "auth"}
+    if kind == "momo":
+        body = {"number": number, "amount": amount, "otp": ""}
+    else:
+        bank = str(code or "").strip().upper()
+        if not bank or bank == "MOMO":
+            return False, "Thiếu mã ngân hàng (bấm «Lấy tài khoản đã liên kết từ LC79» để chọn)", {"state": "fail"}
+        body = {"type": bank, "number": number, "name": str(name or ""), "amount": amount, "otp": ""}
+    try:
+        st, resp, raw = _ab_req("POST", AB_CASHOUT_URL[kind], {**AB_P, "at": at}, jwt=jwt, body=body, timeout=30)
+    except Exception as e:  # noqa: BLE001
+        return False, f"Mất kết nối khi gửi lệnh ({type(e).__name__})", {"state": "net"}
+    msg = ""
+    if isinstance(resp, dict):
+        msg = str(resp.get("message") or resp.get("msg") or "")
+    msg = msg or (raw or "")[:200]
+    state = _ab_wd_classify(st, resp)
+    info = {"state": state, "http": st, "resp": resp if isinstance(resp, dict) else {}}
+    if state == "ok":
+        return True, msg or "Đã gửi lệnh rút", info
+    if state == "auth":
+        return False, "JWT / accessToken hết hạn", info
+    if state == "fail":
+        return False, f"LC79 từ chối: {msg}", info
+    return False, f"Phản hồi không rõ ràng (HTTP {st}: {msg[:120]})", info
 
 
 # ── cấu hình mặc định + kiểm tra đầu vào ──
@@ -12716,6 +12727,7 @@ AB_CFG_DEFAULT = {
     # ── CHUNG CẢ TÀI KHOẢN (MD5 + Hũ dùng chung 1 ví) ──
     "goal_on": False, "goal_bal": 0,                   # DỪNG KHI SỐ DƯ VÍ ĐẠT goal_bal (đối soát ví thật trước khi dừng) -> dừng cả 2 bàn
     "goal_wd": False,                                  # True = đạt mục tiêu số dư -> dừng + tự rút
+    "wd_continue": False,                              # True = RÚT XONG thì cược tiếp phần số dư còn lại; giai đoạn này bỏ mọi mốc dừng, CHỈ dừng khi số dư về 0
     "wd_amt_mode": "profit", "wd_amount": 0,           # số tiền rút: "profit" toàn bộ lãi tool tạo ra · "all" toàn bộ số dư · "fixed" đúng wd_amount
     "floor_on": False, "floor_bal": 0,                 # SÀN SỐ DƯ: ván kế mà thua sẽ làm số dư < floor_bal -> dừng cả 2 bàn (giữ lại vốn)
     "trail_on": False, "trail_drop": 0,                # CHỐT LỜI ĐUỔI: đã có lãi, số dư tụt ≥ trail_drop so với đỉnh cao nhất -> dừng cả 2 bàn
@@ -12753,7 +12765,7 @@ def _ab_float(v, lo, hi):
 
 
 _AB_BOOLS = ("loss_x2_on", "win_x2_keep", "reduce_on", "pause_on", "form_on", "tp_on", "sl_on", "sls_on",
-             "goal_on", "goal_wd", "floor_on", "trail_on", "flip_back_on")
+             "goal_on", "goal_wd", "floor_on", "trail_on", "flip_back_on", "wd_continue")
 _AB_INTS = (("bet", 1), ("loss_x2_streak", 1), ("win_x2_streak", 1), ("reduce_streak", 1), ("reduce_bet", 0),
             ("pause_streak", 1), ("resume_wins", 0), ("max_bet", 0), ("max_steps", 0), ("flip_streak", 1), ("flip_rounds", 1),
             ("form_n", 1), ("form_min", 0), ("tp", 0), ("sl", 0), ("sls_streak", 1), ("max_rounds", 0), ("time_limit", 0),
@@ -12833,7 +12845,7 @@ def ab_clean_cfg(raw, old=None):
 #   1 tài khoản = 1 tab, 2 bàn (MD5 + Hũ). Mỗi bàn có luật cược RIÊNG, còn các điều kiện theo SỐ DƯ VÍ (ví dùng chung 2 bàn) là CHUNG:
 #   mục tiêu số dư (+ tự rút) · sàn số dư · chốt lời đuổi. Chạm 1 trong các mốc này -> dừng cả 2 bàn.
 AB_SHARED_KEYS = ("goal_on", "goal_bal", "goal_wd", "wd_amt_mode", "wd_amount", "floor_on", "floor_bal", "trail_on", "trail_drop",
-                  "wd_on", "wd_kind", "wd_code", "wd_number", "wd_name")
+                  "wd_on", "wd_continue", "wd_kind", "wd_code", "wd_number", "wd_name")
 
 
 def ab_split_cfg(raw):
@@ -13015,6 +13027,7 @@ class AbSession:
         self._wd_next = 0.0
         self._bal_fail = 0
         self._fin_done = False             # đã chốt mục tiêu lãi chung (dừng cả 2 bàn + rút) — chống chạy lặp
+        self._run_to_zero = False          # đoạn «rút xong cược tiếp»: bỏ mọi mốc dừng (mục tiêu / sàn / chốt lời đuổi / chốt lãi · cắt lỗ · giới hạn ván · giờ), CHỈ dừng khi số dư về 0
         self._grp_stop = None              # (lý do, thông báo): bàn này sẽ tự dừng ngay khi ván THẬT đang chờ có kết quả
         self._sync_lk = threading.Lock()   # tuần tự hoá các lần quét số dư (không 2 lần chạy chồng nhau)
         self._login_money = None           # số dư lấy từ lần đăng nhập lại gần nhất (dự phòng khi API số dư không đọc được)
@@ -13220,7 +13233,7 @@ class AbSession:
     def hit_target(self):
         """Đạt MỤC TIÊU SỐ DƯ chung: số dư ví (chưa tính tiền đang treo ở ván chờ — thận trọng) ≥ goal_bal."""
         c = self.cfg
-        return (not self._fin_done) and c.get("goal_on") and c.get("goal_bal", 0) > 0 and self.ledger.balance >= c["goal_bal"]
+        return (not self._fin_done) and (not self._run_to_zero) and c.get("goal_on") and c.get("goal_bal", 0) > 0 and self.ledger.balance >= c["goal_bal"]
 
     def _peak_update(self):
         """Cập nhật đỉnh số dư + sụt giảm tối đa (chỉ khi cả tài khoản không còn ván thật đang treo)."""
@@ -13236,7 +13249,7 @@ class AbSession:
     def trail_hit(self):
         """Chốt lời đuổi: đã từng lãi (đỉnh > số dư lúc chạy) và số dư tụt ≥ trail_drop so với đỉnh."""
         c = self.cfg
-        if self._fin_done or not c.get("trail_on") or c.get("trail_drop", 0) <= 0 or self.group_open():
+        if self._fin_done or self._run_to_zero or not c.get("trail_on") or c.get("trail_drop", 0) <= 0 or self.group_open():
             return False
         return self.peak > self.ledger.start_bal and self.peak - self.ledger.balance >= c["trail_drop"]
 
@@ -13270,12 +13283,13 @@ class AbSession:
                 self.current_bet = newcfg["max_bet"]
 
     # ── vòng đời ──
-    def start(self):
+    def start(self, run_to_zero=False):
         with _ab_lock:
             if self.alive:
                 return
             self.alive = True
             self.stop_reason = "running"
+            self._run_to_zero = bool(run_to_zero)                          # bấm chạy tay -> False (mốc dừng bình thường); chỉ _resume_to_zero / khởi động lại giữa đoạn «cược tiếp» mới truyền True
             self._fin_done, self._grp_stop = False, None
             self._t_start, self._r0, self._skip_note = time.time(), self.ledger.rounds, None
             self.peak = max(self.ledger.balance, max([x.peak for x in _ab_siblings(self) if x.alive] or [0]))
@@ -13309,15 +13323,17 @@ class AbSession:
         o = self.open
         if o and o.get("entry") is not None:
             return False
-        if self.ledger.balance > 0:
+        if self.ledger.balance >= (AB_MIN_STAKE if self._run_to_zero else 1):   # đoạn «cược tiếp»: dưới mức cược tối thiểu của LC79 = không cược được nữa = hết
             return False
         self.hold = False
-        self.stop("nofund", "Số dư về 0 — đã dừng hẳn auto cược")
+        _left = self.ledger.balance
+        self.stop("nofund", "Số dư về 0 — đã dừng hẳn auto cược" if _left <= 0 else
+                  f"Số dư còn {_left:,} — dưới mức cược tối thiểu {AB_MIN_STAKE:,}, coi như hết — đã dừng hẳn auto cược")
         return True
 
     def _run(self):
         nxt = 0.0
-        while self.alive:
+        while self.alive and self.thread is threading.current_thread():     # bàn vừa được chạy lại (rút xong cược tiếp) -> luồng cũ tự thoát, không để 2 luồng cùng cược
             try:
                 now = time.time()
                 if now >= nxt:                                             # định kỳ kiểm tra key chủ phiên: hết hạn / bị xoá / sai game -> tự dừng
@@ -13389,7 +13405,7 @@ class AbSession:
             return
         self._off_noted = False
         c = self.cfg
-        if c.get("time_limit") and time.time() - self._t_start >= c["time_limit"] * 60:   # hết giờ chạy (chỉ dừng khi không còn ván thật đang chờ — đã return ở trên nếu có)
+        if c.get("time_limit") and not self._run_to_zero and time.time() - self._t_start >= c["time_limit"] * 60:   # hết giờ chạy (chỉ dừng khi không còn ván thật đang chờ — đã return ở trên nếu có)
             self.stop("limit", f"Đã chạy đủ {c['time_limit']} phút — dừng bàn {self.tlabel}")
             return
         if not pend or pend["phien"] <= latest or pend["phien"] <= self.last_phien:        # 2) phiên mới có dự đoán -> đặt cược
@@ -13413,11 +13429,13 @@ class AbSession:
             return
         if c.get("bet_mode") == "pct" and self.current_bet == self._last_base and self.base_bet != self._last_base and not self._steps:
             self._to_base()                                                # cược theo % số dư: số dư đổi -> cược gốc đổi theo
-        if c.get("floor_on") and c.get("floor_bal", 0) > 0 and self.ledger.balance - self.current_bet < c["floor_bal"]:
+        if c.get("floor_on") and c.get("floor_bal", 0) > 0 and not self._run_to_zero and self.ledger.balance - self.current_bet < c["floor_bal"]:
             if self.group_open():                                          # bàn kia đang treo tiền cược -> chờ kết quả rồi xét lại
                 return
             self._finish_group("floor", f"Ván kế cược {self.current_bet:,} — nếu thua số dư sẽ dưới sàn {c['floor_bal']:,} (đang {self.ledger.balance:,}) — đã dừng cả 2 bàn để giữ vốn")
             return
+        if self._run_to_zero and AB_MIN_STAKE <= self.ledger.balance < self.current_bet:
+            self.current_bet = self.ledger.balance                         # đoạn cược nốt: không đủ mức cược hiện tại -> cược hết phần còn lại
         if self.ledger.balance < self.current_bet:
             self.stop("nofund", f"Không đủ số dư để cược (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
             return
@@ -13570,7 +13588,9 @@ class AbSession:
                 return
         # ── điều kiện dừng RIÊNG của bàn ──
         net = self.ledger.net()
-        if c.get("tp_on") and c.get("tp", 0) > 0 and net >= c["tp"]:
+        if self._run_to_zero:
+            pass                                                           # đoạn «rút xong cược tiếp»: bỏ chốt lãi / cắt lỗ / giới hạn ván của bàn — chỉ dừng khi số dư về 0
+        elif c.get("tp_on") and c.get("tp", 0) > 0 and net >= c["tp"]:
             self.stop("tp", f"Chốt lãi bàn {self.tlabel}: lãi {net:+,} ≥ {c['tp']:,} — đã dừng bàn")
         elif c.get("sl_on") and c.get("sl", 0) > 0 and net <= -c["sl"]:
             self.stop("sl", f"Cắt lỗ bàn {self.tlabel}: lỗ {net:,} (giới hạn {c['sl']:,}) — đã dừng bàn")
@@ -13579,7 +13599,7 @@ class AbSession:
         elif c.get("max_rounds") and self.ledger.rounds - self._r0 >= c["max_rounds"]:
             self.stop("limit", f"Đã cược đủ {c['max_rounds']} ván — dừng bàn {self.tlabel}")
         self._sync_after(AB_SYNC_DELAY)                                    # có kết quả -> đợi ~2s rồi quét số dư 1 lần (nền)
-        if self.alive and self.ledger.balance < self.current_bet and not self.paused:
+        if self.alive and self.ledger.balance < self.current_bet and not self.paused and not (self._run_to_zero and self.ledger.balance >= AB_MIN_STAKE):
             self.stop("nofund", f"Không đủ số dư để cược tiếp (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
 
     # ── đồng bộ số dư thật + auto rút ──
@@ -13753,12 +13773,14 @@ class AbSession:
                 L.series[-1]["net"] = L.net()
 
     def _finish_group(self, reason, msg, withdraw=False):
-        """Chạm mốc CHUNG của tài khoản (mục tiêu số dư · sàn số dư · chốt lời đuổi): DỪNG CẢ 2 BÀN, rồi (nếu là mục tiêu + đã chọn) rút. Chỉ chạy 1 lần cho cả tài khoản."""
+        """Chạm mốc CHUNG của tài khoản (mục tiêu số dư · sàn số dư · chốt lời đuổi): DỪNG CẢ 2 BÀN, rồi (nếu là mục tiêu + đã chọn) rút.
+        Rút xong + bật «Rút xong cược tiếp» -> chạy lại các bàn vừa dừng, cược nốt số dư còn lại tới khi về 0. Chỉ chạy 1 lần cho cả tài khoản."""
         with _ab_fin_lk:
             if not self.alive or self._fin_done:
                 return
             others = _ab_siblings(self)
             grp = [self] + others
+            was_alive = [x for x in grp if x.alive]                        # các bàn đang chạy lúc chạm mốc — «cược tiếp» chạy lại đúng các bàn này
             for x in grp:
                 x._fin_done = True
             self.stop(reason, msg)
@@ -13771,18 +13793,43 @@ class AbSession:
         t_end = time.time() + 25                                           # chờ ván THẬT đang mở của bàn kia có kết quả (tối đa 25s) để rút đúng số dư
         while time.time() < t_end and any(x.alive and x.open and x.open.get("entry") is not None for x in others):
             time.sleep(1)
-        self._withdraw_all()
+        done = self._withdraw_all()
+        if done and self.cfg.get("wd_continue"):                           # chỉ cược tiếp khi lệnh rút ĐÃ được LC79 nhận (rút lỗi / không rõ -> giữ nguyên trạng thái dừng)
+            self._resume_to_zero(was_alive, reason)
 
     def _finish_target(self):
         """Đạt MỤC TIÊU SỐ DƯ chung: dừng cả 2 bàn (+ tự rút nếu đã chọn)."""
         c = self.cfg
         self._finish_group("target", f"Số dư đạt {self.ledger.balance:,} (mục tiêu {c.get('goal_bal', 0):,}) — đã dừng cả 2 bàn", withdraw=True)
 
+    def _wd_at(self, force=False):
+        """accessToken RIÊNG của tài khoản (có từ lúc đăng nhập). Chưa có (phiên khôi phục sau khi server khởi động) hoặc force -> đăng nhập lại để lấy."""
+        k = _ab_ukey(self.username)
+        if (force or not _ab_acc_at.get(k)) and self.password:
+            self._login_try = 0.0                                          # bỏ khoảng nghỉ 20s của _relogin: cần accessToken ngay
+            self._relogin()
+        return _ab_acc_at.get(k, "")
+
+    def _wd_verify(self, before, amt):
+        """Không rõ lệnh rút đã tới LC79 chưa -> đối chiếu số dư thật (~8 giây). -> (đã bị trừ?, số dư sau)."""
+        after = None
+        for _ in range(4):
+            time.sleep(2)
+            a = ab_fetch_balance(self.jwt)
+            if a is not None:
+                after = a
+                if before is not None and a <= before - amt:
+                    return True, a
+        return False, after
+
     def _withdraw_all(self):
-        """Gửi ĐÚNG 1 lệnh rút (không làm tròn mệnh giá, không chia nhỏ): số tiền theo wd_amt_mode — toàn bộ lãi tool tạo ra · toàn bộ số dư · số cố định."""
+        """Gửi ĐÚNG 1 lệnh rút (không chia nhỏ, KHÔNG tự gửi lại để khỏi rút trùng): số tiền theo wd_amt_mode — toàn bộ lãi tool tạo ra · toàn bộ số dư · số cố định.
+        -> True nếu LC79 đã nhận lệnh, False nếu không rút được / không rõ."""
         c = self.cfg
-        dest = _ab_wd_label(c["wd_kind"], c["wd_code"], c["wd_number"])
+        kind = "bank" if c.get("wd_kind") == "bank" else "momo"
+        dest = _ab_wd_label(kind, c["wd_code"], c["wd_number"])
         self._wd_lock = True
+        done = False
         try:
             bal, _src = self._bal_read()
             if bal is None and self._relogin():
@@ -13801,17 +13848,34 @@ class AbSession:
             amt = want if bal is None else min(want, bal)                  # số dư không đủ thì rút tối đa số dư đang có
             if amt <= 0:
                 self.log("warn", "Rút: không có lãi / số dư để rút", ok=False)
-                return
+                return False
+            _, mn, mx = _ab_wd_limits(kind)
+            if amt > mx:
+                self.log("warn", f"Rút: {amt:,} vượt hạn mức {mx:,}/lệnh — chỉ rút {mx:,}, phần còn lại ở lại ví", ok=False)
+                amt = mx
+            if amt < mn:
+                self.log("warn", f"Rút: {amt:,} thấp hơn mức rút tối thiểu {mn:,}/lệnh — CHƯA rút (số dư giữ nguyên, hãy rút tay hoặc đổi cách chọn số tiền rút)", ok=False)
+                return False
+            at = self._wd_at()
+            if not at:
+                self.log("warn", "Rút: chưa có accessToken của tài khoản (cần mật khẩu để đăng nhập lại) — hãy đăng nhập lại trên giao diện hoặc rút tay", ok=False)
+                return False
             self.log("wd", f"Đang gửi lệnh rút {amt:,} → {dest}")
-            ok, msg = False, ""
-            for attempt in range(AB_WD_MAX_FAILS):
-                ok, msg, _ = ab_withdraw(self.jwt, amt, c["wd_kind"], c["wd_code"], c["wd_number"], c["wd_name"])
-                if not ok and "JWT hết hạn" in str(msg) and self._relogin():
-                    ok, msg, _ = ab_withdraw(self.jwt, amt, c["wd_kind"], c["wd_code"], c["wd_number"], c["wd_name"])
-                if ok:
-                    break
-                self.log("warn", f"Rút thất bại ({attempt + 1}/{AB_WD_MAX_FAILS}): {str(msg)[:160]}", ok=False)
-                time.sleep(3)
+            before = bal
+            ok, msg, info = ab_withdraw(self.jwt, amt, kind, c["wd_code"], c["wd_number"], c["wd_name"], at)
+            state = info.get("state")
+            if state == "auth":                                            # CHƯA rút gì (token bị từ chối) -> đăng nhập lại lấy token mới rồi gửi lại ĐÚNG 1 lần
+                at2 = self._wd_at(force=True)
+                if at2:
+                    ok, msg, info = ab_withdraw(self.jwt, amt, kind, c["wd_code"], c["wd_number"], c["wd_name"], at2)
+                    state = info.get("state")
+            if state in ("net", "unknown"):                                # không rõ lệnh đã tới LC79 chưa -> đối chiếu số dư, TUYỆT ĐỐI không gửi lại
+                gone, _after = self._wd_verify(before, amt)
+                if gone:
+                    ok, msg = True, "Lệnh rút đã được ghi nhận (xác nhận qua số dư)"
+                else:
+                    self.log("warn", f"Rút: {msg} — KHÔNG rõ lệnh đã gửi chưa. Hãy xem lịch sử rút trên LC79 trước khi rút tay (tool không tự gửi lại để tránh rút trùng)", ok=False)
+                    return False
             if ok:
                 self.wd_count += 1
                 self._ev_t = time.time()
@@ -13820,13 +13884,41 @@ class AbSession:
                     sib.ledger.balance -= amt
                 self.ledger.withdrawn += amt
                 self.log("wd", f"ĐÃ GỬI LỆNH RÚT {amt:,} → {dest}", amount=amt, ok=True)
+                done = True
             else:
-                self.log("warn", f"Không gửi được lệnh rút {amt:,} — hãy rút tay trên LC79", ok=False)
+                self.log("warn", f"Rút thất bại: {str(msg)[:160]} — hãy rút tay trên LC79", ok=False)
         except Exception as e:  # noqa: BLE001
             self.log("warn", f"Lỗi khi rút: {type(e).__name__}: {e}", ok=False)
         finally:
             self._wd_lock = False
             ab_save(force=True)
+        return done
+
+    def _resume_to_zero(self, group, reason):
+        """Rút xong + bật «Rút xong cược tiếp»: chạy lại các bàn vừa bị dừng chung để cược nốt phần số dư còn lại.
+        Giai đoạn này bỏ MỌI mốc dừng (mục tiêu · sàn · chốt lời đuổi · chốt lãi / cắt lỗ / giới hạn ván / giờ của bàn) — CHỈ dừng khi số dư về 0."""
+        bal = self.ledger.balance                                          # sổ đã trừ tiền rút; WS số dư sẽ đối soát lại với ví thật ngay sau đó
+        if bal < AB_MIN_STAKE:
+            self.log("info", f"Đã rút xong, số dư còn {bal:,} — dưới mức cược tối thiểu {AB_MIN_STAKE:,} nên không cược tiếp")
+            return
+        for x in [self] + _ab_siblings(self):
+            x.ledger.balance = bal                                         # ví CHUNG
+        for x in group:
+            x._grp_stop = None                                             # bàn còn đang đợi ván thật có kết quả để dừng -> huỷ lệnh dừng
+            x.hold = False
+            x._fin_done = False
+            x._run_to_zero = True
+            x.peak = bal
+        for x in group:
+            x.log("info", f"Đã rút xong — cược tiếp số dư còn {bal:,}, chỉ dừng khi số dư về 0")
+            if not x.alive:
+                x.reset_state()                                            # cược gốc / chuỗi gấp bắt đầu lại từ số dư còn lại
+                x.start(run_to_zero=True)
+        time.sleep(1.5)
+        for x in group:                                                    # bàn kia có thể vừa tự dừng theo lệnh dừng chung đúng lúc ta gỡ cờ -> chạy lại
+            if not x.alive and x.stop_reason == reason:
+                x.reset_state()
+                x.start(run_to_zero=True)
 
     # ── xuất dữ liệu cho UI (KHÔNG có mật khẩu / JWT) ──
     def status(self):
@@ -13856,6 +13948,7 @@ class AbSession:
             "roi": round(n / L.staked * 100, 2) if L.staked else None,
             "run_s": int(time.time() - self._t_start) if self.alive and self._t_start else 0,
             "run_rounds": max(L.rounds - self._r0, 0) if self.alive else 0,
+            "r2z": bool(self.alive and self._run_to_zero),                 # đang ở đoạn «rút xong cược tiếp» (chỉ dừng khi số dư về 0)
         }
         ok_f, n_f = self.form(n=int(self.cfg.get("form_n") or 10))
         d["form"] = {"ok": ok_f, "n": n_f, "pct": round(ok_f * 100 / n_f) if n_f else None}
@@ -13871,7 +13964,7 @@ class AbSession:
              "state": {"current_bet": self.current_bet, "loss_streak": self.loss_streak, "win_streak": self.win_streak,
                        "recovery_wins": self.recovery_wins, "paused": self.paused, "reduced": self._is_reduced,
                        "lx2": self._loss_x2_triggered, "x2": self._x2_active, "steps": self._steps, "lost": self._lost,
-                       "fib": self._fib, "flip": self._flip, "flip_left": self._flip_left, "last_base": self._last_base},
+                       "fib": self._fib, "flip": self._flip, "flip_left": self._flip_left, "last_base": self._last_base, "r2z": self._run_to_zero},
              "stats": {"peak": self.peak, "mdd": self.mdd, "max_ls": self.max_ls, "max_ws": self.max_ws,
                        "max_bet_used": self.max_bet_used, "skips": self.skips}, "last_phien": self.last_phien}
         if AB_SAVE_PW:
@@ -13976,6 +14069,7 @@ def ab_boot():
             s._steps, s._lost, s._fib = int(st.get("steps") or 0), int(st.get("lost") or 0), min(int(st.get("fib") or 0), len(AB_FIB) - 1)
             s._flip, s._last_base = bool(st.get("flip")), int(st.get("last_base") or s.base_bet)
             s._flip_left = max(int(st.get("flip_left") or 0), 0)
+            s._run_to_zero = bool(st.get("r2z"))
             sx = d.get("stats") or {}
             s.peak = int(sx.get("peak") or s.ledger.balance)
             s.mdd, s.max_ls, s.max_ws = int(sx.get("mdd") or 0), int(sx.get("max_ls") or 0), int(sx.get("max_ws") or 0)
@@ -13991,7 +14085,7 @@ def ab_boot():
                 if real is not None:
                     s.ledger.balance = real
                     s.log("info", "Server khởi động lại — tự chạy tiếp auto cược")
-                    s.start()
+                    s.start(run_to_zero=s._run_to_zero)                    # đang ở đoạn «rút xong cược tiếp» thì chạy tiếp đúng đoạn đó
                     continue
             if was_alive:
                 s.stop_reason = "restart"
@@ -14301,6 +14395,7 @@ def _ab_acc_view(grp, full=False):
         "wr": round(w / (w + l) * 100, 1) if (w + l) else None, "withdrawn": sum(x.ledger.withdrawn for x in grp),
         "wd_count": sum(x.wd_count for x in grp), "has_pw": bool(base.password),
         "shared": {k: base.cfg.get(k) for k in AB_SHARED_KEYS},
+        "r2z": any(x.alive and x._run_to_zero for x in grp),
         "peak": max(x.peak for x in grp), "mdd": max(x.mdd for x in grp), "staked": sum(x.ledger.staked for x in grp),
         "tables": {x.table: x.view(full=full) for x in grp},
     }
@@ -14501,7 +14596,7 @@ def tool_autocuoc_wallets():
     if s is None:
         return _json({"ok": False, "loi": "Không thấy tài khoản"}, 404)
     kind = "bank" if b.get("kind") == "bank" else "momo"
-    ws = ab_wallets(s.jwt, kind)
+    ws = ab_wallets(s.jwt, kind, at=_ab_acc_at.get(_ab_ukey(s.username), ""))
     return _json({"ok": True, "wallets": [{"code": str(w.get("type") or ""), "number": str(w.get("wallet_number") or ""),
                                            "name": str(w.get("wallet_name") or "")} for w in ws]})
 
@@ -14527,6 +14622,8 @@ def ab_shared_lines(cfg):
         if c.get("goal_wd") or c.get("wd_on"):
             amt = {"all": "toàn bộ số dư", "fixed": f"{gi('wd_amount'):,}"}.get(c.get("wd_amt_mode"), "toàn bộ lãi")
             tail = f" → dừng + tự rút {amt} về " + ("Momo" if c.get("wd_kind") == "momo" else "Ngân hàng")
+            if c.get("wd_continue"):
+                tail += ", rồi cược tiếp số còn lại tới khi số dư về 0"
         out.append(f"Mục tiêu số dư ví {gi('goal_bal'):,}" + tail)
     if c.get("floor_on") and gi("floor_bal") > 0:
         out.append(f"Sàn số dư {gi('floor_bal'):,} — không cược ván có thể làm số dư xuống dưới mức này")
@@ -14995,7 +15092,7 @@ const fmtS=n=>(n>0?'+':'')+fmt(n);
 const BASE='/tool/autocuoc/api/';
 const TK=['lcmd5','lchu'];
 const TBL={lcmd5:{s:'MD5',n:'Bàn MD5',c:'md5',sub:'Luật cược riêng của bàn MD5'},lchu:{s:'Hũ',n:'Bàn Hũ',c:'hu',sub:'Luật cược riêng của bàn Hũ'}};
-const SHARED_KEYS=['goal_on','goal_bal','goal_wd','wd_amt_mode','wd_amount','floor_on','floor_bal','trail_on','trail_drop','wd_kind','wd_code','wd_number','wd_name'];
+const SHARED_KEYS=['goal_on','goal_bal','goal_wd','wd_continue','wd_amt_mode','wd_amount','floor_on','floor_bal','trail_on','trail_drop','wd_kind','wd_code','wd_number','wd_name'];
 const STATUS={expired:'Key hết hạn',running:'Đang cược',paused:'Pause · theo dõi ảo',hold:'Tạm dừng',ready:'Sẵn sàng',stopped:'Đã dừng',target:'Đạt mục tiêu số dư',floor:'Chạm sàn số dư',trail:'Chốt lời đuổi',tp:'Chốt lãi bàn',sl:'Cắt lỗ bàn',limit:'Hết giới hạn',nofund:'Hết số dư',wd_stop:'Dừng sau khi rút',error:'Lỗi',restart:'Cần đăng nhập lại'};
 /* ── mỗi máy chỉ thấy tài khoản đã đăng nhập trên máy đó (localStorage theo HWID) ── */
 const AB_LS_KEY='ab_accs_'+HWID;
@@ -15140,7 +15237,8 @@ function vaultCfg(c){
         <div id="wd_list" class="wlist"></div>
         <input class="fi" data-k="wd_number" id="f_wd_number" placeholder="${c.wd_kind==='bank'?'Số tài khoản':'SĐT Momo'}" value="${esc(c.wd_number)}" inputmode="numeric">
         <input class="fi" data-k="wd_name" placeholder="Tên chủ tài khoản (tuỳ chọn)" value="${esc(c.wd_name)}">
-        <div class="hint">Gửi đúng 1 lệnh, không làm tròn hay chia nhỏ. Hạn mức do LC79 quyết định.</div></div>
+        <div class="rw">${rt('Rút xong cược tiếp','Cược nốt số dư còn lại, bỏ mọi mốc dừng — chỉ dừng khi số dư về 0')}${sw('wd_continue',c.wd_continue)}</div>
+        <div class="hint">Gửi đúng 1 lệnh, không làm tròn hay chia nhỏ. Mỗi lệnh từ 200.000 đến 10.000.000.</div></div>
     </div></div>
     <div style="padding:0 22px 6px"><div class="wsum" id="wd_sum"></div></div>`;
 }
@@ -15200,7 +15298,7 @@ function sumVault(){
   const gh=$('#goal_hint');if(gh)gh.textContent=(+F.goal_bal&&bal)?('Số dư hiện tại '+fmt(bal)+' · còn thiếu '+fmt(Math.max(0,+F.goal_bal-bal))+(+F.goal_bal<=bal?' — mục tiêu phải LỚN HƠN số dư hiện tại':'')):'';
   if(F.goal_on){const t=+F.goal_bal?fmt(+F.goal_bal):'…';
     let w='';if(F.goal_wd){const amt=F.wd_amt_mode==='all'?'toàn bộ số dư':F.wd_amt_mode==='fixed'?('<b>'+(+F.wd_amount?fmt(+F.wd_amount):'…')+'</b>'):'toàn bộ lãi tool tạo ra';
-      const to=F.wd_number?((F.wd_kind==='bank'?(F.wd_code&&F.wd_code!=='MOMO'?F.wd_code.toUpperCase()+' ':'Ngân hàng '):'Momo ')+esc(F.wd_number)):'<i>chưa chọn nơi nhận</i>';w=', rút '+amt+' về <b>'+to+'</b>'}
+      const to=F.wd_number?((F.wd_kind==='bank'?(F.wd_code&&F.wd_code!=='MOMO'?F.wd_code.toUpperCase()+' ':'Ngân hàng '):'Momo ')+esc(F.wd_number)):'<i>chưa chọn nơi nhận</i>';w=', rút '+amt+' về <b>'+to+'</b>'+(F.wd_continue?', rồi cược tiếp số còn lại tới khi số dư về 0':'')}
     parts.push('Số dư ví ≥ <b>'+t+'</b> → dừng cả 2 bàn'+w+'.')}
   if(F.floor_on)parts.push('Không cược ván nào mà thua sẽ làm số dư xuống dưới <b>'+(+F.floor_bal?fmt(+F.floor_bal):'…')+'</b>.');
   if(F.trail_on)parts.push('Đã có lãi mà số dư tụt <b>'+(+F.trail_drop?fmt(+F.trail_drop):'…')+'</b> so với đỉnh → dừng giữ lãi.');
