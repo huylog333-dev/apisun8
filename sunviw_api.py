@@ -1,6 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-SUNVIW - API JSON.  SUN: 13 LOGIC DỰ ĐOÁN (SEQ13v6) dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + TỔNG gần nhất (KHÔNG dùng MD5) · HITCLUB: 2 bàn (TX thường + TX MD5) dùng cùng bộ 13 logic
+SUNVIW - API JSON.  Dự đoán dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + TỔNG gần nhất (KHÔNG dùng MD5) · SUN + HITCLUB (2 bàn) + LC (2 bàn) + BETVIP (2 bàn) + MAX789 (2 bàn) chạy bộ 11 LOGIC MỚI (SEQ11v7) · AUTO CƯỢC dự đoán RIÊNG bằng bộ 13 LOGIC GỐC (SEQ13v6)
+
+══ CÓ GÌ MỚI Ở BẢN NÀY ══
+  1) HAI BỘ LOGIC (LOGICSET trong khối config của từng bàn):
+       v7 · SEQ11v7 · 11 logic (MẶC ĐỊNH cho SUN + mọi bàn dự đoán): KNNH · SPARSE · BLKHAZ · AFM · CTW · CMIXL (giữ từ bộ cũ) + NBAYES · STREAKCAL · STABLEPAT · HEDGE · TOTAR (mới) — không decay / trọng số theo tuổi trong 5 logic mới.
+       v6 · SEQ13v6 · 13 logic GỐC: REGIME · KNNH · SPARSE · BLKHAZ · BOCPD · GBS · AFM · CTW · MATCHR · FTRL · ESN2 · RLS · CMIXL — nay chỉ dành cho AUTO CƯỢC (hoặc bàn nào đặt LOGICSET = "v6").
+  2) AUTO CƯỢC DỰ ĐOÁN RIÊNG: không còn lấy dự đoán của bàn LC. Mỗi bàn auto cược (MD5 · Hũ) có BỘ DỰ ĐOÁN RIÊNG (class AbEngine): logic v6 (13 logic gốc) + AF + WR + data + ván đã chấm + file riêng (ab13_lcmd5.json / ab13_lchu.json),
+     CONFIG RIÊNG chỉnh ở khối "CONFIG DỰ ĐOÁN AUTO CƯỢC" (AB_MD5_CFG / AB_HU_CFG — y hệt khối config của game khác; env ABMD5_<TÊN> / ABHU_<TÊN>). Engine chỉ đọc lịch sử xúc xắc của bàn LC (không gọi API thêm) rồi tự tính. Xem / tính lại / xóa: /api/admin/abengine (admin chính).
+  3) LƯU DATA TRÊN MÁY: chạy local (không Railway) dữ liệu lưu ở thư mục `sunviw_data` NẰM CẠNH file .py (không còn /tmp) — tắt mở lại vẫn còn key, lịch sử từng game, data đã import. Đổi chỗ: SUNVIW_DATA_DIR.
+  4) IMPORT / XUẤT DATA TỪNG GAME: panel /api/html -> "Công cụ" -> "Import data…" (CHỌN GAME nhận data) · hoặc dòng lệnh --import-data GAME FILE [--import-mode merge|replace] · --export-data GAME FILE · --list-data. Mỗi game 1 file data riêng; sau import
+     tool vẫn CỘNG DỒN phiên mới lên trên (vd. import 200 ván -> ván mới thành 201, 202…). Xem khối "IMPORT / EXPORT DATA THEO TỪNG GAME".
+  5) 1 KEY DÙNG CHUNG CÁC GAME: key "Mọi game" (KEY-XXXX-…) dùng được Sun · Hit · LC79 · BetVip · Max789, không còn key tách riêng từng game. AUTO CƯỢC vẫn là KEY RIÊNG (AUTOLC-…): key chung không vào được auto cược. Key cũ theo từng game giữ nguyên hạn chế (SUNVIW_KEY_UNIFY_OLD=1 để gộp vào key chung).
+
+══ MÔ TẢ BỘ 13 LOGIC GỐC (SEQ13v6) — vẫn là bộ của AUTO CƯỢC; bộ SEQ11v7 giữ 6 logic KNNH · SPARSE · BLKHAZ · AFM · CTW · CMIXL từ đây ══
 
 Chạy:
     pip install flask websocket-client          # websocket-client: nguồn SUN = WebSocket Sun.Win trực tiếp (cùng thư viện auto cược LC79 đang dùng)
@@ -193,6 +206,18 @@ def _env_num(name, default, cast):
 
 
 # ═══════════════════════════════════════════════════════════════════════════
+#  🧠  BỘ LOGIC DỰ ĐOÁN — v7 (SEQ11v7 · 11 logic · MẶC ĐỊNH cho SUN / Hit / LC / BetVip / Max789) và v6 (SEQ13v6 · 13 logic GỐC · dành cho AUTO CƯỢC)
+# ═══════════════════════════════════════════════════════════════════════════
+#   Mỗi bàn có thuộc tính LOGICSET ("v7" hoặc "v6") trong khối config của bàn đó -> bàn nào dùng bộ nào. Mặc định mọi bàn = LOGICSET_DEFAULT (env SUNVIW_LOGICSET, mặc định "v7").
+#   AUTO CƯỢC có BỘ DỰ ĐOÁN RIÊNG (khối "CONFIG DỰ ĐOÁN AUTO CƯỢC": AB_MD5_CFG / AB_HU_CFG) chạy bộ v6 (13 logic gốc), data + config + ván đã chấm RIÊNG, KHÔNG dùng chung dự đoán với bàn LC.
+LOGICSET_IDS = ("v6", "v7")
+LOGICSET_DEFAULT = (os.environ.get("SUNVIW_LOGICSET", "v7") or "v7").strip().lower()
+if LOGICSET_DEFAULT not in LOGICSET_IDS:
+    LOGICSET_DEFAULT = "v7"
+LOGICSET = LOGICSET_DEFAULT          # SUN đọc qua _SunCfg (cfg.LOGICSET)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
 #  🔀  CONFIG AF (AUTO-FLIP + CAO/THẤP + BẺ THEO WR CHẾ ĐỘ) — CÁCH CHỐT FINAL CỦA SUN  —  CHỈNH Ở ĐÂY
 # ═══════════════════════════════════════════════════════════════════════════
 #   Port từ SUNVIW_9logics_autoflip_auto.html. WR từng logic = WR CÓ TRỌNG SỐ của SUN (WR_WINDOW / WR_DECAY / WR_FLOOR / WR_WEIGHT_NEWEST / WR_FLIP_WEIGHT).
@@ -268,7 +293,7 @@ AF_GROUP_NEED_MAJORITY_DEFAULT = True
 #       True = êm hơn: chế độ mới còn phải DẪN ĐẦU duy nhất (nhiều phiếu hơn cả chế độ đang chạy) mới đổi. Lưu ý: 13 logic chia cho 3 chế độ thì bên dẫn đầu luôn >= 5 phiếu,
 #       nên với True mọi AF_SWITCH_NEED <= 5 cho kết quả GIỐNG HỆT nhau (6/13 không dễ hơn 7/15).   env SUNVIW_AF_SWITCH_LEAD · lệnh --af-switch-lead / --af-no-switch-lead
 AF_SWITCH_DEFAULT = True
-AF_SWITCH_NEED_DEFAULT = 6
+AF_SWITCH_NEED_DEFAULT = 6 if LOGICSET_DEFAULT == "v6" else 5      # 6/13 (v6) ~ 5/11 (v7): cùng tỉ lệ ~46%
 AF_SWITCH_LEAD_DEFAULT = False
 #   AF_SWITCH_PRIO_DEFAULT BẬT (mặc định): khi đang ở 1 chế độ mà CẢ 2 chế độ còn lại đều đủ AF_SWITCH_NEED phiếu (vd 6/13) thì chọn theo ƯU TIÊN dựa trên chế độ VÁN TRƯỚC (không so số phiếu):
 #       · ván trước ALL  -> ưu tiên CAO      · ván trước CAO -> ưu tiên ALL      · ván trước THẤP -> ưu tiên CAO
@@ -299,7 +324,7 @@ AF_GROUP_NEED_MAJORITY = _env_bool("SUNVIW_AF_GROUP_MAJORITY", AF_GROUP_NEED_MAJ
 AF_SWITCH = _env_bool("SUNVIW_AF_SWITCH", AF_SWITCH_DEFAULT)                                     # đổi chế độ ALL / CAO / THẤP dễ hơn: chỉ cần AF_SWITCH_NEED phiếu (thay vì đa số)
 AF_SWITCH_LEAD = _env_bool("SUNVIW_AF_SWITCH_LEAD", AF_SWITCH_LEAD_DEFAULT)                      # True = chế độ mới còn phải dẫn đầu duy nhất mới đổi (êm hơn)
 AF_SWITCH_PRIO = _env_bool("SUNVIW_AF_SWITCH_PRIO", AF_SWITCH_PRIO_DEFAULT)                      # True = 2 chế độ còn lại cùng đủ phiếu -> ưu tiên theo chế độ ván trước (ALL->CAO · CAO->ALL · THẤP->CAO)
-AF_SWITCH_NEED = _env_num("SUNVIW_AF_SWITCH_NEED", AF_SWITCH_NEED_DEFAULT, int)                 # số phiếu (trên tổng số logic) để đổi sang chế độ khác (mặc định 6/13)
+AF_SWITCH_NEED = _env_num("SUNVIW_AF_SWITCH_NEED", AF_SWITCH_NEED_DEFAULT, int)                 # số phiếu (trên tổng số logic) để đổi sang chế độ khác (mặc định 5/11 với bộ v7 · 6/13 với bộ v6)
 AF_MIN_GAMES =_env_num("SUNVIW_AF_MIN", AF_MIN_GAMES_DEFAULT, int)
 AF_MODE_WINDOW = _env_num("SUNVIW_AF_MODE_WINDOW", AF_MODE_WINDOW_DEFAULT, int)
 AF_MODE_MIN = _env_num("SUNVIW_AF_MODE_MIN", AF_MODE_MIN_DEFAULT, int)
@@ -335,7 +360,8 @@ af_apply_limits()
 # NGUỒN SUN = WebSocket Sun.Win trực tiếp (khối "CONFIG NGUỒN SUN.WIN" bên dưới) — không còn API ngoài. Mỗi phiên nhận được tự tích lũy vào lịch sử (HIST_PATH) để phần WR có ván để chấm.
 UPSTREAM_TIMEOUT = 9      # giây — timeout HTTP chung của các bàn HITCLUB / LC / BetVip / Max789 (SUN không dùng)
 # THƯ MỤC LƯU DỮ LIỆU BỀN: Railway gắn Volume thì tự đặt RAILWAY_VOLUME_MOUNT_PATH (vd. /data) -> mọi file lưu (lịch sử, graded, key, IP...)
-# nằm trong Volume nên KHÔNG MẤT sau mỗi lần deploy / restart. Không có Volume (chạy máy local) -> dùng /tmp như cũ.
+# nằm trong Volume nên KHÔNG MẤT sau mỗi lần deploy / restart. Không có Volume (chạy máy local) -> lưu vào thư mục `sunviw_data` NẰM CẠNH file .py (không còn dùng /tmp,
+# nên tắt tool mở lại vẫn còn key, lịch sử từng game, data import...). Máy local không ghi được thư mục đó -> dùng thư mục tạm của hệ điều hành.
 # Muốn tự chọn thư mục: đặt SUNVIW_DATA_DIR. Từng file vẫn ghi đè riêng được bằng SUNVIW_HIST / SUNVIW_PERSIST / SUNVIW_KEYS_PATH / SUNVIW_IPS_PATH.
 ON_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT") or os.environ.get("RAILWAY_PROJECT_ID") or os.environ.get("RAILWAY_SERVICE_ID"))
 DATA_DIR = os.environ.get("SUNVIW_DATA_DIR") or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or ""
@@ -344,11 +370,12 @@ if not DATA_DIR and ON_RAILWAY:                        # Railway nhưng chưa c�
         if os.path.ismount(_cand):
             DATA_DIR = _cand
             break
-DATA_DIR = DATA_DIR or "/tmp"
+_LOCAL_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sunviw_data")
+DATA_DIR = DATA_DIR or ("/tmp" if ON_RAILWAY else _LOCAL_DATA_DIR)     # Railway không Volume -> /tmp (cảnh báo bên dưới) · máy local -> sunviw_data cạnh file .py
 try:
     os.makedirs(DATA_DIR, exist_ok=True)
 except OSError:
-    DATA_DIR = "/tmp"
+    DATA_DIR = os.environ.get("TEMP") or os.environ.get("TMPDIR") or "/tmp"
 # Dữ liệu có BỀN qua redeploy không? /tmp (hoặc thư mục tạm) = KHÔNG. Chạy máy local thì ổ đĩa bình thường nên coi là bền, chỉ cảnh báo khi đang ở Railway.
 DATA_PERSISTENT = (DATA_DIR == os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")) or not (DATA_DIR == "/tmp" or DATA_DIR.startswith("/tmp/")) or not ON_RAILWAY
 
@@ -565,10 +592,13 @@ class TableCfg:
     def __init__(self, name, values):
         self.name = name
         self.__dict__.update(values)
+        self.__dict__.setdefault("LOGICSET", LOGICSET_DEFAULT)   # bộ logic của bàn: "v7" (11 logic SEQ11v7) | "v6" (13 logic gốc SEQ13v6)
+        _ls = str(self.LOGICSET).strip().lower()
+        self.LOGICSET = _ls if _ls in LOGICSET_IDS else LOGICSET_DEFAULT
         self.__dict__.setdefault("AF_FLIP_FINAL_CAO", False)    # công tắc bẻ final RIÊNG chế độ CAO (thiếu -> không bẻ)
         self.__dict__.setdefault("AF_FLIP_FINAL_THAP", False)   # công tắc bẻ final RIÊNG chế độ THẤP (thiếu -> không bẻ)
         self.__dict__.setdefault("AF_SWITCH", True)             # đổi chế độ ALL / CAO / THẤP dễ hơn (xem khối ĐỔI CHẾ ĐỘ DỄ HƠN)
-        self.__dict__.setdefault("AF_SWITCH_NEED", 6)           # số phiếu để đổi sang chế độ khác (6/13)
+        self.__dict__.setdefault("AF_SWITCH_NEED", 6 if self.LOGICSET == "v6" else 5)           # số phiếu để đổi sang chế độ khác (6/13 với v6 · 5/11 với v7)
         self.__dict__.setdefault("AF_SWITCH_PRIO", True)        # 2 chế độ còn lại cùng đủ phiếu -> ưu tiên theo chế độ ván trước (ALL->CAO · CAO->ALL · THẤP->CAO)
         self.__dict__.setdefault("AF_SWITCH_LEAD", False)       # True = chế độ mới còn phải dẫn đầu duy nhất mới đổi (êm hơn) · False = chỉ cần đủ AF_SWITCH_NEED phiếu
         self.__dict__.setdefault("DATA_WIN", 0)                 # số ván gần nhất dùng làm data cho 13 logic (0 = không giới hạn · xem khối CONFIG SỐ VÁN DÙNG LÀM DATA)
@@ -678,7 +708,7 @@ HIT_TXTHUONG_CFG = TableCfg("hittxthuong", _hit_env("HITTXTHUONG_", {
     "AF_MIN_GAMES": 7,
     # AF: bước 2 nhóm CAO/THẤP
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 6, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần 6/13 phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần 5/11 phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
     # AF: bước 3 bẻ theo WR chế độ (mặc định TẮT)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 13, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
     # AF: bẻ final riêng
@@ -706,7 +736,7 @@ HIT_TXMD5_CFG = TableCfg("hittxmd5", _hit_env("HITTXMD5_", {
     "AF_MIN_GAMES": 7,
     # AF: bước 2 nhóm CAO/THẤP
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 6, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần 6/13 phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần 5/11 phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
     # AF: bước 3 bẻ theo WR chế độ (mặc định TẮT)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 13, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
     # AF: bẻ final riêng
@@ -751,6 +781,75 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "GID": "lc_md5",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
+    "DATA_WIN": 2500,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
+    "TIE_LOGIC": "AFM",
+    "CONSEC_CHECK": True,
+    # WR có trọng số
+    "WR_WINDOW": 10, "WR_DECAY": 0.50, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.7, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    # bẻ final (dùng khi AF tắt)
+    "FLIP_FINAL": False,
+    # AF: bước 1 bẻ logic
+    "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 57, "AF_FLIP_HIGH_MAX": 75,
+    "AF_MIN_GAMES": 8,
+    # AF: bước 2 nhóm CAO/THẤP
+    "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần N phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
+    # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
+    "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    # AF: bẻ final riêng
+        "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,   # bộ backtest 300 ván (ALL cao nhất + ALL nhiều ván nhất): KHÔNG bẻ final chế độ nào
+    # đánh giá đúng/sai + số ván lưu
+    "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
+})))
+
+# ─ BÀN 2: LC HŨ — config RIÊNG, chỉnh ở đây (đang là bản sao config LC MD5) ─
+LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
+    "ENABLED": True,
+    "GID": "lc_hu",
+    "POLL_SEC": 3.0,
+    "HIST_KEEP": HIST_KEEP,
+    "DATA_WIN": 2000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
+    "TIE_LOGIC": "AFM",
+    "CONSEC_CHECK": True,
+    # WR có trọng số
+    "WR_WINDOW": 12, "WR_DECAY": 0.60, "WR_FLOOR": 0.4, "WR_WEIGHT_NEWEST": 2.5, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    # bẻ final (dùng khi AF tắt)
+    "FLIP_FINAL": False,
+    # AF: bước 1 bẻ logic
+    "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 57, "AF_FLIP_HIGH_MAX": 80,
+    "AF_MIN_GAMES": 8,
+    # AF: bước 2 nhóm CAO/THẤP
+    "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 4, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
+    "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    # AF: bẻ final riêng
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": True,
+    # đánh giá đúng/sai + số ván lưu
+    "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
+}))
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  🤖  CONFIG DỰ ĐOÁN AUTO CƯỢC  (BỘ DỰ ĐOÁN RIÊNG — KHÔNG dùng chung dự đoán với bàn LC)  —  CHỈNH Ở ĐÂY
+# ═══════════════════════════════════════════════════════════════════════════
+#   Auto cược LC có BỘ DỰ ĐOÁN RIÊNG cho từng bàn (MD5 · Hũ): chạy ĐÚNG bộ 13 logic GỐC (LOGICSET "v6" · SEQ13v6) + AF + WR như tool trước đây,
+#   còn các bàn LC / Hit / BetVip / Max789 / SUN chạy bộ 11 logic mới (LOGICSET "v7" · SEQ11v7). Hai bên KHÁC logic, KHÁC config, KHÁC ván đã chấm (WR / AF tính riêng).
+#   Nguồn xúc xắc: engine chỉ ĐỌC lịch sử xúc xắc mà bàn LC tương ứng đã quét (không gọi API LC thêm) — rồi tự tính dự đoán + tự chấm đúng/sai bằng config bên dưới.
+#   File data RIÊNG: ABENG_MD5_PATH (mặc định <DATA_DIR>/ab13_lcmd5.json) · ABENG_HU_PATH (mặc định <DATA_DIR>/ab13_lchu.json) — mỗi file = lịch sử xúc xắc + ván đã chấm + dự đoán đang chờ của riêng bộ auto cược.
+#   Thông số: Y HỆT các khối config của game khác (AF_* · WR_* · FLIP_FINAL · DATA_WIN · EVAL_WINDOW · PERSIST_KEEP · TIE_LOGIC ...). Hiện 2 khối đang là BẢN SAO config LC lúc ghép — chỉnh riêng ở đây, KHÔNG ảnh hưởng bàn LC.
+#   Đổi mà không sửa file (env): ABMD5_<TÊN> / ABHU_<TÊN> (vd. ABMD5_AF_ENABLED=0 · ABHU_WR_WINDOW=17 · ABMD5_DATA_WIN=300 · ABMD5_LOGICSET=v7). Đổi xong bấm "Tính lại" (GET/POST /api/admin/abengine) hoặc khởi động lại.
+ABENG_MD5_PATH = os.environ.get("ABENG_MD5_PATH") or _data_path("ab13_lcmd5.json")
+ABENG_HU_PATH = os.environ.get("ABENG_HU_PATH") or _data_path("ab13_lchu.json")
+
+# ─ AUTO CƯỢC · bàn MD5 — config RIÊNG, chỉnh ở đây (đang là bản sao config LC MD5) ─
+AB_MD5_CFG = TableCfg("abmd5", _hit_env("ABMD5_", {
+    "LOGICSET": "v6",   # ◄◄ bộ logic của auto cược: "v6" = 13 logic gốc SEQ13v6 · "v7" = 11 logic mới SEQ11v7
+    "ENABLED": True,
+    "GID": "ab_md5",
+    "POLL_SEC": 1.0,   # chu kỳ kiểm tra data mới của bàn LC (giây) — còn được đánh thức NGAY khi bàn LC vừa nhận phiên mới
+    "HIST_KEEP": HIST_KEEP,
     "DATA_WIN": 3700,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
@@ -771,13 +870,14 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
         "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,   # bộ backtest 300 ván (ALL cao nhất + ALL nhiều ván nhất): KHÔNG bẻ final chế độ nào
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
-})))
+}))
 
-# ─ BÀN 2: LC HŨ — config RIÊNG, chỉnh ở đây (đang là bản sao config LC MD5) ─
-LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
+# ─ AUTO CƯỢC · bàn HŨ — config RIÊNG, chỉnh ở đây (đang là bản sao config LC HŨ) ─
+AB_HU_CFG = TableCfg("abhu", _hit_env("ABHU_", {
+    "LOGICSET": "v6",
     "ENABLED": True,
-    "GID": "lc_hu",
-    "POLL_SEC": 3.0,
+    "GID": "ab_hu",
+    "POLL_SEC": 1.0,   # chu kỳ kiểm tra data mới của bàn LC (giây) — còn được đánh thức NGAY khi bàn LC vừa nhận phiên mới
     "HIST_KEEP": HIST_KEEP,
     "DATA_WIN": 3500,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
     "TIE_LOGIC": "AFM",
@@ -800,6 +900,7 @@ LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
 }))
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  🟠  CONFIG BETVIP (GAME 5 · 2 BÀN: BETVIP MD5 + BETVIP HŨ)  —  MỖI BÀN MỘT BỘ CONFIG RIÊNG, DATA RIÊNG  —  CHỈNH Ở ĐÂY
@@ -829,11 +930,11 @@ BV_MD5_CFG = TableCfg("betvipmd5", _hit_env("BVMD5_", {
     "GID": "bv_md5",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 3500,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
+    "DATA_WIN": 3000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
     "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
     # WR có trọng số
-    "WR_WINDOW": 20, "WR_DECAY": 0.95, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 10, "WR_DECAY": 0.95, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic
@@ -842,11 +943,11 @@ BV_MD5_CFG = TableCfg("betvipmd5", _hit_env("BVMD5_", {
     "AF_MIN_GAMES": 8,
     # AF: bước 2 nhóm CAO/THẤP
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
     # AF: bẻ final riêng
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
 }))
@@ -1019,7 +1120,7 @@ def vote_result(preds):
     return TAI if tai > xiu else XIU
 
 
-def compute_all(hist, cap=0):
+def compute_all(hist, cap=0, lset=None):
     """Vote của 13 logic SUN (SEQ13v6) cho phiên KẾ TIẾP, từ lịch sử `hist` (cũ -> mới; mỗi phần tử có actual / total / d1 d2 d3 / phien). Thứ tự = SUN_NAMES.
     cap = 0: MỖI LOGIC CHỈ ĐỌC LOGIC_WIN[tên] VÁN GẦN NHẤT (cửa sổ mạnh nhất của logic đó, mọi ván trọng số như nhau). Cả 13 logic LUÔN bỏ phiếu (không cổng, không phiếu trắng):
     chưa đủ lịch sử cho một logic (hoặc logic lỗi) -> logic đó tạm theo kết quả ván trước.
@@ -1035,8 +1136,9 @@ def compute_all(hist, cap=0):
     fb = S["y"][-1] if n else 0
     cache = {}
     out = []
-    for nm, fn in SUN_LOGICS:
-        W = 0 if cap else LOGIC_WIN.get(nm, 0)         # DATA_WIN > 0: hist đã cắt còn đúng `cap` ván ở trên -> mọi logic đọc hết, không cắt thêm theo LOGIC_WIN
+    ls = lset or LSETS[LOGICSET_DEFAULT]
+    for nm, fn in ls.logics:
+        W = 0 if cap else ls.win.get(nm, 0)         # DATA_WIN > 0: hist đã cắt còn đúng `cap` ván ở trên -> mọi logic đọc hết, không cắt thêm theo LOGIC_WIN
         if W and n > W:
             Sw = cache.get(W)
             if Sw is None:
@@ -2569,17 +2671,266 @@ def lg_rlsar(S, p=6, lam=0.99, delta=50.0):
     return 1 if f > 0 else 0 if f < 0 else None
 
 
-# ── CỬA SỔ DỮ LIỆU RIÊNG CỦA TỪNG LOGIC (SEQ13v6): mỗi logic CHỈ ĐỌC đúng số ván GẦN NHẤT mà nó mạnh nhất (compute_all cắt lịch sử trước khi gọi · chỉ khi DATA_WIN = 0) ───────────────────────────────
+# ─── LOGIC MỚI Ở SEQ11v7 (thuần Python, KHÔNG cần numpy, KHÔNG decay / trọng số theo tuổi) — NBAYES · STREAKCAL · STABLEPAT · HEDGE · TOTAR ──────────────────────────
+# Mỗi logic nhận S (y / t / d / p đã cắt đúng cửa sổ của nó) và trả 1 = TÀI · 0 = XỈU · None = chưa đủ ván (compute_all -> theo ván trước). Khi đủ ván luôn bỏ phiếu.
+
+def _lo_kt(n1, n0, a=0.5):
+    """Log-odds (TÀI / XỈU) kiểu KT: log[(n1+a)/(n0+a)] — co về 0 khi ít mẫu."""
+    return math.log((n1 + a) / (n0 + a))
+
+
+def _vote_sgn(s, fb):
+    """Dấu của điểm s -> phiếu 1 / 0; s = 0 thì theo fb (ván trước)."""
+    return 1 if s > 1e-12 else 0 if s < -1e-12 else fb
+
+
+# ── NBAYES: Naive Bayes trên đặc trưng cầu ──
+def _nb_feats(y, t, j):
+    f = [y[j - k] for k in range(1, 7)]                                    # lag 1..6
+    r = 1
+    while r < 8 and j - 1 - r >= 0 and y[j - 1 - r] == y[j - 1]:
+        r += 1
+    f.append((y[j - 1], r))                                                 # (bên đang bệt, độ dài bệt <= 8)
+    f.append(sum(y[j - 16:j]) // 4)                                         # cân bằng 16 ván gần nhất (4 nấc)
+    f.append(0 if t[j - 1] <= 7 else 1 if t[j - 1] <= 10 else 2 if t[j - 1] <= 13 else 3)   # nhóm tổng ván trước
+    return f
+
+
+def lg_nbayes(S, W=400):
+    """NBAYES: Naive Bayes — 9 đặc trưng (lag 1..6 · bên đang bệt + độ dài bệt · cân bằng 16 ván · nhóm tổng ván trước) đếm trên cửa sổ ~400 ván, mọi ván nặng như nhau, làm trơn Laplace.
+    Log-odds của từng đặc trưng được CO một nửa (nhân 0.5) để chống tự tin quá mức khi các đặc trưng thật ra phụ thuộc nhau. Dấu tổng log-odds = phiếu.
+    Mạnh: luôn có ý kiến, dùng được cả tổng + bệt + cân bằng cùng lúc, rất nhẹ, co về 50% khi chuỗi ngẫu nhiên. Yếu: giả định các đặc trưng độc lập; không thấy mẫu dài > 6 ván (CTW · SPARSE bù)."""
+    y = S["y"][-W:]
+    t = S["t"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    cnt = defaultdict(lambda: [0, 0])
+    pri = [0, 0]
+    for j in range(16, n):
+        pri[y[j]] += 1
+        for i, v in enumerate(_nb_feats(y, t, j)):
+            cnt[(i, v)][y[j]] += 1
+    s = math.log((pri[1] + 1.0) / (pri[0] + 1.0))
+    for i, v in enumerate(_nb_feats(y, t, n)):
+        c = cnt.get((i, v), (0, 0))
+        s += 0.5 * (math.log((c[1] + 1.0) / (pri[1] + 2.0)) - math.log((c[0] + 1.0) / (pri[0] + 2.0)))
+    return _vote_sgn(s, y[-1])
+
+
+# ── STREAKCAL: hiệu chỉnh xác suất theo độ dài bệt ──
+def lg_streakcal(S, W=400):
+    """STREAKCAL: học từ cửa sổ ~400 ván xác suất "bệt tiếp tục" theo (bên đang bệt, độ dài bệt gộp tới 8) và theo độ dài bệt gộp cả 2 bên; cộng 2 log-odds (làm trơn KT), dấu = phiếu.
+    Mạnh: trả lời thẳng câu hỏi quan trọng nhất của người chơi cầu — "bệt N ván rồi thì theo hay bẻ" — bằng chính tần suất của cửa sổ, không có luật cứng. Luôn bỏ phiếu.
+    Yếu: chỉ nhìn 1 đợt hiện tại (BLKHAZ bù ở cầu bậc thang 2-2 / 3-3); độ dài >= 8 gộp chung."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+
+    def run(j):
+        r = 1
+        while r < 8 and j - 1 - r >= 0 and y[j - 1 - r] == y[j - 1]:
+            r += 1
+        return y[j - 1], r
+
+    cnt = defaultdict(lambda: [0, 0])
+    pool = defaultdict(lambda: [0, 0])
+    for j in range(2, n):
+        b, r = run(j)
+        cnt[(b, r)][y[j]] += 1
+        pool[r][1 if y[j] == b else 0] += 1
+    b, r = run(n)
+    c = cnt[(b, r)]
+    pc = pool[r]
+    s = _lo_kt(c[1], c[0]) + _lo_kt(pc[1], pc[0]) * (1 if b == 1 else -1)    # P(bệt tiếp tục) -> hướng của bên đang bệt
+    return _vote_sgn(s, y[-1])
+
+
+# ── STABLEPAT: mẫu chỉ có giá trị khi ổn định ở cả 2 nửa cửa sổ ──
+def lg_stablepat(S, W=450, ks=(2, 3, 4, 5)):
+    """STABLEPAT: với mỗi bậc k = 2..5, đếm "sau mẫu k ván cuối này ra TÀI hay XỈU" RIÊNG ở nửa CŨ và nửa MỚI của cửa sổ ~450 ván (2 nửa nặng như nhau). Mẫu chỉ được bỏ phiếu khi cả 2 nửa
+    đủ >= 4 mẫu, CÙNG nghiêng một phía và mỗi nửa lệch >= 6% khỏi 50% — lọc bỏ mẫu "ăn may" chỉ đúng ở một đoạn. Không mẫu nào đạt -> dùng Markov bậc 1 của cửa sổ.
+    Mạnh: chống overfit mẫu ngắn — đúng chỗ các logic đếm mẫu (SPARSE · CTW · AFM) hay bị; co về bậc 1 (≈ 50%) khi chuỗi ngẫu nhiên. Yếu: cần cầu đủ ổn định cả cửa sổ, đổi chế độ giữa chừng thì mẫu bị loại (HEDGE bù)."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 100:
+        return None
+    h = n // 2
+    s = 0.0
+    used = 0
+    for k in ks:
+        A = defaultdict(lambda: [0, 0])
+        B = defaultdict(lambda: [0, 0])
+        for j in range(k, n):
+            (A if j < h else B)[tuple(y[j - k:j])][y[j]] += 1
+        key = tuple(y[n - k:n])
+        a = A.get(key, (0, 0))
+        b = B.get(key, (0, 0))
+        if a[0] + a[1] >= 4 and b[0] + b[1] >= 4:
+            pa = (a[1] + 0.5) / (a[0] + a[1] + 1.0)
+            pb = (b[1] + 0.5) / (b[0] + b[1] + 1.0)
+            if (pa - 0.5) * (pb - 0.5) > 0 and min(abs(pa - 0.5), abs(pb - 0.5)) >= 0.06:
+                s += _lo_kt(a[1] + b[1], a[0] + b[0])
+                used += 1
+    if used == 0:
+        c = defaultdict(lambda: [0, 0])
+        for j in range(1, n):
+            c[y[j - 1]][y[j]] += 1
+        c = c[y[-1]]
+        return _vote_sgn(c[1] - c[0], y[-1])
+    return _vote_sgn(s, y[-1])
+
+
+# ── HEDGE: chọn luật đơn giản đang đúng nhiều nhất ──
+def lg_hedge(S, W=150):
+    """HEDGE: meta-logic — 9 luật đơn giản (theo ván cuối · đảo ván cuối · số đông 8 ván · ngược số đông 8 ván · số đông 20 ván · ngược số đông 20 ván · bệt >= 3 thì theo · bệt >= 3 thì bẻ · ván kề trước)
+    được chấm đúng/sai trên W = 150 ván gần nhất (mọi ván nặng như nhau, KHÔNG decay); 3 luật đúng nhiều nhất bỏ phiếu số đông.
+    Mạnh: theo kịp cầu ĐỔI CHẾ ĐỘ (bệt <-> 1-1 <-> số đông) vì chỉ nhìn 150 ván cuối và chọn luật đang hợp nhất; luật đơn giản nên không overfit. Yếu: luôn trễ một nhịp sau khi cầu đổi (STABLEPAT · CTW bù khi cầu ổn định)."""
+    y = S["y"]
+    n = len(y)
+    if n < W + 30:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def run(j):
+        r = 1
+        while j - 1 - r >= 0 and y[j - 1 - r] == y[j - 1] and r < 30:
+            r += 1
+        return r
+
+    def experts(j):
+        last = y[j - 1]
+        r = run(j)
+        s8 = (P[j] - P[j - 8]) * 2 - 8
+        s20 = (P[j] - P[j - 20]) * 2 - 20
+        m8 = 1 if s8 > 0 else 0 if s8 < 0 else last
+        m20 = 1 if s20 > 0 else 0 if s20 < 0 else last
+        return [last, 1 - last, m8, 1 - m8, m20, 1 - m20,
+                last if r >= 3 else 1 - last, 1 - last if r >= 3 else last, y[j - 2]]
+
+    sc = [0] * 9
+    for j in range(n - W, n):
+        e = experts(j)
+        for i in range(9):
+            if e[i] == y[j]:
+                sc[i] += 1
+    top = sorted(range(9), key=lambda i: -sc[i])[:3]
+    e = experts(n)
+    return _vote_sgn(sum(1 if e[i] else -1 for i in top), y[-1])
+
+
+# ── TOTAR: AR trên chuỗi TỔNG xúc xắc (3..18) ──
+def _yw_ar(x, p):
+    """Hệ số AR(p) giải Yule–Walker (Levinson–Durbin) cho chuỗi x đã trừ trung bình; trả list a[1..p] (a[0] bỏ) hoặc None nếu chuỗi hằng."""
+    n = len(x)
+    r = [sum(x[i] * x[i - k] for i in range(k, n)) / n for k in range(p + 1)]
+    if r[0] <= 1e-12:
+        return None
+    a = [0.0] * (p + 1)
+    e = r[0]
+    for k in range(1, p + 1):
+        acc = r[k] - sum(a[j] * r[k - j] for j in range(1, k))
+        lam = acc / e
+        na = a[:]
+        na[k] = lam
+        for j in range(1, k):
+            na[j] = a[j] - lam * a[k - j]
+        a = na
+        e *= (1.0 - lam * lam)
+        if e <= 1e-12:
+            break
+    return a
+
+
+def lg_totar(S, W=400, p=8):
+    """TOTAR: hồi quy tự hồi quy AR(8) giải Yule–Walker trên chuỗi TỔNG xúc xắc (3..18) của ~400 ván, mọi ván nặng như nhau (khác RLS cũ: KHÔNG hệ số quên). Dự đoán tổng kế tiếp; > 10.5 -> TÀI · < 10.5 -> XỈU.
+    Mạnh: logic duy nhất đọc ĐỘ LỚN của tổng (kết quả 17 khác 11 dù cùng TÀI) — các logic còn lại chỉ nhìn Tài/Xỉu; bắt được cầu lag thưa kiểu tuyến tính và trôi chậm; nhẹ (~2 ms), luôn bỏ phiếu.
+    Yếu: chỉ thấy quan hệ TUYẾN TÍNH, mù với mẫu phi tuyến (CTW · SPARSE · CMIXL bù); xúc xắc công bằng thì ≈ 50%."""
+    t = S["t"][-W:]
+    y = S["y"][-W:]
+    n = len(t)
+    if n < 100:
+        return None
+    mu = sum(t) / n
+    x = [v - mu for v in t]
+    a = _yw_ar(x, p)
+    if a is None:
+        return None
+    pr = mu + sum(a[k] * x[n - k] for k in range(1, p + 1))
+    return _vote_sgn(pr - 10.5, y[-1])
+
+
+# ── 2 ỨNG VIÊN DỰ PHÒNG (KHÔNG nằm trong SUN_LOGICS — muốn dùng thì thêm vào SUN_LOGICS + LOGIC_WIN_DEFAULT và đổi SUN_SIG tự cập nhật) ──
+def lg_baltab(S, W=450):
+    """BALTAB (dự phòng): bảng P(TÀI | số TÀI trong 10 ván gần nhất, ván cuối) học trên cửa sổ ~450 ván, co về 50% bằng 10 mẫu ảo. Học "cân bằng đảo chiều hay đà" từ chính dữ liệu."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 80:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def st(j):
+        k = P[j] - P[j - 10]
+        return (0 if k <= 2 else k if k <= 8 else 9, y[j - 1])
+
+    cnt = defaultdict(lambda: [0, 0])
+    for j in range(10, n):
+        cnt[st(j)][y[j]] += 1
+    c = cnt.get(st(n), (0, 0))
+    m = c[0] + c[1]
+    return _vote_sgn((c[1] + 5.0) / (m + 10.0) - 0.5, y[-1])
+
+
+def lg_driftcp(S, W=300):
+    """DRIFTCP (dự phòng): tìm 1 điểm đổi chế độ tốt nhất của tỉ lệ TÀI trong ~300 ván (log-tỉ-số-hợp-lý >= 5); có đổi đáng kể -> theo số đông đoạn SAU điểm đổi, không -> số đông cả cửa sổ."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 100:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def ll(k, m):
+        if m <= 0:
+            return 0.0
+        a = k / m
+        return (k * math.log(a) if k > 0 else 0.0) + ((m - k) * math.log(1 - a) if m - k > 0 else 0.0)
+
+    tot = ll(P[n], n)
+    best = (0.0, None)
+    for s in range(20, n - 20):
+        g = ll(P[s], s) + ll(P[n] - P[s], n - s) - tot
+        if g > best[0]:
+            best = (g, s)
+    g, s = best
+    if s is not None and g >= 5.0:
+        k, m = P[n] - P[s], n - s
+    else:
+        k, m = P[n], n
+    return _vote_sgn(2 * k - m, y[-1])
+
+
+# ── CỬA SỔ DỮ LIỆU RIÊNG CỦA TỪNG LOGIC (v7 = SEQ11v7 · v6 = SEQ13v6): mỗi logic CHỈ ĐỌC đúng số ván GẦN NHẤT mà nó mạnh nhất (compute_all cắt lịch sử trước khi gọi · chỉ khi DATA_WIN = 0) ───────────────────────────────
 # Lý do: logic nhẹ/ngắn hạn (KNNH · REGIME · RLS…) càng đọc nhiều ván cũ càng bị pha loãng bởi chế độ cũ; logic mô hình-dày (CMIXL · SPARSE · CTW) cần nhiều ván mới đủ bằng chứng.
 # Mọi ván trong cửa sổ có trọng số NHƯ NHAU (không decay). Đổi từng logic bằng env SUNVIW_WIN_<TÊN> (vd. SUNVIW_WIN_CTW=300); chạy tune_windows.py trên data thật để tìm cửa sổ tốt nhất cho từng logic.
 # Chỉ có tác dụng khi DATA_WIN = 0. DATA_WIN > 0 thì BỎ QUA bảng này: mọi logic đọc đúng DATA_WIN ván gần nhất.
 # Lịch sử tool giữ HIST_KEEP (mặc định 5000) ván — cửa sổ lớn hơn số ván đang có thì logic đọc hết số ván đang có.
-LOGIC_WIN_DEFAULT = (("REGIME", 250), ("KNNH", 200), ("SPARSE", 500), ("BLKHAZ", 400), ("BOCPD", 400), ("GBS", 500), ("AFM", 450),
-                     ("CTW", 450), ("MATCHR", 450), ("FTRL", 450), ("ESN2", 300), ("RLS", 400), ("CMIXL", 500))
-LOGIC_WIN = {_nm: max(40, _env_num("SUNVIW_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT}
+# ── v6 · SEQ13v6 · 13 logic GỐC (dùng cho AUTO CƯỢC) ──
+LOGIC_WIN_DEFAULT_V6 = (("REGIME", 250), ("KNNH", 200), ("SPARSE", 500), ("BLKHAZ", 400), ("BOCPD", 400), ("GBS", 500), ("AFM", 450),
+                        ("CTW", 450), ("MATCHR", 450), ("FTRL", 450), ("ESN2", 300), ("RLS", 400), ("CMIXL", 500))
+# ── v7 · SEQ11v7 · 11 logic MỚI (6 logic giữ từ v6 + NBAYES · STREAKCAL · STABLEPAT · HEDGE · TOTAR) ──
+LOGIC_WIN_DEFAULT_V7 = (("KNNH", 200), ("SPARSE", 500), ("BLKHAZ", 400), ("AFM", 450), ("CTW", 450), ("CMIXL", 500),
+                        ("NBAYES", 400), ("STREAKCAL", 400), ("STABLEPAT", 450), ("HEDGE", 300), ("TOTAR", 400))
+LOGIC_WIN_V6 = {_nm: max(40, _env_num("SUNVIW_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_V6}
+LOGIC_WIN_V7 = {_nm: max(40, _env_num("SUNVIW_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_V7}
 
-
-SUN_LOGICS = [
+SUN_LOGICS_V6 = [
     ("REGIME", lambda S: lg_regime(S, 20, 250)),
     ("KNNH", lambda S: lg_knnh(S)),
     ("SPARSE", lambda S: lg_sparse(S)),
@@ -2594,20 +2945,55 @@ SUN_LOGICS = [
     ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
     ("CMIXL", lambda S: lg_cmixl(S)),
 ]
+SUN_LOGICS_V7 = [
+    ("KNNH", lambda S: lg_knnh(S)),
+    ("SPARSE", lambda S: lg_sparse(S)),
+    ("BLKHAZ", lambda S: lg_blkhaz(S)),
+    ("AFM", lambda S: lg_afm(S)),
+    ("CTW", lambda S: lg_ctw(S, 8)),
+    ("CMIXL", lambda S: lg_cmixl(S)),
+    ("NBAYES", lambda S: lg_nbayes(S)),
+    ("STREAKCAL", lambda S: lg_streakcal(S)),
+    ("STABLEPAT", lambda S: lg_stablepat(S)),
+    ("HEDGE", lambda S: lg_hedge(S)),
+    ("TOTAR", lambda S: lg_totar(S)),
+]
 
 
-SUN_NAMES = [n for n, _ in SUN_LOGICS]
-SUN_SIG = "SEQ13v6:" + ",".join(SUN_NAMES)         # dấu vân tay bộ logic SUN (bỏ dữ liệu graded của bộ logic cũ -> không lẫn data bộ 13 logic SEQ13v6)
+class _LogicSet:
+    """1 bộ logic: tên · hàm · cửa sổ riêng từng logic · dấu vân tay (sig) để bỏ ván đã chấm của bộ khác · logic phá hoà mặc định."""
 
-# 13 logic là số LẺ nên đa số tất cả logic không bao giờ hoà, nhưng NHÓM CAO/THẤP của AF (kích thước bất kỳ) vẫn có thể hoà -> phiếu phá hoà: lấy phiếu của logic này (mặc định AFM; env SUNVIW_TIE_LOGIC).
-SUN_TIE_LOGIC = os.environ.get("SUNVIW_TIE_LOGIC", "AFM")
-if SUN_TIE_LOGIC not in SUN_NAMES:
-    SUN_TIE_LOGIC = "AFM" if "AFM" in SUN_NAMES else SUN_NAMES[0]
+    def __init__(self, sid, tag, logics, win):
+        self.id, self.tag, self.logics, self.win = sid, tag, logics, win
+        self.names = [n for n, _ in logics]
+        self.sig = tag + ":" + ",".join(self.names)             # dấu vân tay: bộ logic khác -> graded cũ bị bỏ khi load, rebuild bằng bộ mới
+        t = os.environ.get("SUNVIW_TIE_LOGIC", "AFM")
+        self.tie = t if t in self.names else ("AFM" if "AFM" in self.names else self.names[0])
+
+
+LSETS = {"v6": _LogicSet("v6", "SEQ13v6", SUN_LOGICS_V6, LOGIC_WIN_V6), "v7": _LogicSet("v7", "SEQ11v7", SUN_LOGICS_V7, LOGIC_WIN_V7)}
+
+
+def lset_of(cfg):
+    """Bộ logic mà cfg (SUN hoặc TableCfg) đang dùng."""
+    return LSETS.get(str(getattr(cfg, "LOGICSET", LOGICSET_DEFAULT)).strip().lower()) or LSETS[LOGICSET_DEFAULT]
+
+
+# Tên cũ (tương thích): trỏ vào bộ MẶC ĐỊNH (SUN + mọi bàn dự đoán)
+LOGIC_WIN_DEFAULT = LOGIC_WIN_DEFAULT_V7 if LOGICSET_DEFAULT == "v7" else LOGIC_WIN_DEFAULT_V6
+LOGIC_WIN = LSETS[LOGICSET_DEFAULT].win
+SUN_LOGICS = LSETS[LOGICSET_DEFAULT].logics
+SUN_NAMES = LSETS[LOGICSET_DEFAULT].names
+SUN_SIG = LSETS[LOGICSET_DEFAULT].sig                  # dấu vân tay bộ logic SUN (SEQ11v7 / SEQ13v6)
+
+# 11 / 13 đều là số LẺ nên đa số tất cả logic không bao giờ hoà, nhưng NHÓM CAO/THẤP của AF (kích thước bất kỳ) vẫn có thể hoà -> phiếu phá hoà: lấy phiếu của logic này (mặc định AFM; env SUNVIW_TIE_LOGIC).
+SUN_TIE_LOGIC = LSETS[LOGICSET_DEFAULT].tie
 
 
 def _sun_tiebreak(votes, cfg=SUN):
     """Phiếu phá hoà của SUN: phiếu của logic SUN_TIE_LOGIC."""
-    i = SUN_NAMES.index(cfg.TIE_LOGIC if cfg.TIE_LOGIC in SUN_NAMES else SUN_TIE_LOGIC)
+    ls = lset_of(cfg)
+    i = ls.names.index(cfg.TIE_LOGIC if cfg.TIE_LOGIC in ls.names else ls.tie)
     return votes[i] if i < len(votes) else votes[0]
 
 
@@ -2988,13 +3374,13 @@ def rebuild_graded(hist, saved_graded=None, cfg=SUN):
             continue
         if not (nxt["phien"] > newest or (backfill and nxt["phien"] < oldest)):    # chỉ ván MỚI hơn ván đã lưu, hoặc (khi chấm bù) ván CŨ hơn ván cũ nhất đã lưu
             continue
-        votes = compute_all(hist[:i + 1], cfg.DATA_WIN)
+        votes = compute_all(hist[:i + 1], cfg.DATA_WIN, lset_of(cfg))
         # Chỉ dùng các ván đã chấm TRƯỚC phiên nxt (seed có thể chứa ván mới hơn -> nhìn trước đáp án, làm lệch đánh giá)
         combined = [g for g in merge_graded(seed, fresh) if g["session"] < nxt["phien"]]
         final, af = decide_final(votes, combined, None, cfg)                          # AF -> cách cũ
         entry = {"session": nxt["phien"], "total": nxt["total"], "actual": nxt["actual"],
                  "votes": votes, "final": final, "ok": final == nxt["actual"],
-                 "sig": SUN_SIG, "dw": cfg.DATA_WIN, "dwv": DATA_WIN_SEM}                              # dw = số ván data lúc tính 13 vote (để nút "Tính lại" biết ván nào cần chạy lại logic)
+                 "sig": lset_of(cfg).sig, "dw": cfg.DATA_WIN, "dwv": DATA_WIN_SEM}                              # dw = số ván data lúc tính 13 vote (để nút "Tính lại" biết ván nào cần chạy lại logic)
         if af is not None:                                                # lưu dữ liệu 3 chế độ: vote gốc của nhóm CAO (hv) · nhóm THẤP (lv) · pool ALL (av) của ván này
             entry.update(af=True, mode=af["mode"], mflip=af["mflip"], hv=af["hv"], lv=af["lv"], av=af["av"])
         fresh.append(entry)
@@ -3023,7 +3409,7 @@ def regrade_graded(graded, cfg=SUN, hist=None, stats=None):
             pos = bisect.bisect_left(phs, g["session"]) - 1          # vị trí ván liền TRƯỚC phiên g (đúng đầu vào lúc dự đoán phiên g)
             if pos >= 0:
                 try:
-                    votes = compute_all(hist[:pos + 1], cap)
+                    votes = compute_all(hist[:pos + 1], cap, lset_of(cfg))
                     redone = True
                     redo += 1
                 except Exception:  # noqa: BLE001 - 1 ván lỗi không làm hỏng cả lượt tính lại
@@ -3079,7 +3465,7 @@ def build_result(hist, cfg=SUN, persist=None):
     saved = load()
     graded = rebuild_graded(hist, saved_graded=saved, cfg=cfg)
     save(graded)
-    votes = compute_all(hist, cfg.DATA_WIN)
+    votes = compute_all(hist, cfg.DATA_WIN, lset_of(cfg))
     dec = _wr_decision_cfg(votes, graded, cfg)                                   # cách chốt cũ: luôn tính (phương án dự phòng + hiển thị WR cũ)
     final, af = decide_final(votes, graded, dec, cfg)                       # AF -> cách cũ
     used_af = af is not None
@@ -3132,7 +3518,7 @@ def build_result(hist, cfg=SUN, persist=None):
                 "thap": [cfg.AF_FLIP_LOW_MIN, cfg.AF_FLIP_LOW_MAX],
                 "cao": [cfg.AF_FLIP_HIGH_MIN, cfg.AF_FLIP_HIGH_MAX]},
             "so_logic_nhom": {"CAO": len(af["hi"]), "THAP": len(af["lo"])} if used_af else None,
-            "logic_du_doan": [SUN_NAMES[i] for i in af["pool"]] if used_af else [],      # logic THAM GIA vote ván này 
+            "logic_du_doan": [lset_of(cfg).names[i] for i in af["pool"]] if used_af else [],      # logic THAM GIA vote ván này 
             "chi_be_vao_nhom": cfg.AF_GROUP_FLIPPED_ONLY,              # True = chỉ logic ĐÃ BỊ BẺ mới vào nhóm CAO / THẤP, logic không bẻ mặc định ALL
             "can_da_so_nhom": cfg.AF_GROUP_NEED_MAJORITY,              # True = nhóm CAO / THẤP phải có >= đa số toàn bộ logic, không thì dùng ALL
             "da_so_toi_thieu": af["need_maj"] if used_af else (len(votes) // 2 + 1),
@@ -3143,7 +3529,7 @@ def build_result(hist, cfg=SUN, persist=None):
             "che_do_truoc": af["prev"] if used_af else None,           # chế độ của ván trước (cơ sở để xét đổi chế độ)
             "phieu_che_do": af["mvotes"] if used_af else None,         # số logic bỏ phiếu cho từng chế độ: ALL (không bẻ) · CAO · THAP
             "da_doi_che_do": af["switched"] if used_af else False,     # True = chế độ ván này khác ván trước
-            "logic_bi_be": [SUN_NAMES[i] for i, f in enumerate(af["flips"]) if f] if used_af else [],
+            "logic_bi_be": [lset_of(cfg).names[i] for i, f in enumerate(af["flips"]) if f] if used_af else [],
             "wr_che_do": {                                         # WR của từng chế độ trên AF_MODE_WINDOW ván gần nhất CỦA CHẾ ĐỘ ĐÓ (vote gốc, chưa bẻ chế độ)
                 m: {"so_van": x["n"], "dung": x["w"], "wr": None if x["wr"] is None else round(x["wr"], 1),
                     "be": x["flip"],                               # True = WR < AF_MODE_BELOW -> chế độ này sẽ bị bẻ khi được chọn
@@ -3167,7 +3553,7 @@ def build_result(hist, cfg=SUN, persist=None):
             "san_trong_so": cfg.WR_FLOOR,                             # WR_FLOOR: sàn trọng số ván cũ
         },
         "logic": [
-            {"ten": SUN_NAMES[i], "du_doan": votes[i],
+            {"ten": lset_of(cfg).names[i], "du_doan": votes[i],
              "wr": (round(dec["wins"][i] / dec["wsum"] * 100, 1) if dec["wins"] else None),       # WR có trọng số (cách cũ)
              "nhom": (None if not dec["wins"] else ("THAP" if i in dec["low"] else "CAO")),
              "af_be": (af["flips"][i] if used_af else None),                                         # LOW | HIGH | None: logic có bị bẻ ở bước 1 của AF không
@@ -3888,6 +4274,7 @@ class HitTable:
         self.last_sid = None
         self.started = False
         self.dbg = {}                                  # tóm tắt payload quét gần nhất (để /health chẩn đoán)
+        self.shadows = []                              # các AbEngine đọc lịch sử bàn này (bộ dự đoán RIÊNG của auto cược) — được đánh thức ngay khi bàn có phiên mới
 
     game = "hitclub"            # giá trị trường "game" trong JSON
     kgame = "hit"               # game của KEY được phép dùng bàn này
@@ -3920,7 +4307,7 @@ class HitTable:
                 self.hist[r["phien"]] = r
         for k in sorted(self.hist)[:-self.cfg.HIST_KEEP]:
             del self.hist[k]
-        self.graded = [g for g in (d.get("graded") or []) if isinstance(g, dict) and g.get("sig") == SUN_SIG]   # bỏ ván của bộ logic khác
+        self.graded = [g for g in (d.get("graded") or []) if isinstance(g, dict) and g.get("sig") == lset_of(self.cfg).sig]   # bỏ ván của bộ logic khác
         if self.hist:
             self.last_sid = max(self.hist)
         pd = d.get("pending")
@@ -3947,6 +4334,13 @@ class HitTable:
 
     # ── quét API + tính lại khi có phiên mới ──
     def refresh(self):
+        try:
+            return self._refresh_core()
+        finally:
+            for _e in self.shadows:                     # bộ dự đoán riêng của auto cược: có dữ liệu mới -> tính ngay, không đợi chu kỳ
+                _e.wake.set()
+
+    def _refresh_core(self):
         with self.rlock:
             self._load()
             items = self._fetch_items()
@@ -3981,6 +4375,19 @@ class HitTable:
             self._write()                               # 1 lần ghi: lịch sử xúc xắc + ván đã chấm + dự đoán đang chờ
             with self.slock:
                 self.state.update(result=res, latest=latest, error=None, updated=_now(), checked=_now())
+
+    def recompute(self):
+        """Tính lại dự đoán + chấm ván từ lịch sử đang lưu, KHÔNG gọi API (dùng sau khi import data). Lịch sử cũ + phiên mới quét sau vẫn cộng dồn như bình thường."""
+        with self.rlock:
+            self._load()
+            if not self.hist:
+                return
+            hist = [self.hist[k] for k in sorted(self.hist)]
+            res = build_result(hist, self.cfg, (self._graded_load, self._graded_save))
+            self.pending = {"phien": res["base"]["phien"], "du_doan": res["base"]["du_doan"]}
+            self._write()
+            with self.slock:
+                self.state.update(result=res, latest=hist[-1]["phien"], error=None, updated=_now(), checked=_now())
 
     def wipe(self):
         """XÓA SẠCH data của bàn này (lịch sử xúc xắc + ván đã chấm + dự đoán chờ) rồi ghi file rỗng. Poller quét lại API và tích lũy lại từ đầu."""
@@ -4152,6 +4559,75 @@ class MxTable(LcTable):
         return lst
 
 
+class AbEngine(HitTable):
+    """BỘ DỰ ĐOÁN RIÊNG CỦA AUTO CƯỢC (1 bàn): KHÔNG quét API — chỉ sao chép lịch sử xúc xắc của bàn LC nguồn (`src`) rồi tự tính dự đoán bằng
+    config RIÊNG (AB_MD5_CFG / AB_HU_CFG · mặc định bộ 13 logic gốc v6), tự chấm đúng/sai, lưu file RIÊNG (ab13_*.json). Cùng giao diện với HitTable
+    (pending · hist · graded · state · slock · label · active) nên AbSession đọc y như trước, chỉ khác là dự đoán KHÔNG còn lấy từ bàn LC."""
+    game = "autolc"
+    kgame = "autolc"
+
+    def __init__(self, key, label, cfg, path, src):
+        super().__init__(key, label, cfg, path, None)
+        self.src = src
+        self.wake = threading.Event()
+        src.shadows.append(self)
+
+    @property
+    def active(self):
+        return bool(self.src.active and self.cfg.ENABLED)
+
+    def refresh(self):
+        src = self.src
+        with self.rlock:
+            self._load()
+            snap = {}
+            for _ in range(6):                           # bàn nguồn có thể đang thêm phiên -> chụp lại nếu dict đổi giữa chừng
+                try:
+                    snap = dict(src.hist)
+                    break
+                except RuntimeError:
+                    time.sleep(0.01)
+            new = [r for p, r in snap.items() if p not in self.hist]
+            for r in new:
+                self.hist[r["phien"]] = r
+            for k in sorted(self.hist)[:-self.cfg.HIST_KEEP]:
+                del self.hist[k]
+            with src.slock:
+                serr = src.state.get("error")             # lỗi nguồn LC -> auto cược cũng thấy "nguồn lỗi"
+            if not self.hist:
+                with self.slock:
+                    self.state.update(error=serr, checked=_now())
+                return
+            hist = [self.hist[k] for k in sorted(self.hist)]
+            latest = hist[-1]["phien"]
+            with self.slock:
+                same = self.state["result"] is not None and self.state["latest"] == latest
+            if same:
+                if new:
+                    self._write()
+                with self.slock:
+                    self.state.update(error=serr, checked=_now())
+                return
+            res = build_result(hist, self.cfg, (self._graded_load, self._graded_save))
+            self.pending = {"phien": res["base"]["phien"], "du_doan": res["base"]["du_doan"]}
+            self._write()
+            with self.slock:
+                self.state.update(result=res, latest=latest, error=serr, updated=_now(), checked=_now())
+
+    def _loop(self):
+        while True:
+            try:
+                self.refresh()
+            except Exception as e:  # noqa: BLE001 - giữ luồng sống dù 1 lần tính lỗi
+                with self.slock:
+                    self.state["error"] = f"{type(e).__name__}: {e}"
+                    self.state["checked"] = _now()
+            with self.slock:
+                self.state["polls"] += 1
+            self.wake.wait(max(0.5, float(self.cfg.POLL_SEC)))
+            self.wake.clear()
+
+
 HIT_TABLES = {
     "hittxthuong": HitTable("hittxthuong", "TX Thường", HIT_TXTHUONG_CFG, HIT_TXTHUONG_PATH, _hit_parse_thuong),
     "hittxmd5": HitTable("hittxmd5", "TX MD5", HIT_TXMD5_CFG, HIT_TXMD5_PATH, _hit_parse_md5),
@@ -4162,6 +4638,11 @@ HIT_TABLES = {
     "max789md5": MxTable("max789md5", "Max789 MD5", MX_MD5_CFG, MX_MD5_PATH, _mx_parse, MX_MD5_API_URL),
     "max789hu": MxTable("max789hu", "Max789 Hũ", MX_HU_CFG, MX_HU_PATH, _mx_parse, MX_HU_API_URL),
 }
+# BỘ DỰ ĐOÁN RIÊNG CỦA AUTO CƯỢC (13 logic gốc, config AB_MD5_CFG / AB_HU_CFG): khoá = tên bàn auto cược (lcmd5 · lchu), KHÁC HIT_TABLES (bàn dự đoán 11 logic cho khách)
+AB_ENGINES = {
+    "lcmd5": AbEngine("abeng_lcmd5", "LC MD5", AB_MD5_CFG, ABENG_MD5_PATH, HIT_TABLES["lcmd5"]),
+    "lchu": AbEngine("abeng_lchu", "LC Hũ", AB_HU_CFG, ABENG_HU_PATH, HIT_TABLES["lchu"]),
+}
 BV_TABLE_KEYS = tuple(k for k, tb in HIT_TABLES.items() if tb.kgame == "betvip")
 MX_TABLE_KEYS = tuple(k for k, tb in HIT_TABLES.items() if tb.kgame == "max789")
 
@@ -4169,6 +4650,8 @@ MX_TABLE_KEYS = tuple(k for k, tb in HIT_TABLES.items() if tb.kgame == "max789")
 def hit_ensure_pollers():
     for tb in HIT_TABLES.values():
         tb.start()
+    for eng in AB_ENGINES.values():                 # bộ dự đoán riêng của auto cược (chạy sau khi bàn LC có dữ liệu)
+        eng.start()
 
 
 # ─── XÓA LỊCH SỬ DỰ ĐOÁN (chỉ ẩn phần hiển thị — xem khối CONFIG XÓA LỊCH SỬ) ───
@@ -4177,7 +4660,8 @@ _hc = {"loaded": False, "d": {"sun": {"den": 0, "luc": None},
                               "hittxthuong": {"den": 0, "luc": None}, "hittxmd5": {"den": 0, "luc": None},
                               "lcmd5": {"den": 0, "luc": None}, "lchu": {"den": 0, "luc": None},
                               "betvipmd5": {"den": 0, "luc": None}, "betviphu": {"den": 0, "luc": None},
-                              "max789md5": {"den": 0, "luc": None}, "max789hu": {"den": 0, "luc": None}}}
+                              "max789md5": {"den": 0, "luc": None}, "max789hu": {"den": 0, "luc": None},
+                              "abeng_lcmd5": {"den": 0, "luc": None}, "abeng_lchu": {"den": 0, "luc": None}}}
 
 
 def _hc_load_locked():
@@ -4256,6 +4740,277 @@ def sun_wipe():
 
 
 # ─── PANEL HTML (/api/html) ──────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  📥  IMPORT / EXPORT DATA THEO TỪNG GAME  —  CHỈNH Ở ĐÂY
+# ═══════════════════════════════════════════════════════════════════════════
+#   Mỗi game (bàn) có FILE DATA RIÊNG trong <DATA_DIR> (chạy máy local = thư mục `sunviw_data` nằm cạnh file .py):
+#       Sun = sun15_hist.json (+ sun15_persist.json) · Hit Thường = hit15_txthuong.json · Hit MD5 = hit15_txmd5.json · LC MD5 · LC Hũ · BetVip MD5/Hũ · Max789 MD5/Hũ = mỗi bàn 1 file
+#       (bộ dự đoán RIÊNG của auto cược ab13_lcmd5.json / ab13_lchu.json tự sao chép từ data LC — import vào LC là auto cược cũng có data)
+#   IMPORT: panel /api/html -> tab game -> "Công cụ" -> "Import data…" -> CHỌN GAME nhận data -> chọn file. Hoặc dòng lệnh: python sunviw_api.py --import-data lcmd5 file.json [--import-mode replace]
+#       File chấp nhận: JSON (list phiên · {"hist":[...]} của chính tool · {"list":[...]} nguồn LC / BetVip · mảng nguồn Max789 · JSON Lines) hoặc CSV / TXT (phiên, xúc xắc 1, 2, 3 — có hoặc không có dòng tiêu đề).
+#       Mỗi phiên PHẢI có số phiên + ĐỦ 3 xúc xắc (1..6) — tool không tự bịa xúc xắc từ tổng. Tài/Xỉu tính theo tổng (>= 11 = Tài).
+#       Cách nhập: "merge" (mặc định) = giữ data đang có, chỉ thêm phiên CHƯA có · "replace" = xóa data game đó rồi nạp file (ván đã chấm tính lại từ đầu).
+#       File ghi rõ game khác (vd. file xuất từ LC mà chọn Hit) -> từ chối, trừ khi chọn "vẫn import".
+#   EXPORT: panel -> "Xuất data" (hoặc dòng lệnh --export-data lcmd5 file.json) -> file JSON của đúng game đó, import lại được.
+#   SUNVIW_IMPORT=0 tắt import / export · SUNVIW_IMPORT_MAX_MB giới hạn dung lượng file (mặc định 40 MB) · tối đa 300000 phiên / file.
+IMPORT_ENABLED = _env_bool("SUNVIW_IMPORT", True)
+IMPORT_MAX_MB = max(1, _env_num("SUNVIW_IMPORT_MAX_MB", 40, int))
+IMPORT_MAX_ROWS = 300000
+DATA_GAME_LABEL = {"sun": "Sun", "hittxthuong": "Hit Thường", "hittxmd5": "Hit MD5", "lcmd5": "LC MD5", "lchu": "LC Hũ",
+                   "betvipmd5": "BetVip MD5", "betviphu": "BetVip Hũ", "max789md5": "Max789 MD5", "max789hu": "Max789 Hũ"}
+
+
+class ImportError_(Exception):
+    """Lỗi import có mã (code) để panel biết cách xử lý (sai_game_file = file ghi game khác)."""
+
+    def __init__(self, msg, code="bad", http=400):
+        super().__init__(msg)
+        self.msg, self.code, self.http = msg, code, http
+
+
+_IMP_PH = ("phien", "phiên", "session", "sessionid", "session_id", "sid", "id", "so_phien", "sophien", "gameid", "game_id")
+_IMP_DL = ("dices", "dice", "xuc_xac", "xucxac", "xx")
+_IMP_D3 = (("d1", "d2", "d3"), ("dice1", "dice2", "dice3"), ("x1", "x2", "x3"), ("xx1", "xx2", "xx3"),
+           ("firstdice", "seconddice", "thirddice"), ("xuc_xac_1", "xuc_xac_2", "xuc_xac_3"), ("xucxac1", "xucxac2", "xucxac3"))
+
+
+def _imp_rec(g):
+    """1 phần tử bất kỳ (dict: tool / LC / BetVip / Max789 / CSV) -> record chuẩn của tool, hoặc None nếu thiếu phiên / 3 xúc xắc hợp lệ."""
+    if not isinstance(g, dict):
+        return None
+    low = {str(k).strip().lower(): v for k, v in g.items()}
+    ph = next((low[k] for k in _IMP_PH if k in low and low[k] not in (None, "")), None)
+    ds = None
+    for k in _IMP_DL:
+        v = low.get(k)
+        if isinstance(v, (list, tuple)) and len(v) == 3:
+            ds = list(v)
+            break
+    if ds is None:
+        for a, b, c in _IMP_D3:
+            if a in low and b in low and c in low:
+                ds = [low[a], low[b], low[c]]
+                break
+    if ph is None or ds is None:
+        return None
+    return _hit_rec(ph, ds[0], ds[1], ds[2])
+
+
+def _imp_csv(text):
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return []
+    first = lines[0]
+    dl = [d for d in (",", ";", "\t", "|") if d in first]
+    delim = max(dl, key=first.count) if dl else None
+    rows = [[c.strip().strip('"') for c in (ln.split(delim) if delim else ln.split())] for ln in lines]
+    head = [c.lower() for c in rows[0]]
+    numeric_head = all(re.fullmatch(r"[+-]?\d+", c) for c in rows[0][:4] if c)
+    out = []
+    if not numeric_head:                                   # có dòng tiêu đề: ghép theo tên cột
+        for r in rows[1:]:
+            out.append({head[i]: r[i] for i in range(min(len(head), len(r)))})
+        return out
+    for r in rows:                                          # không tiêu đề: cột 1 = phiên · cột 2..4 = 3 xúc xắc
+        if len(r) >= 4:
+            out.append({"phien": r[0], "d1": r[1], "d2": r[2], "d3": r[3]})
+    return out
+
+
+def import_parse(text):
+    """Văn bản file -> (records chuẩn đã khử trùng, số dòng không hợp lệ, meta). meta: ban (game ghi trong file, nếu có) · dinh_dang."""
+    text = (text or "").lstrip("\ufeff")
+    if not text.strip():
+        raise ImportError_("file rong")
+    meta = {"ban": None, "dinh_dang": "json"}
+    items = None
+    try:
+        d = json.loads(text)
+    except ValueError:
+        d = None
+    if d is not None:
+        if isinstance(d, dict):
+            b = d.get("ban") or d.get("game")
+            meta["ban"] = str(b).strip().lower() if isinstance(b, str) else None
+            for k in ("hist", "list", "data", "Data", "items", "rows"):
+                if isinstance(d.get(k), list):
+                    items = d[k]
+                    break
+            if items is None:
+                items = [d]
+        elif isinstance(d, list):
+            items = d
+    if items is None:                                       # JSON Lines? mỗi dòng 1 object
+        objs = []
+        for ln in text.splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            if not ln.startswith("{"):
+                objs = None
+                break
+            try:
+                objs.append(json.loads(ln))
+            except ValueError:
+                objs = None
+                break
+        if objs:
+            items, meta["dinh_dang"] = objs, "jsonl"
+    if items is None:
+        items, meta["dinh_dang"] = _imp_csv(text), "csv"
+    if len(items) > IMPORT_MAX_ROWS:
+        raise ImportError_(f"file co qua nhieu dong ({len(items)} > {IMPORT_MAX_ROWS})")
+    by, bad = {}, 0
+    for g in items:
+        r = _imp_rec(g)
+        if r is None:
+            bad += 1
+        else:
+            by[r["phien"]] = r
+    if not by:
+        raise ImportError_("khong doc duoc phien nao — moi phien can so phien + du 3 xuc xac (1..6). Cot CSV: phien,d1,d2,d3", "no_rows")
+    return [by[k] for k in sorted(by)], bad, meta
+
+
+def data_games():
+    """Danh sách game có data riêng: game · tên · file · số phiên đang lưu · phiên đầu / cuối."""
+    out = []
+    with _refresh_lock:
+        ks = sorted(_hist_store)
+        out.append({"game": "sun", "ten": "Sun", "file": HIST_PATH, "so_phien": len(ks), "phien_dau": ks[0] if ks else None, "phien_cuoi": ks[-1] if ks else None})
+    for k, tb in HIT_TABLES.items():
+        with tb.rlock:
+            tb._load()
+            ks = sorted(tb.hist)
+        out.append({"game": k, "ten": DATA_GAME_LABEL.get(k, tb.label), "file": tb.path, "so_phien": len(ks), "phien_dau": ks[0] if ks else None, "phien_cuoi": ks[-1] if ks else None})
+    return out
+
+
+def _data_bg(fn):
+    def run():
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            print(f"[IMPORT] tinh lai nen loi: {type(e).__name__}: {e}", file=sys.stderr)
+    threading.Thread(target=run, daemon=True, name="import-recompute").start()
+
+
+def _sun_import(recs, mode, background):
+    with _refresh_lock:
+        hist_update([])                                     # nạp file hiện có (nếu chưa nạp)
+        before = len(_hist_store)
+        if mode == "replace":
+            _hist_store.clear()
+            try:
+                os.remove(PERSIST_PATH)
+            except OSError:
+                pass
+            hist_unhide("sun")
+        new = [r for r in recs if r["phien"] not in _hist_store]
+        hist_update(new)                                    # gộp + cắt HIST_KEEP + ghi HIST_PATH
+        after = len(_hist_store)
+        with _state_lock:
+            _state.update(result=None, latest=None)         # ép tính lại dự đoán ở lần refresh kế tiếp
+        file = HIST_PATH
+    if background:
+        _data_bg(refresh)
+    return {"truoc": before, "them": len(new), "sau": after, "file": file}
+
+
+def _tb_import(tb, recs, mode, background):
+    with tb.rlock:
+        tb._load()
+        before = len(tb.hist)
+        if mode == "replace":
+            tb.hist.clear()
+            tb.graded = []
+            tb.pending = None
+            tb.last_sid = None
+            hist_unhide(tb.key)
+        added = 0
+        for r in recs:
+            if r["phien"] not in tb.hist:
+                tb.hist[r["phien"]] = r
+                added += 1
+        for k in sorted(tb.hist)[:-tb.cfg.HIST_KEEP]:
+            del tb.hist[k]
+        if tb.hist:
+            tb.last_sid = max(tb.hist)
+        tb._write()
+        with tb.slock:
+            tb.state.update(result=None, latest=None)
+        after = len(tb.hist)
+    if mode == "replace":
+        for e in tb.shadows:                                # bộ dự đoán riêng của auto cược (sao chép từ bàn này): làm lại từ data mới
+            e.wipe()
+    if background:
+        def after_job():
+            tb.recompute()
+            for e in tb.shadows:
+                e.wake.set()
+        _data_bg(after_job)
+    return {"truoc": before, "them": added, "sau": after, "file": tb.path}
+
+
+def data_import(game, text, mode="merge", force=False, background=True):
+    """Import file data vào ĐÚNG game đã chọn. Trả dict kết quả; lỗi -> ImportError_."""
+    game = str(game or "").strip().lower()
+    if game != "sun" and game not in HIT_TABLES:
+        raise ImportError_("game khong hop le — chon 1 trong: " + ", ".join(["sun"] + list(HIT_TABLES)))
+    mode = "replace" if str(mode).strip().lower() == "replace" else "merge"
+    recs, bad, meta = import_parse(text)
+    ban = meta.get("ban")
+    if ban and ban != game and not force and (ban == "sun" or ban in HIT_TABLES):
+        raise ImportError_(f"file nay ghi la data cua '{DATA_GAME_LABEL.get(ban, ban)}' nhung ban dang chon '{DATA_GAME_LABEL.get(game, game)}'. "
+                           "Chon dung game, hoac xac nhan van import.", "sai_game_file", 409)
+    res = _sun_import(recs, mode, background) if game == "sun" else _tb_import(HIT_TABLES[game], recs, mode, background)
+    res["bi_cat"] = max(0, (0 if mode == "replace" else res["truoc"]) + res["them"] - res["sau"])       # phiên CŨ nhất bị cắt vì vượt HIST_KEEP (tool chỉ giữ HIST_KEEP phiên mới nhất / game)
+    res.update(game=game, ten=DATA_GAME_LABEL.get(game, game), che_do=mode, dinh_dang=meta["dinh_dang"], doc_duoc=len(recs), bo_qua_da_co=len(recs) - res["them"] if mode == "merge" else 0,
+               dong_loi=bad, phien_dau=recs[0]["phien"], phien_cuoi=recs[-1]["phien"])
+    return res
+
+
+def data_export(game):
+    """Data của 1 game -> (tên file, dict) để tải về; import lại được (có trường \"ban\" để chống nhầm game)."""
+    game = str(game or "").strip().lower()
+    if game == "sun":
+        with _refresh_lock:
+            hist_update([])
+            rows = [_hist_store[k] for k in sorted(_hist_store)]
+    elif game in HIT_TABLES:
+        tb = HIT_TABLES[game]
+        with tb.rlock:
+            tb._load()
+            rows = [tb.hist[k] for k in sorted(tb.hist)]
+    else:
+        raise ImportError_("game khong hop le")
+    return f"sunviw_{game}_data.json", {"ban": game, "ten": DATA_GAME_LABEL.get(game, game), "xuat_luc": _now(), "so_phien": len(rows), "hist": rows}
+
+
+def _cli_data(a):
+    """Lệnh dòng lệnh: --list-data · --import-data GAME FILE [--import-mode merge|replace] · --export-data GAME FILE. Không mở server, không cần mạng."""
+    try:
+        if a.list_data:
+            for r in data_games():
+                print(f"{r['game']:<12} {r['ten']:<12} {r['so_phien']:>6} phien" + (f" ({r['phien_dau']} -> {r['phien_cuoi']})" if r["so_phien"] else "") + f"  {r['file']}")
+        if a.import_data:
+            game, path = a.import_data
+            with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
+                text = f.read()
+            r = data_import(game, text, a.import_mode, force=True, background=False)
+            print(f"IMPORT {r['ten']}: doc {r['doc_duoc']} phien ({r['dinh_dang']}) · them {r['them']} · da co {r['bo_qua_da_co']} · dong loi {r['dong_loi']} · cat {r['bi_cat']} phien cu (vuot gioi han luu) · tong {r['truoc']} -> {r['sau']} phien · file {r['file']}")
+        if a.export_data:
+            game, path = a.export_data
+            name, d = data_export(game)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False)
+            print(f"EXPORT {d['ten']}: {d['so_phien']} phien -> {path}")
+    except (ImportError_, OSError) as e:
+        print("LOI: " + (e.msg if isinstance(e, ImportError_) else str(e)), file=sys.stderr)
+        return 1
+    return 0
+
+
 HWID_JS = r"""
 function _hw128(s){let a=1779033703,b=3144134277,c=1013904242,d=2773480762;for(let i=0,k;i<s.length;i++){k=s.charCodeAt(i);a=b^Math.imul(a^k,597399067);b=c^Math.imul(b^k,2869860233);c=d^Math.imul(c^k,951274213);d=a^Math.imul(d^k,2716044179)}
   a=Math.imul(c^(a>>>18),597399067);b=Math.imul(d^(b>>>19),2869860233);c=Math.imul(a^(c>>>17),951274213);d=Math.imul(b^(d>>>19),2716044179);a^=(b^c^d);b^=a;c^=a;d^=a;
@@ -4950,6 +5705,8 @@ function toolsHtml(g){
     <div class="tl-zone">An toàn — dùng thoải mái</div>
     <div class="tl-list">
       <div class="card tl"><div class="ti">🔄</div><div><h5>Tính lại đúng/sai <em>NÊN DÙNG</em></h5><p><b>Dùng khi:</b> vừa đổi config (ngưỡng AF, bẻ final, WR…) và muốn thấy kết quả mới ngay. Lịch sử vẫn giữ nguyên, chỉ chấm lại bằng config đang chạy — mất vài giây.</p></div>${btn('regrade','pri','Tính lại '+(all?totalG+' bàn':g.n))}</div>
+      <div class="card tl"><div class="ti">📥</div><div><h5>Import data cho từng game</h5><p><b>Dùng khi:</b> chạy tool trên máy để test và muốn nạp sẵn lịch sử (file JSON / CSV: số phiên + 3 xúc xắc). Bạn <b>chọn game nhận data</b> trong hộp thoại — mỗi game có file data riêng (LC vào LC, Hit vào Hit…). Import xong tool vẫn tích thêm từng phiên mới lên trên data đã nạp.</p></div>${btn('import','pri','Import data…')}</div>
+      <div class="card tl"><div class="ti">📤</div><div><h5>Xuất data (backup / chuyển máy)</h5><p>Tải file data của bàn <b>${esc(g.n)}</b> về máy — import lại đúng game này được ở máy khác. (Xuất từng bàn, không có “cả bàn”.)</p></div>${btn('export','','Xuất data '+g.n)}</div>
       <div class="card tl"><div class="ti">🧹</div><div><h5>Xóa lịch sử hiển thị</h5><p><b>Dùng khi:</b> muốn bảng đúng/sai và thống kê đếm lại từ đầu. Chỉ ẩn danh sách đang hiển thị — <b>không</b> ảnh hưởng logic / WR dùng để dự đoán.</p></div>${btn('clear','','Xóa lịch sử '+(all?totalG+' bàn':g.n))}</div>
     </div>
     <div class="tl-zone dz">Nguy hiểm — không hoàn tác được</div>
@@ -5198,6 +5955,38 @@ async function clearIpLog(mode){
   }catch(e){toast('Mất kết nối tới server',1)}
 }
 
+function askImport(defG){
+  return new Promise(res=>{
+    const m=$('#modal');
+    const sty='width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--ln2);background:var(--s2);color:var(--tx);font-size:13px;margin:4px 0 10px';
+    const opts=G.map(x=>`<option value="${esc(x.g)}"${x.g===defG?' selected':''}>${esc(x.n)}</option>`).join('');
+    m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><h3>Import data vào game</h3>
+      <p>Chọn <b>game nhận data</b> rồi chọn file (JSON hoặc CSV: số phiên + 3 xúc xắc — hoặc file “Xuất data” của chính tool). Mỗi game có file data riêng, data chỉ vào đúng game bạn chọn; sau import tool vẫn cộng dồn phiên mới như bình thường.</p>
+      <label style="font-size:12px;opacity:.75">Game nhận data</label><select id="imp-g" style="${sty}">${opts}</select>
+      <label style="font-size:12px;opacity:.75">Cách nhập</label><select id="imp-m" style="${sty}"><option value="merge">Gộp thêm — giữ data đang có, chỉ thêm phiên chưa có</option><option value="replace">Thay thế — xóa data game này rồi nạp file</option></select>
+      <label style="font-size:12px;opacity:.75">File data</label><input id="imp-f" type="file" accept=".json,.jsonl,.csv,.txt,application/json,text/csv,text/plain" style="${sty}">
+      <p id="imp-s" style="font-size:12px;opacity:.8;min-height:16px;margin:0 0 6px"></p>
+      <div class="row"><button class="btn" data-mo="0">Hủy</button><button class="btn pri" data-mo="1" disabled>Import</button></div></div>`;
+    m.hidden=false;
+    const ok=m.querySelector('[data-mo="1"]'),fi=m.querySelector('#imp-f'),st=m.querySelector('#imp-s');
+    const done=v=>{m.hidden=true;m.innerHTML='';m.onclick=null;document.removeEventListener('keydown',kd);res(v)};
+    const kd=e=>{if(e.key==='Escape')done(null)};
+    document.addEventListener('keydown',kd);
+    fi.onchange=()=>{const f=fi.files&&fi.files[0];
+      if(!f){ok.disabled=true;st.textContent='';return}
+      if(f.size>40*1024*1024){ok.disabled=true;st.textContent='File quá lớn (tối đa 40 MB).';return}
+      ok.disabled=false;st.textContent=f.name+' · '+(f.size/1024).toFixed(f.size>1048576?0:1)+' KB'};
+    m.onclick=async e=>{const b=e.target.closest('[data-mo]');
+      if(!b){if(e.target===m)done(null);return}
+      if(b.dataset.mo!=='1'){done(null);return}
+      const f=fi.files&&fi.files[0];if(!f||b.disabled)return;
+      b.disabled=true;st.textContent='Đang đọc file…';
+      try{const text=await f.text();done({game:m.querySelector('#imp-g').value,mode:m.querySelector('#imp-m').value,name:f.name,text})}
+      catch(err){b.disabled=false;st.textContent='Không đọc được file.'}};
+    ok.focus&&fi.focus();
+  });
+}
+
 async function act(kind){
   const g=GM[cur];if(!g||ACTB)return;
   const totalG=G.length,all=TS==='all',gg=all?'all':g.g,who=all?`CẢ ${totalG} BÀN`:g.n;
@@ -5223,6 +6012,32 @@ async function act(kind){
       fin('Đã chấm lại theo config hiện tại.',ks.map(k=>{const x=kq[k]||{};
         if(!x.truoc||!x.sau)return `<b>${nm(k)}</b>: xong`;
         return `<b>${nm(k)}</b>: ${esc(x.so_van)} ván · đổi dự đoán ${esc(x.doi_du_doan)} · đúng/sai ${esc(x.truoc.dung)}/${esc(x.truoc.tong)} → ${esc(x.sau.dung)}/${esc(x.sau.tong)}`+(x.tinh_lai_logic?` · chạy lại logic ${esc(x.tinh_lai_logic)} ván (data ${x.van_data?esc(x.van_data)+' ván':'không giới hạn'})`:'')}));
+    }else if(kind==='import'){
+      const o=await askImport(g.g);if(!o)return;
+      if(o.mode==='replace'&&!await ask({title:'THAY THẾ data '+(GN[o.game]||o.game)+'?',body:'Xóa toàn bộ lịch sử xúc xắc + ván đã chấm hiện có của game này rồi nạp file. KHÔNG hoàn tác được.',ok:'Thay thế',danger:true,type:'XOA'}))return;
+      let r=await run('/api/history/import',o,300000);
+      if(r.j&&r.j.sai_game_file){
+        if(!await ask({title:'File ghi game khác',body:String(r.j.loi||''),ok:'Vẫn import'}))return;
+        o.force=true;r=await run('/api/history/import',o,300000);
+      }
+      if(!r.j||r.j.ok===false){bad(r,'Không import được');return}
+      const x=r.j;
+      fin('Đã import data vào '+(x.ten||x.game)+'.',[
+        `<b>${esc(x.ten||x.game)}</b>: đọc ${esc(x.doc_duoc)} phiên (${esc(x.dinh_dang)}) · thêm <b>${esc(x.them)}</b>`+(x.che_do==='merge'?` · đã có ${esc(x.bo_qua_da_co)}`:'')+(x.dong_loi?` · bỏ ${esc(x.dong_loi)} dòng lỗi`:'')+(x.bi_cat?` · cắt ${esc(x.bi_cat)} phiên cũ nhất (vượt giới hạn lưu)`:''),
+        `Data game này: ${esc(x.truoc)} → <b>${esc(x.sau)}</b> phiên (phiên ${esc(x.phien_dau)} → ${esc(x.phien_cuoi)}) · phiên mới vẫn cộng dồn tiếp`,
+        `Lưu ở: ${esc(x.file)}`,
+        'Tool đang tính lại dự đoán ở nền — vài giây tới vài chục giây.']);
+      const ig=G.find(z=>z.g===x.game);if(ig)setTimeout(()=>pull(ig.k,true,true),4000);
+      return;
+    }else if(kind==='export'){
+      ACTB=kind;paint();let r;
+      try{r=await api('/api/history/export?game='+encodeURIComponent(g.g),{timeout:120000})}finally{ACTB='';paint()}
+      if(!r.j||r.j.ok===false){bad(r,'Không xuất được data');return}
+      const blob=new Blob([JSON.stringify(r.j.data)],{type:'application/json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=r.j.filename||('data_'+g.g+'.json');
+      document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+      fin('Đã xuất data '+g.n+'.',[`${esc(r.j.so_phien)} phiên → ${esc(r.j.filename)}`]);
+      return;
     }else if(kind==='wipe'){
       if(!await ask({title:'XÓA SẠCH DATA '+who+'?',body:'Xóa thật toàn bộ lịch sử xúc xắc + các ván đã chấm của '+(all?`cả ${totalG} bàn`:'bàn này')+'. WR / AF / dự đoán sẽ bắt đầu lại từ đầu.\nKHÔNG hoàn tác được.',ok:'Xóa vĩnh viễn',danger:true,type:'XOA'}))return;
       const r=await run('/api/history/wipe',{game:gg,confirm:true},60000);
@@ -5487,7 +6302,25 @@ from flask import Flask, Response, abort, redirect, request  # noqa: E402
 from flask import g as flask_g  # noqa: E402  (đặt tên khác vì nhiều hàm dùng biến cục bộ `g`)
 
 os.umask(0o077)                                    # file dữ liệu (key / thiết bị / phiên) chỉ chủ tiến trình đọc được
-app = Flask(__name__, static_folder=None)           # KHÔNG mở route /static -> không ai kéo file qua đường tĩnh
+from flask import Request as _FlaskRequest  # noqa: E402
+
+
+class _SvRequest(_FlaskRequest):
+    """Giới hạn body 256 KB cho mọi endpoint, riêng /api/history/import cho tới SUNVIW_IMPORT_MAX_MB (file data lịch sử lớn hơn 256 KB)."""
+
+    @property
+    def max_content_length(self):
+        if self.path == "/api/history/import":
+            return int(_env_num("SUNVIW_IMPORT_MAX_MB", 40, int)) * 1024 * 1024 + 4096
+        return 256 * 1024
+
+    @max_content_length.setter
+    def max_content_length(self, v):                  # Flask mới có setter: bỏ qua, giữ giới hạn theo đường dẫn
+        pass
+
+
+app = Flask(__name__, static_folder=None)
+app.request_class = _SvRequest           # KHÔNG mở route /static -> không ai kéo file qua đường tĩnh
 
 # ── [VÁ P5] Access log của Werkzeug / gunicorn ghi NGUYÊN request line (kể cả ?key=SUN-XXXX&hwid=...) -> ai xem được log (Railway, log drain) lấy được key khách. Che giá trị trước khi ghi.
 import logging as _logging  # noqa: E402
@@ -5899,11 +6732,20 @@ KEY_DEV_OPTIONS = (1, 2, 3, 5, 10, 20, 50)            # số thiết bị tối 
 KEY_DEV_DEFAULT = 1                                   # mặc định (cũng là số thiết bị của key cũ tạo trước bản này)
 KEY_GAMES = ("sun", "hit", "lc79", "betvip", "max789", "autolc")                            # game gắn được vào key người dùng — MỖI KEY CHỈ THUỘC 1 GAME, không gộp chung
 _KEY_DEAD_GAMES = ("gb68",)                          # game ĐÃ GỠ: key cũ của game này vẫn nằm trong file nhưng KHÔNG dùng được game nào (không biến thành key "mọi game")
-KEY_GAME_LABEL = {"sun": "Sun", "hit": "Hit", "lc79": "LC79", "betvip": "BetVip", "max789": "Max789", "gb68": "68GB (đã gỡ)", "autolc": "Auto cược LC"}
-KEY_PREFIX = {"sun": "SUN", "hit": "HIT", "lc79": "LC79", "betvip": "BETVIP", "max789": "MAX789", "autolc": "AUTOLC"}             # tiền tố key để nhìn là biết game: SUN-XXXX-... / HIT-XXXX-...
+KEY_GAME_LABEL = {"sun": "Sun", "hit": "Hit", "lc79": "LC79", "betvip": "BetVip", "max789": "Max789", "gb68": "68GB (đã gỡ)", "autolc": "Auto cược LC", "all": "Mọi game (trừ Auto cược)"}
+KEY_PREFIX = {"sun": "SUN", "hit": "HIT", "lc79": "LC79", "betvip": "BETVIP", "max789": "MAX789", "autolc": "AUTOLC", "all": "KEY"}             # tiền tố key để nhìn là biết game: SUN-XXXX-... / HIT-XXXX-...
 _lg = os.environ.get("SUNVIW_KEY_LEGACY_GAME", "all").strip().lower()
 _lg = "lc79" if _lg == "tele68" else _lg
 KEY_LEGACY_GAME = _lg if _lg in ("all", "sun", "hit", "lc79") else "all"   # game của key cũ chưa có trường game (xem khối CONFIG KEY / ADMIN)
+# ─ 1 KEY DÙNG CHUNG CHO CÁC GAME + KEY AUTO CƯỢC RIÊNG ─  Có đúng 2 loại key khi tạo (admin / bot):
+#     · "Mọi game" (game "all", tiền tố KEY-): dùng chung Sun · Hit · LC79 · BetVip · Max789 — KHÔNG còn key tách riêng từng game.
+#     · "Auto cược LC" (game "autolc", tiền tố AUTOLC-): vẫn là KEY RIÊNG, CHỈ dùng cho tool auto cược; key "mọi game" KHÔNG vào được auto cược (và ngược lại).
+#   SUNVIW_KEY_UNIFIED=0     -> khôi phục: tạo key phải chọn 1 game cụ thể (API vẫn nhận game "all" để tạo key mọi game).
+#   SUNVIW_KEY_ALL_FULL=0    -> key "mọi game" lại KHÔNG mở BetVip · Max789 (cách cũ: key "all" chỉ Sun + Hit + LC79).
+#   SUNVIW_KEY_UNIFY_OLD=1   -> các key cũ tạo theo từng game (sun / hit / lc79 / betvip / max789) CŨNG dùng được mọi game trừ auto cược (mặc định 0: key cũ giữ nguyên game của nó; key autolc luôn riêng).
+KEY_UNIFIED = _env_bool("SUNVIW_KEY_UNIFIED", True)
+KEY_ALL_FULL = _env_bool("SUNVIW_KEY_ALL_FULL", True)
+KEY_UNIFY_OLD = _env_bool("SUNVIW_KEY_UNIFY_OLD", False)
 HWID_REQUIRED = _env_bool("SUNVIW_HWID_REQUIRED", True)
 HWID_TOUCH_SEC = 60                                   # ghi "lần dùng gần nhất" tối đa 1 lần / phút / thiết bị (đỡ ghi file mỗi lần panel poll)
 
@@ -6271,13 +7113,19 @@ def _key_game(rec):
         g = "lc79"
     if g in _KEY_DEAD_GAMES:                           # game đã gỡ (68GB): key giữ nguyên game cũ -> không khớp endpoint nào, không lên quyền "mọi game"
         return g
+    if KEY_UNIFY_OLD and g != "autolc":                # SUNVIW_KEY_UNIFY_OLD=1: key sun / hit / lc79 / betvip / max789 cũ cũng thành key chung (key AUTO CƯỢC luôn riêng)
+        return "all"
+    if g == "all":                                     # key mới (1 key dùng mọi game)
+        return "all"
     return g if g in KEY_GAMES else KEY_LEGACY_GAME
 
 
 def _game_ok(kg, game):
     """Key thuộc game `kg` có được dùng cho `game` không (game None = endpoint không gắn game cụ thể -> mọi key hợp lệ)."""
-    if kg == "autolc" or game == "autolc":                # key AUTO CƯỢC LC chỉ dùng cho /tool/autocuoc; key cũ "all" cũng KHÔNG vào được auto cược
+    if kg == "autolc" or game == "autolc":                # key AUTO CƯỢC LC chỉ dùng cho /tool/autocuoc; key "mọi game" (all) KHÔNG vào được auto cược
         return kg == game
+    if kg == "all" and KEY_ALL_FULL:                     # key MỌI GAME: Sun · Hit · LC79 · BetVip · Max789 (KHÔNG gồm auto cược)
+        return True
     if game in ("betvip", "max789"):                       # BetVip / Max789: CHỈ key đúng game đó — key cũ "mọi game" (all) không tự mở thêm game mới
         return kg == game
     return game is None or kg == "all" or kg == game
@@ -6533,7 +7381,7 @@ def _revenue_calc(d, now):
        Key tạo ở panel admin + key tặng (gifcode) KHÔNG tính. Mỗi cửa sổ có thêm "tu" / "den" để trang admin tự làm mới khi qua mốc."""
     ds, ws = _vn_day_start(now), _vn_week_start(now)
     wins = (("ngay", ds, ds + 86400), ("tuan", ws, ws + 7 * 86400), ("thang", _vn_day_start(int(now) - 29 * 86400), None))
-    games = list(BOT_GAMES)
+    games = list(dict.fromkeys(list(BOT_GAMES) + ["all"] + list(KEY_GAMES)))      # gồm cả game cũ để doanh thu key bán theo từng game trước đây vẫn hiện
     out = {w: {"tu": t0, "den": t1, "tong": 0, "so_key": 0, "chua_co_gia": 0, "key_tang": 0,
                "game": {g: {"tien": 0, "so_key": 0, "key_tang": 0} for g in games}} for w, t0, t1 in wins}
     for day, per in (((d.get("bot") or {}).get("days")) or {}).items():
@@ -6843,7 +7691,7 @@ def api_panel_status():
     return _json({"ok": st == "approved", "status": st, "loi": _PANEL_MSG.get(st, "")}, 429 if st == "limit" else 200)
 
 
-_GATED_EXACT = {"/api/notice", "/api/predictsun", "/api/predict", "/api/predicthittxthuong", "/api/predicthittxmd5", "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5", "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu", "/api/ips", "/api/ips/clear", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}
+_GATED_EXACT = {"/api/notice", "/api/predictsun", "/api/predict", "/api/predicthittxthuong", "/api/predicthittxmd5", "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5", "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu", "/api/ips", "/api/ips/clear", "/api/history/clear", "/api/history/regrade", "/api/history/wipe", "/api/history/import", "/api/history/export"}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -7082,11 +7930,51 @@ def _view_guard(tk):
     if not panel and not getattr(flask_g, "key_ok", False):
         return _json({"ok": False, "can_key": True, "loi": "thieu key"}, 401)
     kg = getattr(flask_g, "key_game", "")
-    if tk not in _key_tables(kg) or (not panel and tk in BV_TABLE_KEYS and kg != "betvip") or (not panel and tk in MX_TABLE_KEYS and kg != "max789"):
+    if tk not in _key_tables(kg) or (not panel and tk in BV_TABLE_KEYS and not _game_ok(kg, "betvip")) or (not panel and tk in MX_TABLE_KEYS and not _game_ok(kg, "max789")):
         return _json({"ok": False, "sai_game": True, "loi": "key khong thuoc game nay"}, 403)
     if offsrv_table_off(tk) and not getattr(flask_g, "off_ok", False):
         return _offsrv_block(tk)
     return None
+
+
+# ─ ADMIN: BỘ DỰ ĐOÁN RIÊNG CỦA AUTO CƯỢC (xem trạng thái + config · tính lại sau khi sửa config · xoá data riêng) ─
+@app.route("/api/admin/abengine", methods=["GET", "POST"])
+def api_admin_abengine():
+    """CHỈ admin chính. GET -> trạng thái 2 bộ dự đoán auto cược (MD5 · Hũ): bộ logic, config, số phiên, đúng/sai gần nhất, dự đoán đang chờ.
+    POST {"act": "regrade"|"wipe", "table": "all"|"lcmd5"|"lchu", "confirm": true (wipe)} -> tính lại đúng/sai theo config hiện tại / xoá data RIÊNG của bộ auto cược (không đụng bàn LC)."""
+    s, err = _need_admin()
+    if err:
+        return err
+    if s["r"] != "main":
+        return _json({"ok": False, "loi": "chi admin chinh"}, 403)
+    ensure_poller()
+    if request.method == "POST":
+        b = request.get_json(silent=True) or {}
+        act = str(b.get("act") or "").strip().lower()
+        tbl = str(b.get("table") or "all").strip().lower()
+        want = list(AB_ENGINES) if tbl == "all" else ([tbl] if tbl in AB_ENGINES else [])
+        if act not in ("regrade", "wipe") or not want:
+            return _json({"ok": False, "loi": 'can {"act": "regrade"|"wipe", "table": "all"|"lcmd5"|"lchu"}'}, 400)
+        if act == "wipe" and b.get("confirm") is not True:
+            return _json({"ok": False, "loi": 'wipe can {"confirm": true}'}, 400)
+        out = {}
+        try:
+            for k in want:
+                out[k] = AB_ENGINES[k].regrade() if act == "regrade" else AB_ENGINES[k].wipe()
+        except Exception as e:  # noqa: BLE001
+            return _err500(e, request.path)
+        _audit("abengine_" + act, by=s["n"], tables=want)
+        return _json({"ok": True, "act": act, "ket_qua": out})
+    rows = {}
+    for k, eng in AB_ENGINES.items():
+        h = eng.health()
+        c = eng.cfg
+        ls = lset_of(c)
+        gr = [x for x in list(eng.graded)[-int(c.EVAL_WINDOW):] if isinstance(x, dict) and "ok" in x]
+        rows[k] = {"ban": eng.label, "bo_logic": ls.tag, "so_logic": len(ls.names), "logic": ls.names, "nguon": eng.src.key,
+                   "dung_sai": {"dung": sum(1 for x in gr if x["ok"]), "tong": len(gr)}, "du_doan_cho": eng.pending,
+                   "file": eng.path, "so_phien_luu": len(eng.hist), "so_van_cham": len(eng.graded), "loi": h.get("error"), "config": c.as_dict()}
+    return _json({"ok": True, "bo_dr_rieng": True, "ghi_chu": "Auto cược dự đoán RIÊNG bằng bộ logic v6 (13 logic gốc), không dùng chung dự đoán với bàn LC (bộ v7).", "ban": rows})
 
 
 @app.route("/api/admin/offserver", methods=["GET", "POST"])
@@ -8725,7 +9613,7 @@ def api_admin_chat_history_clear():
     return _json(_ch_view(s))
 
 
-_PANEL_ONLY = {"/api/ips", "/api/ips/clear", "/api/history/clear", "/api/history/regrade", "/api/history/wipe"}   # CHỈ panel đã duyệt / admin chính — key khách KHÔNG bao giờ được gọi
+_PANEL_ONLY = {"/api/ips", "/api/ips/clear", "/api/history/clear", "/api/history/regrade", "/api/history/wipe", "/api/history/import", "/api/history/export"}   # CHỈ panel đã duyệt / admin chính — key khách KHÔNG bao giờ được gọi
 
 
 @app.before_request
@@ -9246,11 +10134,11 @@ def api_admin_keys():
                      "dung_boi": r.get("owner"), "da_tao": made.get(r.get("owner"), 0) if r.get("type") == "sub" else None,
                      "max_dev": _max_dev(r), "so_dev": len(devs), "dung_luc": r.get("last"), "ip_cuoi": r.get("last_ip"), "thiet_bi": tb,
                      "game": _key_game(r) if r.get("type") == "user" else None,                                   # sun | hit | all (key cũ chưa gán game)
-                     "game_cu": r.get("type") == "user" and str(r.get("game") or "").lower() not in KEY_GAMES + _KEY_DEAD_GAMES,   # True = key tạo trước khi có chia game
+                     "game_cu": r.get("type") == "user" and str(r.get("game") or "").lower() not in KEY_GAMES + _KEY_DEAD_GAMES + ("all",),   # True = key tạo trước khi có chia game
                      "perms": (_sub_perms(r) if r.get("type") == "sub" else None), "tg": r.get("tg")})
     rows.sort(key=lambda x: -(x["tao_luc"] or 0))
     return _json({"ok": True, "role": s["r"], "name": s["n"], "ngay": list(KEY_DAYS), "so_tb": list(KEY_DEV_OPTIONS),
-                  "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in KEY_GAMES], "keys": rows,
+                  "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in (("all",) + KEY_GAMES)], "unified": KEY_UNIFIED, "keys": rows,
                   "my_perms": list(s.get("perms") or []), "perm_catalog": [{"id": p[0], "ten": p[1], "noi": p[2], "mac_dinh": p[3]} for p in PERM_CATALOG]})
 
 
@@ -9280,8 +10168,10 @@ def api_admin_keys_create():
         return _json({"ok": False, "loi": "chi admin chinh moi tao duoc key admin phu"}, 403)
     game = str(b.get("game") or "").strip().lower()
     game = "lc79" if game == "tele68" else game
-    if kind == "user" and game not in KEY_GAMES:       # key người dùng PHẢI chọn đúng 1 game (không có key gộp chung)
-        return _json({"ok": False, "loi": "chua chon game cho key (sun, hit, lc79, betvip, max789 hoac autolc)"}, 400)
+    if kind == "user" and KEY_UNIFIED and game != "autolc":
+        game = "all"                                   # key thường = 1 key dùng chung Sun · Hit · LC79 · BetVip · Max789 (bỏ qua game gửi lên) — chỉ "autolc" là key riêng
+    if kind == "user" and game not in KEY_GAMES + ("all",):
+        return _json({"ok": False, "loi": "chua chon game cho key (all, sun, hit, lc79, betvip, max789 hoac autolc)"}, 400)
     try:
         days = int(b.get("days"))
     except (TypeError, ValueError):
@@ -9474,7 +10364,7 @@ BOT_ENABLED = len(BOT_SECRET) >= 24
 BOT_CFG_PATH = os.environ.get("SUNVIW_BOT_PATH", _data_path("sunviw_bot.json"))
 BOT_SKEW = max(10, _env_num("SUNVIW_BOT_SKEW", 90, int))
 BOT_IPS = frozenset(x for x in (_ip_parse(v) for v in os.environ.get("SUNVIW_BOT_IPS", "").replace(";", ",").split(",")) if x)
-BOT_GAMES = ("sun", "hit", "lc79", "betvip", "max789", "autolc")      # game bán được qua bot (thứ tự hiện trong bot)
+BOT_GAMES = ("all", "autolc") if KEY_UNIFIED else ("sun", "hit", "lc79", "betvip", "max789", "autolc")      # game bán được qua bot: KEY_UNIFIED -> 2 gói: "Mọi game" (1 key dùng chung các game) + "Auto cược LC" (key riêng) · tắt -> bán theo từng game
 BOT_GIFT_HOURS_MAX = max(1, _env_num("SUNVIW_BOT_GIFT_HOURS_MAX", 720, int))   # gifcode tặng key theo GIỜ: tối đa N giờ / key (mặc định 720 = 30 ngày)
 BOT_RESET_MAX = max(0, _env_num("SUNVIW_BOT_RESET_MAX", 3, int))               # khách tự reset thiết bị trong bot: tối đa N lần / key (0 = không giới hạn)
 BOT_RESET_COOLDOWN = max(0, _env_num("SUNVIW_BOT_RESET_COOLDOWN", 6 * 3600, int))   # giãn cách giữa 2 lần reset của cùng 1 key (giây)
@@ -9752,6 +10642,8 @@ def _clean_url(u):
 
 # ─ trạng thái game / giá ─
 def _bot_game_tables(g):
+    if g == "all":                                      # key mọi game: không phụ thuộc bàn nào OFF (bàn OFF chỉ tạm không dùng được, key vẫn bán)
+        return ()
     if g == "autolc":                                   # auto cược LC: công tắc riêng "autolc" + CẢ 2 bàn LC (1 trong 3 OFF là ngừng bán)
         return OFFSRV_GAME_TABLES["lc79"] + OFFSRV_GAME_TABLES["autolc"]
     return OFFSRV_GAME_TABLES.get(g, ())
@@ -9924,6 +10816,8 @@ def _bot_op_seed(b):
 def _bot_op_buy(b):
     ref = str(b.get("ref") or "")
     game = str(b.get("game") or "").lower()
+    if KEY_UNIFIED and game != "autolc" and (game in KEY_GAMES or game == "tele68"):     # bot cũ còn gửi tên game riêng (sun / hit / lc79 / betvip / max789) -> vẫn cấp 1 key chung; "autolc" giữ riêng
+        game = "all"
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", ref):
         return {"ok": False, "code": "bad_ref"}
     if game not in BOT_GAMES:
@@ -10742,7 +11636,7 @@ main{padding:0 22px 90px;min-width:0}
 .okc{color:var(--ok)}.noc{color:var(--no)}
 .bd{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:99px;font-size:11.5px;font-weight:600;background:var(--pn2);color:var(--mu);white-space:nowrap}
 .bd.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.bd.soon,.bd.wait{background:color-mix(in srgb,var(--wa) 18%,transparent);color:var(--wa)}.bd.ex{background:color-mix(in srgb,var(--no) 16%,transparent);color:var(--no)}
-.g::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gc,var(--mu))}.g-sun{--gc:#e0a100}.g-hit{--gc:#1f9bd1}.g-lc79{--gc:#d6458f}.g-betvip{--gc:#e2552b}.g-max789{--gc:#f08a24}.g-autolc{--gc:#8a5cf5}
+.g::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gc,var(--mu))}.g-sun{--gc:#e0a100}.g-hit{--gc:#1f9bd1}.g-lc79{--gc:#d6458f}.g-betvip{--gc:#e2552b}.g-max789{--gc:#f08a24}.g-autolc{--gc:#8a5cf5}.g-all{--gc:#10b981}
 /* danh sách key */
 .tb{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.in{height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--ln);background:var(--pn);min-width:0}.in:focus{outline:0;border-color:var(--ac)}.tb .in.q{flex:1 1 220px}
 .cp{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.cp button{height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--ln);background:var(--pn);color:var(--mu);font-size:13px}.cp button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -10803,7 +11697,7 @@ const fmt=t=>t?new Date(t*1000).toLocaleString('vi-VN'):'—',now=()=>Date.now()
 const left=s=>{if(s<=0)return'đã hết hạn';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return'còn '+(d?d+' ngày '+h+' giờ':h?h+' giờ '+m+' phút':m+' phút')};
 const ago=t=>{const s=Math.max(0,now()-t|0);return s<60?'vừa xong':s<3600?(s/60|0)+' phút trước':s<86400?(s/3600|0)+' giờ trước':(s/86400|0)+' ngày trước'};
 const shw=h=>String(h).length>14?h.slice(0,8)+'…'+h.slice(-4):h,vnd=n=>Number(n||0).toLocaleString('vi-VN')+' đ',fN=n=>Number(n||0).toLocaleString('vi-VN'),fNet=n=>(n>=0?'+':'')+fN(n);
-const GL={sun:'Sun',hit:'Hit',lc79:'LC79',betvip:'BetVip',max789:'Max789',autolc:'Auto cược LC',gb68:'68GB',all:'Mọi game'},DL={1:'1 ngày',2:'2 ngày',3:'3 ngày',7:'1 tuần',14:'2 tuần',30:'1 tháng',60:'2 tháng',90:'3 tháng',180:'6 tháng',365:'1 năm'};
+const GL={sun:'Sun',hit:'Hit',lc79:'LC79',betvip:'BetVip',max789:'Max789',autolc:'Auto cược LC',gb68:'68GB',all:'Mọi game (trừ auto cược)'},DL={1:'1 ngày',2:'2 ngày',3:'3 ngày',7:'1 tuần',14:'2 tuần',30:'1 tháng',60:'2 tháng',90:'3 tháng',180:'6 tháng',365:'1 năm'};
 const ic=p=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const I={home:ic('<path d="M3 11 12 3l9 8M5 10v10h14V10"/>'),key:ic('<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-4 4 3 3"/>'),plus:ic('<path d="M12 5v14M5 12h14"/>'),dev:ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),bet:ic('<path d="M3 17l6-6 4 4 8-8M14 7h7v7"/>'),rev:ic('<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
  cp:ic('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),del:ic('<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),rf:ic('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>'),out:ic('<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 8l4 4-4 4M20 12H9"/>'),mo:ic('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),th:ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>'),clk:ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
@@ -10813,7 +11707,7 @@ I.bot=ic('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14
 I.mega=ic('<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a4 4 0 0 1 0 6"/>');
 I.chat=ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
 let S=null;try{S=JSON.parse(sessionStorage.getItem('as')||'null')}catch(e){}
-let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'sun',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
+let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'all'},{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'all',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
 const isM=()=>S&&S.role==='main',can=p=>!!S&&(S.role==='main'||(S.perms||[]).includes(p)),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function toast(m,bad){const e=document.createElement('div');if(bad)e.className='e';e.textContent=m;$('#ts').appendChild(e);setTimeout(()=>e.remove(),2600)}
 function ask(msg,ok){return new Promise(r=>{const d=$('#dg');d.innerHTML=`<div class="di"><p style="margin:0">${esc(msg)}</p><div class="da"><button class="gh" data-x="no">Hủy</button><button class="pr" data-x="ok">${esc(ok||'Xác nhận')}</button></div></div>`;d.onclose=null;d.dataset.ask=1;d.dataset.k='';d._r=r;d.showModal()})}
@@ -10886,7 +11780,7 @@ function vOv(){const live=KEYS.filter(r=>stt(r)[0]!=='ex').length,soon=KEYS.filt
  ${can('revenue')&&RV?`<div class="cd"><h2>Doanh thu bot Tele</h2><div class="gd" style="margin:0">${[['ngay','Hôm nay'],['tuan','Tuần này'],['thang','30 ngày']].map(([k,t])=>`<div class="st"><b style="font-size:21px">${vnd(RV.doanh_thu[k].tong)}</b><span>${t} · ${RV.doanh_thu[k].so_key} key</span></div>`).join('')}</div></div>`:''}`}
 function vMk(){const m=isM(),pb=(id,arr,cur,lab)=>`<div class="pl" id="${id}">${arr.map(v=>`<button data-c="${id}" data-v="${esc(v)}" class="${v==cur?'on':''}">${esc(lab(v))}</button>`).join('')}</div>`;
  return `<div class="cd"><h2>Tạo key mới</h2>${m?`<div class="lb">Loại key</div>${pb('type',['user','sub'],CF.type,v=>v==='user'?'Key người dùng':'Key admin phụ')}`:''}
- ${CF.type==='user'?`<div class="lb">Game <span class="mu s">— mỗi key chỉ dùng cho 1 game</span></div>${pb('game',GAMES.map(g=>g.id),CF.game,v=>GL[v]||v)}`:''}
+ ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” dùng chung Sun · Hit · LC79 · BetVip · Max789 · Auto cược LC là key riêng</span></div>${pb('game',['all','autolc'],CF.game,v=>v==='all'?'Mọi game':'Auto cược LC')}`:''}
  <div class="lb">Thời hạn <span class="mu s">— tính từ lần dùng đầu tiên</span></div>${pb('days',DAYS,CF.days,v=>DL[v]||v+' ngày')}
  <div class="lb">Tặng thêm thời gian <span class="mu s">— cộng vào hạn khi key được kích hoạt</span></div><div class="tb" style="margin:0"><input class="in" id="cba" type="number" min="0" max="99999" value="${CF.ba}" style="width:110px"><select class="in" id="cbu">${Object.keys(UL).map(u=>`<option value="${u}"${CF.bu===u?' selected':''}>${UL[u]}</option>`).join('')}</select><span class="s mu" id="cbp" style="align-self:center">${CF.ba>0?'= '+norm(CF.ba*UN[CF.bu]):'Không tặng thêm'}</span></div>
  <div class="lb">Số thiết bị tối đa</div>${pb('dev',DEVO,CF.dev,v=>v+' máy')}
@@ -11626,6 +12520,44 @@ def api_history_wipe():
     return _json({"ok": True, "da_xoa": done})
 
 
+# ─ IMPORT / EXPORT DATA THEO GAME (CHỈ panel đã duyệt / admin chính — khối "IMPORT / EXPORT DATA THEO TỪNG GAME") ─
+@app.route("/api/history/import", methods=["POST"])
+def api_history_import():
+    """Import data vào 1 game: {"game": "lcmd5"|..., "mode": "merge"|"replace", "text": "<nội dung file>", "name": "tên file", "force": true (bỏ qua cảnh báo file ghi game khác)}."""
+    if not _is_panel():
+        abort(404)
+    if not IMPORT_ENABLED:
+        return _json({"ok": False, "loi": "import data dang tat (SUNVIW_IMPORT=0)"}, 403)
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict) or not isinstance(b.get("text"), str):
+        return _json({"ok": False, "loi": 'can {"game": "...", "text": "<noi dung file>"}'}, 400)
+    ensure_poller()
+    try:
+        res = data_import(b.get("game"), b["text"], b.get("mode") or "merge", force=b.get("force") is True)
+    except ImportError_ as e:
+        return _json({"ok": False, "loi": e.msg, "sai_game_file": e.code == "sai_game_file"}, e.http)
+    except Exception as e:  # noqa: BLE001
+        return _err500(e, request.path)
+    _audit("data_import", game=res["game"], mode=res["che_do"], them=res["them"], ten=str(b.get("name") or "")[:60])
+    return _json(dict(res, ok=True, ghi_chu="Tool đang tính lại dự đoán ở nền (vài giây tới vài chục giây tuỳ số ván data)."))
+
+
+@app.route("/api/history/export", methods=["GET"])
+def api_history_export():
+    """Xuất data của 1 game: ?game=lcmd5 -> {"ok":true,"filename":...,"data":{ban, hist:[...]}} (panel lưu thành file; import lại đúng game được)."""
+    if not _is_panel():
+        abort(404)
+    if not IMPORT_ENABLED:
+        return _json({"ok": False, "loi": "import / export data dang tat (SUNVIW_IMPORT=0)"}, 403)
+    if (request.args.get("game") or "").strip().lower() in ("", "list"):
+        return _json({"ok": True, "games": data_games(), "gioi_han_mb": IMPORT_MAX_MB})
+    try:
+        name, d = data_export(request.args.get("game"))
+    except ImportError_ as e:
+        return _json({"ok": False, "loi": e.msg}, e.http)
+    return _json({"ok": True, "filename": name, "game": d["ban"], "so_phien": d["so_phien"], "data": d})
+
+
 HEALTH_PUBLIC = _env_bool("SUNVIW_HEALTH_PUBLIC", True)   # 0 = /health cũng 404 (chỉ đặt 0 nếu nền tảng KHÔNG dùng healthcheck đường này)
 
 
@@ -11745,13 +12677,9 @@ _AB_AT_DEFAULT = ["ef1824c574ee1af6051d14ba998ceb9d", "4ae3141f18b0b121291eac1dd
 AB_AT_TOKENS = [t.strip() for t in os.environ.get("AUTOBET_AT_TOKENS", "").split(",") if t.strip()] or _AB_AT_DEFAULT
 _ab_at = {"v": AB_AT_TOKENS[0]}
 AB_MOMO_AMOUNTS = [100_000, 200_000, 300_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000]
-AB_MOMO_MIN, AB_MOMO_MAX = 200_000, 10_000_000   # hạn mức MỖI LỆNH của LC79 (khớp lc79_rut_tien.py: 200.000 – 10.000.000). Trước đây để max 1.000.000 -> rút "toàn bộ số dư" > 1tr bị chặn
+AB_MOMO_MIN, AB_MOMO_MAX = 200_000, 1_000_000
 AB_BANK_AMOUNTS = list(AB_MOMO_AMOUNTS)   # chưa rõ mệnh giá ngân hàng thật của LC79 -> để giống Momo cho an toàn
-AB_BANK_MIN, AB_BANK_MAX = 200_000, 10_000_000
-AB_CASHOUT_URL = {"momo": "https://gameapi.tele68.com/v1/payment-app/cash-out/momo",     # ĐÚNG 2 endpoint web LC79 dùng (trước đây thử bừa 4 URL, Momo cũng bị gửi vào cash-out/bank)
-                  "bank": "https://gameapi.tele68.com/v1/payment-app/cash-out/bank"}
-AB_MIN_STAKE = _env_num("AUTOBET_MIN_STAKE", 1000, int)   # mức cược tối thiểu của LC79: đoạn «rút xong cược tiếp» coi số dư còn dưới mức này là đã hết
-_ab_acc_at = {}                           # username (thường) -> accessToken RIÊNG của tài khoản đó (lấy lúc đăng nhập). Lệnh rút / lấy ví PHẢI dùng token này, không dùng token mặc định ở trên
+AB_BANK_MIN, AB_BANK_MAX = 200_000, 1_000_000
 AB_WD_COOLDOWN = 60                       # rút lỗi -> chờ N giây mới thử lại
 AB_WD_MAX_FAILS = 3                       # lỗi liên tiếp N lần -> tự tắt auto rút
 
@@ -11803,8 +12731,6 @@ def ab_login(username, password):
                 nick = g.get("nickName") or g.get("username") or username
     except Exception:  # noqa: BLE001
         pass
-    if access_token:
-        _ab_acc_at[_ab_ukey(username)] = access_token       # dùng cho lệnh rút + lấy ví (tham số `at` phải là token CỦA tài khoản này)
     full = {"username": username, "password": password, "nickName": nick,
             "accessToken": access_token, "isLogin": bool(access_token), "money": 0}
     bodies = ([{"nickName": nick, "accessToken": access_token}] if access_token else []) + [full]   # web LC79 hiện chỉ gửi nickName + accessToken
@@ -12613,18 +13539,13 @@ def _ab_snap(amount, valid, mx):
     return max(ok) if ok else 0
 
 
-def ab_wallets(jwt, wtype="bank", at=""):
-    """STK / ví đã liên kết: GET payment-app/wallet-used?type=bank|momo -> list dict {type, wallet_number, wallet_name, id}.
-    `at` = accessToken của CHÍNH tài khoản (ưu tiên); không có thì mới thử token mặc định."""
+def ab_wallets(jwt, wtype="bank"):
+    """STK / ví đã liên kết: GET payment-app/wallet-used?type=bank|momo -> list dict {type, wallet_number, wallet_name, id}."""
     if not jwt:
         return []
-    cands = []
-    for t in ([at] if at else []) + [_ab_at["v"]] + list(AB_AT_TOKENS):
-        if t and t not in cands:
-            cands.append(t)
-    for t in cands:
+    for at in [_ab_at["v"]] + [t for t in AB_AT_TOKENS if t != _ab_at["v"]]:
         try:
-            st, d, _ = _ab_req("GET", "https://gameapi.tele68.com/v1/payment-app/wallet-used", {**AB_P, "type": wtype, "at": t}, jwt=jwt, timeout=10)
+            st, d, _ = _ab_req("GET", "https://gameapi.tele68.com/v1/payment-app/wallet-used", {**AB_P, "type": wtype, "at": at}, jwt=jwt, timeout=10)
         except Exception:  # noqa: BLE001
             continue
         if st != 200:
@@ -12632,73 +13553,73 @@ def ab_wallets(jwt, wtype="bank", at=""):
         if isinstance(d, dict):
             d = d.get("data") or []
         if isinstance(d, list):
-            if t != at:
-                _ab_at["v"] = t
+            _ab_at["v"] = at
             return [w for w in d if isinstance(w, dict)]
     return []
 
 
-def _ab_wd_classify(st, resp):
-    """Phân loại phản hồi lệnh rút: 'ok' | 'fail' | 'auth' | 'unknown'.
-    LC79 báo lỗi nghiệp vụ bằng HTTP 200/201 + {"code": -1, "message": ...} nên KHÔNG tin mã HTTP."""
-    if st in (401, 403):
-        return "auth"
-    if isinstance(resp, dict):
-        c = resp.get("code")
-        if c == 0 or resp.get("success") is True or resp.get("status") in ("success", "SUCCESS"):
-            return "ok"
-        if c is not None or resp.get("success") is False or resp.get("error"):
-            return "fail"
-    return "unknown"
-
-
-def ab_withdraw(jwt, amount, kind, code, number, name="", at=""):
-    """Gửi ĐÚNG 1 lệnh rút (kind = 'momo' | 'bank') — cùng cách với lc79_rut_tien.py (bản rút được).
-      momo: POST cash-out/momo  {number, amount, otp:""}
-      bank: POST cash-out/bank  {type: <mã NH>, number, name, amount, otp:""}
-      query: cp/cl/pf + at = accessToken CỦA TÀI KHOẢN.
-    KHÔNG tự gửi lại khi lỗi (tránh rút trùng). Trả (ok, message, info) — info["state"]:
-      ok      LC79 nhận lệnh
-      fail    LC79 từ chối (số dư / hạn mức / sai tài khoản nhận ...) — thử lại cũng vậy
-      auth    JWT / accessToken bị từ chối — CHƯA rút, đăng nhập lại rồi gửi lại được
-      net     mất kết nối khi gửi — KHÔNG rõ lệnh đã tới LC79 chưa (đối chiếu số dư, đừng gửi lại)
-      unknown phản hồi không rõ ràng — như net"""
-    kind = "bank" if kind == "bank" else "momo"
-    _, mn, mx = _ab_wd_limits(kind)
-    number = str(number or "").strip()
-    amount = int(amount or 0)
-    if not jwt or amount <= 0 or not number:
-        return False, "Thiếu thông tin (token / số tiền / số tài khoản nhận)", {"state": "fail"}
-    if amount < mn:
-        return False, f"Số tiền tối thiểu mỗi lệnh: {mn:,}", {"state": "fail"}
-    if amount > mx:
-        return False, f"Số tiền tối đa mỗi lệnh: {mx:,}", {"state": "fail"}
-    if not at:
-        return False, "Thiếu accessToken của tài khoản (cần đăng nhập lại)", {"state": "auth"}
-    if kind == "momo":
-        body = {"number": number, "amount": amount, "otp": ""}
+def _ab_wd_schemas(kind, code, number, name, amount):
+    """Các dạng payload thử lần lượt (server báo -1111 / 400 thì thử dạng kế)."""
+    if kind == "bank":
+        c_lo, c_up = (code or "").lower(), (code or "").upper()
     else:
-        bank = str(code or "").strip().upper()
-        if not bank or bank == "MOMO":
-            return False, "Thiếu mã ngân hàng (bấm «Lấy tài khoản đã liên kết từ LC79» để chọn)", {"state": "fail"}
-        body = {"type": bank, "number": number, "name": str(name or ""), "amount": amount, "otp": ""}
-    try:
-        st, resp, raw = _ab_req("POST", AB_CASHOUT_URL[kind], {**AB_P, "at": at}, jwt=jwt, body=body, timeout=30)
-    except Exception as e:  # noqa: BLE001
-        return False, f"Mất kết nối khi gửi lệnh ({type(e).__name__})", {"state": "net"}
-    msg = ""
-    if isinstance(resp, dict):
-        msg = str(resp.get("message") or resp.get("msg") or "")
-    msg = msg or (raw or "")[:200]
-    state = _ab_wd_classify(st, resp)
-    info = {"state": state, "http": st, "resp": resp if isinstance(resp, dict) else {}}
-    if state == "ok":
-        return True, msg or "Đã gửi lệnh rút", info
-    if state == "auth":
-        return False, "JWT / accessToken hết hạn", info
-    if state == "fail":
-        return False, f"LC79 từ chối: {msg}", info
-    return False, f"Phản hồi không rõ ràng (HTTP {st}: {msg[:120]})", info
+        c_lo, c_up = "momo", "MOMO"
+    wallet_style = {"type": c_lo, "wallet_number": number, "wallet_name": name, "amount": amount}
+    sch = [
+        {"bank_code": c_up, "bank_number": number, "bank_name": name, "amount": amount},
+        wallet_style,
+        {"type": c_up, "account_number": number, "account_name": name, "amount": amount},
+        {"bank_type": c_up, "bank_account": number, "account_name": name, "amount": amount},
+        {"bank_code": c_up, "phone": number, "name": name, "amount": amount},
+        {"bankCode": c_up, "bankNumber": number, "bankName": name, "amount": amount},
+        {"bank_code": c_up, "card_number": number, "card_name": name, "amount": amount},
+        {"bank": {"code": c_up, "number": number, "name": name}, "amount": amount},
+    ]
+    if kind == "bank":
+        sch.remove(wallet_style)
+        sch.insert(0, wallet_style)
+        sch.insert(1, {"bank_code": c_lo, "bank_number": number, "bank_name": name, "amount": amount})
+    else:
+        sch.append({"bank_code": c_up, "bank_number": number, "bank_name": name, "amount": amount // 1000})
+    return sch
+
+
+def ab_withdraw(jwt, amount, kind, code, number, name=""):
+    """Rút tiền (kind = 'momo' | 'bank'): nhiều URL × nhiều payload. Trả (ok, message, resp)."""
+    _, mn, mx = _ab_wd_limits(kind)
+    if not jwt or amount <= 0 or not number:
+        return False, "Thiếu thông tin", {}
+    if amount < mn:
+        return False, f"Số tiền tối thiểu: {mn:,}", {}
+    if amount > mx:
+        return False, f"Số tiền tối đa/lần: {mx:,}", {}
+    urls = ["https://gameapi.tele68.com/v1/payment-app/cash-out/bank",
+            "https://gameapi.tele68.com/v1/payment-app/withdraw",
+            "https://wlb.tele68.com/v1/lobby/payment/withdraw",
+            "https://wlb.tele68.com/v1/lobby/cash-out"]
+    schemas = _ab_wd_schemas(kind, code, number, name, amount)
+    last_msg, last_resp = "Tất cả URL + schema đều fail", {}
+    for url in urls:
+        for payload in schemas:
+            try:
+                st, resp, raw = _ab_req("POST", url, {**AB_P, "at": _ab_at["v"]}, jwt=jwt, body=payload, timeout=20)
+            except Exception:  # noqa: BLE001
+                continue
+            resp = resp if isinstance(resp, dict) else {}
+            code_r = resp.get("code", -1)
+            msg = resp.get("message") or resp.get("msg") or raw[:100]
+            last_msg, last_resp = msg, resp
+            if code_r == -1111:                    # sai payload -> thử schema kế
+                continue
+            if st == 404:                          # endpoint sai -> bỏ URL này
+                break
+            if st in (200, 201):
+                if code_r == 0 or resp.get("success") is True:
+                    return True, msg, resp
+                return False, f"API từ chối (code={code_r}): {msg}", resp     # lỗi nghiệp vụ -> dừng hẳn
+            if st in (401, 403):
+                return False, "JWT hết hạn", resp
+    return False, str(last_msg), last_resp
 
 
 # ── cấu hình mặc định + kiểm tra đầu vào ──
@@ -12727,7 +13648,6 @@ AB_CFG_DEFAULT = {
     # ── CHUNG CẢ TÀI KHOẢN (MD5 + Hũ dùng chung 1 ví) ──
     "goal_on": False, "goal_bal": 0,                   # DỪNG KHI SỐ DƯ VÍ ĐẠT goal_bal (đối soát ví thật trước khi dừng) -> dừng cả 2 bàn
     "goal_wd": False,                                  # True = đạt mục tiêu số dư -> dừng + tự rút
-    "wd_continue": False,                              # True = RÚT XONG thì cược tiếp phần số dư còn lại; giai đoạn này bỏ mọi mốc dừng, CHỈ dừng khi số dư về 0
     "wd_amt_mode": "profit", "wd_amount": 0,           # số tiền rút: "profit" toàn bộ lãi tool tạo ra · "all" toàn bộ số dư · "fixed" đúng wd_amount
     "floor_on": False, "floor_bal": 0,                 # SÀN SỐ DƯ: ván kế mà thua sẽ làm số dư < floor_bal -> dừng cả 2 bàn (giữ lại vốn)
     "trail_on": False, "trail_drop": 0,                # CHỐT LỜI ĐUỔI: đã có lãi, số dư tụt ≥ trail_drop so với đỉnh cao nhất -> dừng cả 2 bàn
@@ -12765,7 +13685,7 @@ def _ab_float(v, lo, hi):
 
 
 _AB_BOOLS = ("loss_x2_on", "win_x2_keep", "reduce_on", "pause_on", "form_on", "tp_on", "sl_on", "sls_on",
-             "goal_on", "goal_wd", "floor_on", "trail_on", "flip_back_on", "wd_continue")
+             "goal_on", "goal_wd", "floor_on", "trail_on", "flip_back_on")
 _AB_INTS = (("bet", 1), ("loss_x2_streak", 1), ("win_x2_streak", 1), ("reduce_streak", 1), ("reduce_bet", 0),
             ("pause_streak", 1), ("resume_wins", 0), ("max_bet", 0), ("max_steps", 0), ("flip_streak", 1), ("flip_rounds", 1),
             ("form_n", 1), ("form_min", 0), ("tp", 0), ("sl", 0), ("sls_streak", 1), ("max_rounds", 0), ("time_limit", 0),
@@ -12845,7 +13765,7 @@ def ab_clean_cfg(raw, old=None):
 #   1 tài khoản = 1 tab, 2 bàn (MD5 + Hũ). Mỗi bàn có luật cược RIÊNG, còn các điều kiện theo SỐ DƯ VÍ (ví dùng chung 2 bàn) là CHUNG:
 #   mục tiêu số dư (+ tự rút) · sàn số dư · chốt lời đuổi. Chạm 1 trong các mốc này -> dừng cả 2 bàn.
 AB_SHARED_KEYS = ("goal_on", "goal_bal", "goal_wd", "wd_amt_mode", "wd_amount", "floor_on", "floor_bal", "trail_on", "trail_drop",
-                  "wd_on", "wd_continue", "wd_kind", "wd_code", "wd_number", "wd_name")
+                  "wd_on", "wd_kind", "wd_code", "wd_number", "wd_name")
 
 
 def ab_split_cfg(raw):
@@ -13027,7 +13947,6 @@ class AbSession:
         self._wd_next = 0.0
         self._bal_fail = 0
         self._fin_done = False             # đã chốt mục tiêu lãi chung (dừng cả 2 bàn + rút) — chống chạy lặp
-        self._run_to_zero = False          # đoạn «rút xong cược tiếp»: bỏ mọi mốc dừng (mục tiêu / sàn / chốt lời đuổi / chốt lãi · cắt lỗ · giới hạn ván · giờ), CHỈ dừng khi số dư về 0
         self._grp_stop = None              # (lý do, thông báo): bàn này sẽ tự dừng ngay khi ván THẬT đang chờ có kết quả
         self._sync_lk = threading.Lock()   # tuần tự hoá các lần quét số dư (không 2 lần chạy chồng nhau)
         self._login_money = None           # số dư lấy từ lần đăng nhập lại gần nhất (dự phòng khi API số dư không đọc được)
@@ -13233,7 +14152,7 @@ class AbSession:
     def hit_target(self):
         """Đạt MỤC TIÊU SỐ DƯ chung: số dư ví (chưa tính tiền đang treo ở ván chờ — thận trọng) ≥ goal_bal."""
         c = self.cfg
-        return (not self._fin_done) and (not self._run_to_zero) and c.get("goal_on") and c.get("goal_bal", 0) > 0 and self.ledger.balance >= c["goal_bal"]
+        return (not self._fin_done) and c.get("goal_on") and c.get("goal_bal", 0) > 0 and self.ledger.balance >= c["goal_bal"]
 
     def _peak_update(self):
         """Cập nhật đỉnh số dư + sụt giảm tối đa (chỉ khi cả tài khoản không còn ván thật đang treo)."""
@@ -13249,7 +14168,7 @@ class AbSession:
     def trail_hit(self):
         """Chốt lời đuổi: đã từng lãi (đỉnh > số dư lúc chạy) và số dư tụt ≥ trail_drop so với đỉnh."""
         c = self.cfg
-        if self._fin_done or self._run_to_zero or not c.get("trail_on") or c.get("trail_drop", 0) <= 0 or self.group_open():
+        if self._fin_done or not c.get("trail_on") or c.get("trail_drop", 0) <= 0 or self.group_open():
             return False
         return self.peak > self.ledger.start_bal and self.peak - self.ledger.balance >= c["trail_drop"]
 
@@ -13283,13 +14202,12 @@ class AbSession:
                 self.current_bet = newcfg["max_bet"]
 
     # ── vòng đời ──
-    def start(self, run_to_zero=False):
+    def start(self):
         with _ab_lock:
             if self.alive:
                 return
             self.alive = True
             self.stop_reason = "running"
-            self._run_to_zero = bool(run_to_zero)                          # bấm chạy tay -> False (mốc dừng bình thường); chỉ _resume_to_zero / khởi động lại giữa đoạn «cược tiếp» mới truyền True
             self._fin_done, self._grp_stop = False, None
             self._t_start, self._r0, self._skip_note = time.time(), self.ledger.rounds, None
             self.peak = max(self.ledger.balance, max([x.peak for x in _ab_siblings(self) if x.alive] or [0]))
@@ -13323,17 +14241,15 @@ class AbSession:
         o = self.open
         if o and o.get("entry") is not None:
             return False
-        if self.ledger.balance >= (AB_MIN_STAKE if self._run_to_zero else 1):   # đoạn «cược tiếp»: dưới mức cược tối thiểu của LC79 = không cược được nữa = hết
+        if self.ledger.balance > 0:
             return False
         self.hold = False
-        _left = self.ledger.balance
-        self.stop("nofund", "Số dư về 0 — đã dừng hẳn auto cược" if _left <= 0 else
-                  f"Số dư còn {_left:,} — dưới mức cược tối thiểu {AB_MIN_STAKE:,}, coi như hết — đã dừng hẳn auto cược")
+        self.stop("nofund", "Số dư về 0 — đã dừng hẳn auto cược")
         return True
 
     def _run(self):
         nxt = 0.0
-        while self.alive and self.thread is threading.current_thread():     # bàn vừa được chạy lại (rút xong cược tiếp) -> luồng cũ tự thoát, không để 2 luồng cùng cược
+        while self.alive:
             try:
                 now = time.time()
                 if now >= nxt:                                             # định kỳ kiểm tra key chủ phiên: hết hạn / bị xoá / sai game -> tự dừng
@@ -13352,7 +14268,7 @@ class AbSession:
         return AB_TABLES[self.table]["label"]
 
     def _feed(self):
-        tb = HIT_TABLES.get(self.table)
+        tb = AB_ENGINES.get(self.table)                                   # DỰ ĐOÁN RIÊNG của auto cược (13 logic gốc) — không lấy từ bàn LC
         if tb is None or not tb.active:
             return None, 0, None
         pend = tb.pending if isinstance(tb.pending, dict) else None
@@ -13405,7 +14321,7 @@ class AbSession:
             return
         self._off_noted = False
         c = self.cfg
-        if c.get("time_limit") and not self._run_to_zero and time.time() - self._t_start >= c["time_limit"] * 60:   # hết giờ chạy (chỉ dừng khi không còn ván thật đang chờ — đã return ở trên nếu có)
+        if c.get("time_limit") and time.time() - self._t_start >= c["time_limit"] * 60:   # hết giờ chạy (chỉ dừng khi không còn ván thật đang chờ — đã return ở trên nếu có)
             self.stop("limit", f"Đã chạy đủ {c['time_limit']} phút — dừng bàn {self.tlabel}")
             return
         if not pend or pend["phien"] <= latest or pend["phien"] <= self.last_phien:        # 2) phiên mới có dự đoán -> đặt cược
@@ -13429,13 +14345,11 @@ class AbSession:
             return
         if c.get("bet_mode") == "pct" and self.current_bet == self._last_base and self.base_bet != self._last_base and not self._steps:
             self._to_base()                                                # cược theo % số dư: số dư đổi -> cược gốc đổi theo
-        if c.get("floor_on") and c.get("floor_bal", 0) > 0 and not self._run_to_zero and self.ledger.balance - self.current_bet < c["floor_bal"]:
+        if c.get("floor_on") and c.get("floor_bal", 0) > 0 and self.ledger.balance - self.current_bet < c["floor_bal"]:
             if self.group_open():                                          # bàn kia đang treo tiền cược -> chờ kết quả rồi xét lại
                 return
             self._finish_group("floor", f"Ván kế cược {self.current_bet:,} — nếu thua số dư sẽ dưới sàn {c['floor_bal']:,} (đang {self.ledger.balance:,}) — đã dừng cả 2 bàn để giữ vốn")
             return
-        if self._run_to_zero and AB_MIN_STAKE <= self.ledger.balance < self.current_bet:
-            self.current_bet = self.ledger.balance                         # đoạn cược nốt: không đủ mức cược hiện tại -> cược hết phần còn lại
         if self.ledger.balance < self.current_bet:
             self.stop("nofund", f"Không đủ số dư để cược (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
             return
@@ -13483,7 +14397,7 @@ class AbSession:
 
     def form(self, tb=None, n=None):
         """Phong độ dự đoán của bàn: (số ván đúng, số ván xét) trong n ván đã chấm gần nhất của nguồn dự đoán."""
-        tb = tb or HIT_TABLES.get(self.table)
+        tb = tb or AB_ENGINES.get(self.table)
         n = n or int(self.cfg.get("form_n") or 10)
         try:
             g = [x for x in list(tb.graded)[-n:] if isinstance(x, dict) and "ok" in x]
@@ -13588,9 +14502,7 @@ class AbSession:
                 return
         # ── điều kiện dừng RIÊNG của bàn ──
         net = self.ledger.net()
-        if self._run_to_zero:
-            pass                                                           # đoạn «rút xong cược tiếp»: bỏ chốt lãi / cắt lỗ / giới hạn ván của bàn — chỉ dừng khi số dư về 0
-        elif c.get("tp_on") and c.get("tp", 0) > 0 and net >= c["tp"]:
+        if c.get("tp_on") and c.get("tp", 0) > 0 and net >= c["tp"]:
             self.stop("tp", f"Chốt lãi bàn {self.tlabel}: lãi {net:+,} ≥ {c['tp']:,} — đã dừng bàn")
         elif c.get("sl_on") and c.get("sl", 0) > 0 and net <= -c["sl"]:
             self.stop("sl", f"Cắt lỗ bàn {self.tlabel}: lỗ {net:,} (giới hạn {c['sl']:,}) — đã dừng bàn")
@@ -13599,7 +14511,7 @@ class AbSession:
         elif c.get("max_rounds") and self.ledger.rounds - self._r0 >= c["max_rounds"]:
             self.stop("limit", f"Đã cược đủ {c['max_rounds']} ván — dừng bàn {self.tlabel}")
         self._sync_after(AB_SYNC_DELAY)                                    # có kết quả -> đợi ~2s rồi quét số dư 1 lần (nền)
-        if self.alive and self.ledger.balance < self.current_bet and not self.paused and not (self._run_to_zero and self.ledger.balance >= AB_MIN_STAKE):
+        if self.alive and self.ledger.balance < self.current_bet and not self.paused:
             self.stop("nofund", f"Không đủ số dư để cược tiếp (cần {self.current_bet:,}, còn {self.ledger.balance:,}) — đã dừng")
 
     # ── đồng bộ số dư thật + auto rút ──
@@ -13773,14 +14685,12 @@ class AbSession:
                 L.series[-1]["net"] = L.net()
 
     def _finish_group(self, reason, msg, withdraw=False):
-        """Chạm mốc CHUNG của tài khoản (mục tiêu số dư · sàn số dư · chốt lời đuổi): DỪNG CẢ 2 BÀN, rồi (nếu là mục tiêu + đã chọn) rút.
-        Rút xong + bật «Rút xong cược tiếp» -> chạy lại các bàn vừa dừng, cược nốt số dư còn lại tới khi về 0. Chỉ chạy 1 lần cho cả tài khoản."""
+        """Chạm mốc CHUNG của tài khoản (mục tiêu số dư · sàn số dư · chốt lời đuổi): DỪNG CẢ 2 BÀN, rồi (nếu là mục tiêu + đã chọn) rút. Chỉ chạy 1 lần cho cả tài khoản."""
         with _ab_fin_lk:
             if not self.alive or self._fin_done:
                 return
             others = _ab_siblings(self)
             grp = [self] + others
-            was_alive = [x for x in grp if x.alive]                        # các bàn đang chạy lúc chạm mốc — «cược tiếp» chạy lại đúng các bàn này
             for x in grp:
                 x._fin_done = True
             self.stop(reason, msg)
@@ -13793,43 +14703,18 @@ class AbSession:
         t_end = time.time() + 25                                           # chờ ván THẬT đang mở của bàn kia có kết quả (tối đa 25s) để rút đúng số dư
         while time.time() < t_end and any(x.alive and x.open and x.open.get("entry") is not None for x in others):
             time.sleep(1)
-        done = self._withdraw_all()
-        if done and self.cfg.get("wd_continue"):                           # chỉ cược tiếp khi lệnh rút ĐÃ được LC79 nhận (rút lỗi / không rõ -> giữ nguyên trạng thái dừng)
-            self._resume_to_zero(was_alive, reason)
+        self._withdraw_all()
 
     def _finish_target(self):
         """Đạt MỤC TIÊU SỐ DƯ chung: dừng cả 2 bàn (+ tự rút nếu đã chọn)."""
         c = self.cfg
         self._finish_group("target", f"Số dư đạt {self.ledger.balance:,} (mục tiêu {c.get('goal_bal', 0):,}) — đã dừng cả 2 bàn", withdraw=True)
 
-    def _wd_at(self, force=False):
-        """accessToken RIÊNG của tài khoản (có từ lúc đăng nhập). Chưa có (phiên khôi phục sau khi server khởi động) hoặc force -> đăng nhập lại để lấy."""
-        k = _ab_ukey(self.username)
-        if (force or not _ab_acc_at.get(k)) and self.password:
-            self._login_try = 0.0                                          # bỏ khoảng nghỉ 20s của _relogin: cần accessToken ngay
-            self._relogin()
-        return _ab_acc_at.get(k, "")
-
-    def _wd_verify(self, before, amt):
-        """Không rõ lệnh rút đã tới LC79 chưa -> đối chiếu số dư thật (~8 giây). -> (đã bị trừ?, số dư sau)."""
-        after = None
-        for _ in range(4):
-            time.sleep(2)
-            a = ab_fetch_balance(self.jwt)
-            if a is not None:
-                after = a
-                if before is not None and a <= before - amt:
-                    return True, a
-        return False, after
-
     def _withdraw_all(self):
-        """Gửi ĐÚNG 1 lệnh rút (không chia nhỏ, KHÔNG tự gửi lại để khỏi rút trùng): số tiền theo wd_amt_mode — toàn bộ lãi tool tạo ra · toàn bộ số dư · số cố định.
-        -> True nếu LC79 đã nhận lệnh, False nếu không rút được / không rõ."""
+        """Gửi ĐÚNG 1 lệnh rút (không làm tròn mệnh giá, không chia nhỏ): số tiền theo wd_amt_mode — toàn bộ lãi tool tạo ra · toàn bộ số dư · số cố định."""
         c = self.cfg
-        kind = "bank" if c.get("wd_kind") == "bank" else "momo"
-        dest = _ab_wd_label(kind, c["wd_code"], c["wd_number"])
+        dest = _ab_wd_label(c["wd_kind"], c["wd_code"], c["wd_number"])
         self._wd_lock = True
-        done = False
         try:
             bal, _src = self._bal_read()
             if bal is None and self._relogin():
@@ -13848,34 +14733,17 @@ class AbSession:
             amt = want if bal is None else min(want, bal)                  # số dư không đủ thì rút tối đa số dư đang có
             if amt <= 0:
                 self.log("warn", "Rút: không có lãi / số dư để rút", ok=False)
-                return False
-            _, mn, mx = _ab_wd_limits(kind)
-            if amt > mx:
-                self.log("warn", f"Rút: {amt:,} vượt hạn mức {mx:,}/lệnh — chỉ rút {mx:,}, phần còn lại ở lại ví", ok=False)
-                amt = mx
-            if amt < mn:
-                self.log("warn", f"Rút: {amt:,} thấp hơn mức rút tối thiểu {mn:,}/lệnh — CHƯA rút (số dư giữ nguyên, hãy rút tay hoặc đổi cách chọn số tiền rút)", ok=False)
-                return False
-            at = self._wd_at()
-            if not at:
-                self.log("warn", "Rút: chưa có accessToken của tài khoản (cần mật khẩu để đăng nhập lại) — hãy đăng nhập lại trên giao diện hoặc rút tay", ok=False)
-                return False
+                return
             self.log("wd", f"Đang gửi lệnh rút {amt:,} → {dest}")
-            before = bal
-            ok, msg, info = ab_withdraw(self.jwt, amt, kind, c["wd_code"], c["wd_number"], c["wd_name"], at)
-            state = info.get("state")
-            if state == "auth":                                            # CHƯA rút gì (token bị từ chối) -> đăng nhập lại lấy token mới rồi gửi lại ĐÚNG 1 lần
-                at2 = self._wd_at(force=True)
-                if at2:
-                    ok, msg, info = ab_withdraw(self.jwt, amt, kind, c["wd_code"], c["wd_number"], c["wd_name"], at2)
-                    state = info.get("state")
-            if state in ("net", "unknown"):                                # không rõ lệnh đã tới LC79 chưa -> đối chiếu số dư, TUYỆT ĐỐI không gửi lại
-                gone, _after = self._wd_verify(before, amt)
-                if gone:
-                    ok, msg = True, "Lệnh rút đã được ghi nhận (xác nhận qua số dư)"
-                else:
-                    self.log("warn", f"Rút: {msg} — KHÔNG rõ lệnh đã gửi chưa. Hãy xem lịch sử rút trên LC79 trước khi rút tay (tool không tự gửi lại để tránh rút trùng)", ok=False)
-                    return False
+            ok, msg = False, ""
+            for attempt in range(AB_WD_MAX_FAILS):
+                ok, msg, _ = ab_withdraw(self.jwt, amt, c["wd_kind"], c["wd_code"], c["wd_number"], c["wd_name"])
+                if not ok and "JWT hết hạn" in str(msg) and self._relogin():
+                    ok, msg, _ = ab_withdraw(self.jwt, amt, c["wd_kind"], c["wd_code"], c["wd_number"], c["wd_name"])
+                if ok:
+                    break
+                self.log("warn", f"Rút thất bại ({attempt + 1}/{AB_WD_MAX_FAILS}): {str(msg)[:160]}", ok=False)
+                time.sleep(3)
             if ok:
                 self.wd_count += 1
                 self._ev_t = time.time()
@@ -13884,41 +14752,13 @@ class AbSession:
                     sib.ledger.balance -= amt
                 self.ledger.withdrawn += amt
                 self.log("wd", f"ĐÃ GỬI LỆNH RÚT {amt:,} → {dest}", amount=amt, ok=True)
-                done = True
             else:
-                self.log("warn", f"Rút thất bại: {str(msg)[:160]} — hãy rút tay trên LC79", ok=False)
+                self.log("warn", f"Không gửi được lệnh rút {amt:,} — hãy rút tay trên LC79", ok=False)
         except Exception as e:  # noqa: BLE001
             self.log("warn", f"Lỗi khi rút: {type(e).__name__}: {e}", ok=False)
         finally:
             self._wd_lock = False
             ab_save(force=True)
-        return done
-
-    def _resume_to_zero(self, group, reason):
-        """Rút xong + bật «Rút xong cược tiếp»: chạy lại các bàn vừa bị dừng chung để cược nốt phần số dư còn lại.
-        Giai đoạn này bỏ MỌI mốc dừng (mục tiêu · sàn · chốt lời đuổi · chốt lãi / cắt lỗ / giới hạn ván / giờ của bàn) — CHỈ dừng khi số dư về 0."""
-        bal = self.ledger.balance                                          # sổ đã trừ tiền rút; WS số dư sẽ đối soát lại với ví thật ngay sau đó
-        if bal < AB_MIN_STAKE:
-            self.log("info", f"Đã rút xong, số dư còn {bal:,} — dưới mức cược tối thiểu {AB_MIN_STAKE:,} nên không cược tiếp")
-            return
-        for x in [self] + _ab_siblings(self):
-            x.ledger.balance = bal                                         # ví CHUNG
-        for x in group:
-            x._grp_stop = None                                             # bàn còn đang đợi ván thật có kết quả để dừng -> huỷ lệnh dừng
-            x.hold = False
-            x._fin_done = False
-            x._run_to_zero = True
-            x.peak = bal
-        for x in group:
-            x.log("info", f"Đã rút xong — cược tiếp số dư còn {bal:,}, chỉ dừng khi số dư về 0")
-            if not x.alive:
-                x.reset_state()                                            # cược gốc / chuỗi gấp bắt đầu lại từ số dư còn lại
-                x.start(run_to_zero=True)
-        time.sleep(1.5)
-        for x in group:                                                    # bàn kia có thể vừa tự dừng theo lệnh dừng chung đúng lúc ta gỡ cờ -> chạy lại
-            if not x.alive and x.stop_reason == reason:
-                x.reset_state()
-                x.start(run_to_zero=True)
 
     # ── xuất dữ liệu cho UI (KHÔNG có mật khẩu / JWT) ──
     def status(self):
@@ -13948,7 +14788,6 @@ class AbSession:
             "roi": round(n / L.staked * 100, 2) if L.staked else None,
             "run_s": int(time.time() - self._t_start) if self.alive and self._t_start else 0,
             "run_rounds": max(L.rounds - self._r0, 0) if self.alive else 0,
-            "r2z": bool(self.alive and self._run_to_zero),                 # đang ở đoạn «rút xong cược tiếp» (chỉ dừng khi số dư về 0)
         }
         ok_f, n_f = self.form(n=int(self.cfg.get("form_n") or 10))
         d["form"] = {"ok": ok_f, "n": n_f, "pct": round(ok_f * 100 / n_f) if n_f else None}
@@ -13964,7 +14803,7 @@ class AbSession:
              "state": {"current_bet": self.current_bet, "loss_streak": self.loss_streak, "win_streak": self.win_streak,
                        "recovery_wins": self.recovery_wins, "paused": self.paused, "reduced": self._is_reduced,
                        "lx2": self._loss_x2_triggered, "x2": self._x2_active, "steps": self._steps, "lost": self._lost,
-                       "fib": self._fib, "flip": self._flip, "flip_left": self._flip_left, "last_base": self._last_base, "r2z": self._run_to_zero},
+                       "fib": self._fib, "flip": self._flip, "flip_left": self._flip_left, "last_base": self._last_base},
              "stats": {"peak": self.peak, "mdd": self.mdd, "max_ls": self.max_ls, "max_ws": self.max_ws,
                        "max_bet_used": self.max_bet_used, "skips": self.skips}, "last_phien": self.last_phien}
         if AB_SAVE_PW:
@@ -14069,7 +14908,6 @@ def ab_boot():
             s._steps, s._lost, s._fib = int(st.get("steps") or 0), int(st.get("lost") or 0), min(int(st.get("fib") or 0), len(AB_FIB) - 1)
             s._flip, s._last_base = bool(st.get("flip")), int(st.get("last_base") or s.base_bet)
             s._flip_left = max(int(st.get("flip_left") or 0), 0)
-            s._run_to_zero = bool(st.get("r2z"))
             sx = d.get("stats") or {}
             s.peak = int(sx.get("peak") or s.ledger.balance)
             s.mdd, s.max_ls, s.max_ws = int(sx.get("mdd") or 0), int(sx.get("max_ls") or 0), int(sx.get("max_ws") or 0)
@@ -14085,7 +14923,7 @@ def ab_boot():
                 if real is not None:
                     s.ledger.balance = real
                     s.log("info", "Server khởi động lại — tự chạy tiếp auto cược")
-                    s.start(run_to_zero=s._run_to_zero)                    # đang ở đoạn «rút xong cược tiếp» thì chạy tiếp đúng đoạn đó
+                    s.start()
                     continue
             if was_alive:
                 s.stop_reason = "restart"
@@ -14190,7 +15028,7 @@ def _ab_kid_lookup(kid):
             keys = _kv_load()["keys"]
         except Exception:  # noqa: BLE001
             keys = {}
-        _ab_kid_cache["map"] = {_ab_kid(k): k for k, r in keys.items() if isinstance(r, dict) and _key_game(r) == "autolc"}
+        _ab_kid_cache["map"] = {_ab_kid(k): k for k, r in keys.items() if isinstance(r, dict) and r.get("type") == "user" and _key_game(r) == "autolc"}
         nk = _ab_kid_cache["map"].get(kid)
     return nk
 
@@ -14306,7 +15144,7 @@ def tool_autocuoc_env():
 
 def _ab_feed_view(table="lcmd5"):
     AB_FEED_KEY = table if table in AB_TABLES else "lcmd5"
-    tb = HIT_TABLES.get(AB_FEED_KEY)
+    tb = AB_ENGINES.get(AB_FEED_KEY)
     if tb is None:
         return {"ok": False}
     pend = tb.pending if isinstance(tb.pending, dict) else None
@@ -14395,7 +15233,6 @@ def _ab_acc_view(grp, full=False):
         "wr": round(w / (w + l) * 100, 1) if (w + l) else None, "withdrawn": sum(x.ledger.withdrawn for x in grp),
         "wd_count": sum(x.wd_count for x in grp), "has_pw": bool(base.password),
         "shared": {k: base.cfg.get(k) for k in AB_SHARED_KEYS},
-        "r2z": any(x.alive and x._run_to_zero for x in grp),
         "peak": max(x.peak for x in grp), "mdd": max(x.mdd for x in grp), "staked": sum(x.ledger.staked for x in grp),
         "tables": {x.table: x.view(full=full) for x in grp},
     }
@@ -14596,7 +15433,7 @@ def tool_autocuoc_wallets():
     if s is None:
         return _json({"ok": False, "loi": "Không thấy tài khoản"}, 404)
     kind = "bank" if b.get("kind") == "bank" else "momo"
-    ws = ab_wallets(s.jwt, kind, at=_ab_acc_at.get(_ab_ukey(s.username), ""))
+    ws = ab_wallets(s.jwt, kind)
     return _json({"ok": True, "wallets": [{"code": str(w.get("type") or ""), "number": str(w.get("wallet_number") or ""),
                                            "name": str(w.get("wallet_name") or "")} for w in ws]})
 
@@ -14622,8 +15459,6 @@ def ab_shared_lines(cfg):
         if c.get("goal_wd") or c.get("wd_on"):
             amt = {"all": "toàn bộ số dư", "fixed": f"{gi('wd_amount'):,}"}.get(c.get("wd_amt_mode"), "toàn bộ lãi")
             tail = f" → dừng + tự rút {amt} về " + ("Momo" if c.get("wd_kind") == "momo" else "Ngân hàng")
-            if c.get("wd_continue"):
-                tail += ", rồi cược tiếp số còn lại tới khi số dư về 0"
         out.append(f"Mục tiêu số dư ví {gi('goal_bal'):,}" + tail)
     if c.get("floor_on") and gi("floor_bal") > 0:
         out.append(f"Sàn số dư {gi('floor_bal'):,} — không cược ván có thể làm số dư xuống dưới mức này")
@@ -14913,6 +15748,7 @@ button{cursor:pointer}
 .mini div{padding:9px 11px;border-radius:12px;background:rgba(6,10,19,.55);border:1px solid var(--line)}
 .mini div>span:first-child{display:block;font-size:11.5px;color:var(--mut)}.mini b{display:block;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.setbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:2px;padding-top:12px;border-top:1px solid var(--line);color:var(--mut);font-size:12.5px;font-weight:600}
 .btn{height:42px;padding:0 18px;border-radius:12px;border:1px solid var(--line2);background:var(--pan2);font-weight:700;transition:transform .1s,border-color .15s}
 .btn:hover{border-color:var(--tx)}.btn:active{transform:translateY(1px)}
 .btn:disabled{opacity:.5;cursor:wait}
@@ -15092,7 +15928,7 @@ const fmtS=n=>(n>0?'+':'')+fmt(n);
 const BASE='/tool/autocuoc/api/';
 const TK=['lcmd5','lchu'];
 const TBL={lcmd5:{s:'MD5',n:'Bàn MD5',c:'md5',sub:'Luật cược riêng của bàn MD5'},lchu:{s:'Hũ',n:'Bàn Hũ',c:'hu',sub:'Luật cược riêng của bàn Hũ'}};
-const SHARED_KEYS=['goal_on','goal_bal','goal_wd','wd_continue','wd_amt_mode','wd_amount','floor_on','floor_bal','trail_on','trail_drop','wd_kind','wd_code','wd_number','wd_name'];
+const SHARED_KEYS=['goal_on','goal_bal','goal_wd','wd_amt_mode','wd_amount','floor_on','floor_bal','trail_on','trail_drop','wd_kind','wd_code','wd_number','wd_name'];
 const STATUS={expired:'Key hết hạn',running:'Đang cược',paused:'Pause · theo dõi ảo',hold:'Tạm dừng',ready:'Sẵn sàng',stopped:'Đã dừng',target:'Đạt mục tiêu số dư',floor:'Chạm sàn số dư',trail:'Chốt lời đuổi',tp:'Chốt lãi bàn',sl:'Cắt lỗ bàn',limit:'Hết giới hạn',nofund:'Hết số dư',wd_stop:'Dừng sau khi rút',error:'Lỗi',restart:'Cần đăng nhập lại'};
 /* ── mỗi máy chỉ thấy tài khoản đã đăng nhập trên máy đó (localStorage theo HWID) ── */
 const AB_LS_KEY='ab_accs_'+HWID;
@@ -15237,8 +16073,7 @@ function vaultCfg(c){
         <div id="wd_list" class="wlist"></div>
         <input class="fi" data-k="wd_number" id="f_wd_number" placeholder="${c.wd_kind==='bank'?'Số tài khoản':'SĐT Momo'}" value="${esc(c.wd_number)}" inputmode="numeric">
         <input class="fi" data-k="wd_name" placeholder="Tên chủ tài khoản (tuỳ chọn)" value="${esc(c.wd_name)}">
-        <div class="rw">${rt('Rút xong cược tiếp','Cược nốt số dư còn lại, bỏ mọi mốc dừng — chỉ dừng khi số dư về 0')}${sw('wd_continue',c.wd_continue)}</div>
-        <div class="hint">Gửi đúng 1 lệnh, không làm tròn hay chia nhỏ. Mỗi lệnh từ 200.000 đến 10.000.000.</div></div>
+        <div class="hint">Gửi đúng 1 lệnh, không làm tròn hay chia nhỏ. Hạn mức do LC79 quyết định.</div></div>
     </div></div>
     <div style="padding:0 22px 6px"><div class="wsum" id="wd_sum"></div></div>`;
 }
@@ -15292,13 +16127,57 @@ async function saveScope(scope){
   const j=await api('config',{id,cfg:FM[scope]});const e=$('#err_'+scope);
   if(j.ok){setSv(scope,'Đã lưu','ok');if(e){e.textContent='';e.hidden=true}}
   else{setSv(scope,'Chưa lưu','bad');if(e){e.textContent=j.loi||'Cấu hình chưa hợp lệ';e.hidden=false}}
+  return !!j.ok;
+}
+/* ── XUẤT / NHẬP CÀI ĐẶT: file .json gồm luật 2 bàn + mục tiêu dùng chung. KHÔNG có mật khẩu / key / nơi nhận tiền (file này hay được gửi cho người khác) ── */
+const SET_FMT='autocuoc-settings',SET_PRIVATE=['wd_kind','wd_code','wd_number','wd_name'];
+function settingsSnapshot(){
+  const a=S&&S.selected;if(!a)return null;
+  const tables={};TK.forEach(k=>{const c=Object.assign({},a.tables[k].cfg);SHARED_KEYS.concat('wd_on').forEach(x=>delete c[x]);tables[k]=c});
+  const shared={};SHARED_KEYS.forEach(k=>{if(!SET_PRIVATE.includes(k)&&a.shared&&a.shared[k]!==undefined)shared[k]=a.shared[k]});
+  return{format:SET_FMT,version:1,exported_at:new Date().toISOString(),tables:tables,shared:shared};
+}
+function exportSettings(){
+  const o=settingsSnapshot();if(!o){toast('Chưa có tài khoản để xuất');return}
+  const d=new Date(),p=n=>String(n).padStart(2,'0'),name='autocuoc-setting-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.json',txt=JSON.stringify(o,null,2);
+  let ok=false;
+  try{const u=URL.createObjectURL(new Blob([txt],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);ok=true}catch(e){}
+  if(!ok){try{const l=document.createElement('a');l.href='data:application/json;charset=utf-8,'+encodeURIComponent(txt);l.download=name;document.body.appendChild(l);l.click();l.remove();ok=true}catch(e){}}
+  toast(ok?('Đã xuất cài đặt: '+name):'Trình duyệt không cho tải file');
+}
+async function importSettings(file){
+  const a=S&&S.selected;if(!file||!a)return;
+  let o;try{if(file.size>300000)throw 0;o=JSON.parse(await file.text())}catch(e){toast('Không đọc được file — cần file .json do nút «Xuất ra file» tạo');return}
+  if(!o||o.format!==SET_FMT||!o.tables||typeof o.tables!=='object'){toast('Đây không phải file cài đặt auto cược');return}
+  if((+o.version||1)>1){toast('File cài đặt từ bản mới hơn, giao diện này chưa đọc được');return}
+  const pick=(src,keys)=>{const r={};if(src&&typeof src==='object')keys.forEach(k=>{const v=src[k];if(['string','number','boolean'].includes(typeof v))r[k]=v});return r};
+  const plan=[];
+  TK.forEach(k=>{const c=pick(o.tables[k],Object.keys(FM[k]));if(Object.keys(c).length)plan.push([k,c])});
+  const sc=pick(o.shared,SHARED_KEYS.filter(k=>!SET_PRIVATE.includes(k)));if(Object.keys(sc).length)plan.push(['shared',sc]);
+  if(!plan.length){toast('File không có cài đặt nào dùng được');return}
+  if(!confirm('Nhập cài đặt vào tài khoản này?\n· '+plan.map(x=>x[0]==='shared'?'Mục tiêu số dư / dùng chung':'Bàn '+TBL[x[0]].s).join('\n· ')+'\nCài đặt hiện tại của các phần trên sẽ bị ghi đè.'))return;
+  const notes=[];
+  plan.forEach(x=>{const k=x[0],c=x[1];
+    if(k==='shared'&&c.goal_wd&&!FM.shared.wd_number){c.goal_wd=false;notes.push('tự rút bị tắt (tài khoản chưa chọn nơi nhận tiền)')}
+    Object.assign(FM[k],c);
+    const b=$('#cfg_'+k);b.innerHTML=k==='shared'?vaultCfg(FM.shared):deckCfg(FM[k]);bindBox(b,k);
+  });
+  sumVault();
+  let bad=0;
+  for(const x of plan){const k=x[0];clearTimeout(ST[k]);setSv(k,'Đang lưu…');if(!(await saveScope(k)))bad++}
+  toast(bad?('Đã nhập nhưng '+bad+' phần chưa lưu được — xem thông báo đỏ ở từng bàn'):('Đã nhập cài đặt'+(notes.length?' · '+notes.join(' · '):'')));
+}
+function bindSettingsBar(){
+  const x=$('#set_exp'),i=$('#set_imp'),f=$('#set_file');if(!x||!i||!f)return;
+  x.onclick=exportSettings;i.onclick=()=>f.click();
+  f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';importSettings(fl)};
 }
 function sumVault(){
   const e=$('#wd_sum');if(!e)return;const F=FM.shared,a=S&&S.selected,bal=a?a.balance:0;const parts=[];
   const gh=$('#goal_hint');if(gh)gh.textContent=(+F.goal_bal&&bal)?('Số dư hiện tại '+fmt(bal)+' · còn thiếu '+fmt(Math.max(0,+F.goal_bal-bal))+(+F.goal_bal<=bal?' — mục tiêu phải LỚN HƠN số dư hiện tại':'')):'';
   if(F.goal_on){const t=+F.goal_bal?fmt(+F.goal_bal):'…';
     let w='';if(F.goal_wd){const amt=F.wd_amt_mode==='all'?'toàn bộ số dư':F.wd_amt_mode==='fixed'?('<b>'+(+F.wd_amount?fmt(+F.wd_amount):'…')+'</b>'):'toàn bộ lãi tool tạo ra';
-      const to=F.wd_number?((F.wd_kind==='bank'?(F.wd_code&&F.wd_code!=='MOMO'?F.wd_code.toUpperCase()+' ':'Ngân hàng '):'Momo ')+esc(F.wd_number)):'<i>chưa chọn nơi nhận</i>';w=', rút '+amt+' về <b>'+to+'</b>'+(F.wd_continue?', rồi cược tiếp số còn lại tới khi số dư về 0':'')}
+      const to=F.wd_number?((F.wd_kind==='bank'?(F.wd_code&&F.wd_code!=='MOMO'?F.wd_code.toUpperCase()+' ':'Ngân hàng '):'Momo ')+esc(F.wd_number)):'<i>chưa chọn nơi nhận</i>';w=', rút '+amt+' về <b>'+to+'</b>'}
     parts.push('Số dư ví ≥ <b>'+t+'</b> → dừng cả 2 bàn'+w+'.')}
   if(F.floor_on)parts.push('Không cược ván nào mà thua sẽ làm số dư xuống dưới <b>'+(+F.floor_bal?fmt(+F.floor_bal):'…')+'</b>.');
   if(F.trail_on)parts.push('Đã có lãi mà số dư tụt <b>'+(+F.trail_drop?fmt(+F.trail_drop):'…')+'</b> so với đỉnh → dừng giữ lãi.');
@@ -15333,6 +16212,7 @@ function renderAccount(a){
           <div class="fig net"><span class="fl">Lãi / lỗ chung 2 bàn</span><b class="num" id="h_net"></b></div></div>
         <div class="mini" id="h_mini"></div>
         <div class="acts" id="h_act"></div>
+        <div class="setbar"><span>Cài đặt</span><button class="btn sm ghost" id="set_exp" type="button">Xuất ra file</button><button class="btn sm ghost" id="set_imp" type="button">Nhập từ file</button><input type="file" id="set_file" accept=".json,application/json" hidden></div>
       </div>
       <div class="hero-r">
         <div class="cbar"><div class="seg src" id="srcseg"><button data-v="all">Tổng</button><button data-v="lcmd5">MD5</button><button data-v="lchu">Hũ</button></div>
@@ -15355,7 +16235,7 @@ function renderAccount(a){
     const vb=$('#cfg_shared');vb.innerHTML=vaultCfg(FM.shared);bindBox(vb,'shared');sumVault();
     const mk=(id,get,set)=>{$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;set(b.dataset.v);paintSegs();drawChart();if(id==='#tabseg')paintList()}};
     mk('#srcseg',()=>SRC,v=>SRC=v);mk('#modeseg',()=>MODE,v=>MODE=v);mk('#rangeseg',()=>RANGE,v=>RANGE=+v);mk('#tabseg',()=>TAB,v=>TAB=v);
-    bindChart();
+    bindChart();bindSettingsBar();
   }
   paintAccount(a);
 }
@@ -15716,12 +16596,16 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:  # noqa: BLE001
         pass
-    ap = argparse.ArgumentParser(description="SUNVIW - API JSON (SUN + HITCLUB: 13 logic chuoi/xuc xac/tong/so phien · key theo game)")
+    ap = argparse.ArgumentParser(description="SUNVIW - API JSON (SUN + HITCLUB + LC + BETVIP + MAX789: 11 logic SEQ11v7 · auto cuoc dung rieng bo 13 logic goc · 1 key dung chung cac game · auto cuoc key rieng)")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 5000)))
     ap.add_argument("--upstream", default=None, help=argparse.SUPPRESS)      # cờ CŨ: SUN không còn gọi API ngoài -> chỉ nhận để lệnh khởi động cũ không báo lỗi, bỏ qua giá trị
     ap.add_argument("--poll", type=float, default=POLL_SEC, help="chu ky lay phien moi tu bo dem WebSocket Sun.Win (giay)")
     ap.add_argument("--no-hit", action="store_true", help="TAT ca 2 ban HITCLUB (tx thuong + tx md5)")
+    ap.add_argument("--import-data", nargs=2, metavar=("GAME", "FILE"), default=None, help="IMPORT data vao 1 game roi thoat (khong mo server): GAME = sun | hittxthuong | hittxmd5 | lcmd5 | lchu | betvipmd5 | betviphu | max789md5 | max789hu · FILE = JSON / CSV (phien + 3 xuc xac) hoac file 'Xuat data'")
+    ap.add_argument("--import-mode", choices=("merge", "replace"), default="merge", help="merge = giu data dang co, chi them phien chua co (mac dinh) · replace = xoa data game do roi nap file")
+    ap.add_argument("--export-data", nargs=2, metavar=("GAME", "FILE"), default=None, help="XUAT data cua 1 game ra file JSON roi thoat")
+    ap.add_argument("--list-data", action="store_true", help="LIET KE file data + so phien cua tung game roi thoat")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--flip", action="store_true", help="BẬT bẻ final (đảo TÀI<->XỈU)")
     g.add_argument("--no-flip", action="store_true", help="TẮT bẻ final (giữ nguyên final của các logic đang dùng)")
@@ -15743,8 +16627,8 @@ def main():
     gmg.add_argument("--af-group-majority", action="store_true", help="BẬT: nhóm CAO/THẤP phải có >= đa số toàn bộ logic, không thì dùng ALL")
     gmg.add_argument("--af-no-group-majority", action="store_true", help="TẮT: nhóm đông hơn luôn được chọn dù ít logic")
     swg = ap.add_mutually_exclusive_group()
-    swg.add_argument("--af-switch", action="store_true", help="BẬT: đổi chế độ ALL/CAO/THẤP chỉ cần --af-switch-need phiếu (mặc định 6/13) thay vì đa số 7/13")
-    swg.add_argument("--af-no-switch", action="store_true", help="TẮT: quay về cách gốc (nhóm đông hơn thắng, nhóm CAO/THẤP cần đa số 7/13)")
+    swg.add_argument("--af-switch", action="store_true", help="BẬT: đổi chế độ ALL/CAO/THẤP chỉ cần --af-switch-need phiếu (mặc định 5/11 với bộ v7 · 6/13 với bộ v6) thay vì đa số (6/11 · 7/13)")
+    swg.add_argument("--af-no-switch", action="store_true", help="TẮT: quay về cách gốc (nhóm đông hơn thắng, nhóm CAO/THẤP cần đa số: 6/11 với bộ v7 · 7/13 với bộ v6)")
     ap.add_argument("--af-switch-need", type=int, default=None, help="AF: số phiếu (trên tổng số logic) để đổi sang chế độ khác (mặc định AF_SWITCH_NEED_DEFAULT = 6)")
     slg = ap.add_mutually_exclusive_group()
     slg.add_argument("--af-switch-lead", action="store_true", help="êm hơn: chế độ mới còn phải DẪN ĐẦU duy nhất (nhiều phiếu hơn cả chế độ đang chạy) mới đổi")
@@ -15778,6 +16662,8 @@ def main():
     afa.add_argument("--af-flip-all", action="store_true", help="CHỈ bẻ final của AF khi chế độ ALL (CAO/THẤP giữ nguyên)")
     afa.add_argument("--af-no-flip-all", action="store_true", help="TẮT bẻ final riêng cho chế độ ALL")
     a = ap.parse_args()
+    if a.list_data or a.import_data or a.export_data:      # chỉ thao tác file data (không mở server, không cần mạng)
+        sys.exit(_cli_data(a))
     POLL_SEC = a.poll
     if a.upstream:
         print("[SUN] --upstream da bo (SUN lay du lieu truc tiep tu WebSocket Sun.Win) -> bo qua", file=sys.stderr)
@@ -15882,18 +16768,22 @@ def main():
                  else f"be logic WR < {AF_FLIP_LOW:g}% hoac > {AF_FLIP_HIGH:g}%")
     print(f"AF SUN      ->  {'BAT' if AF_ENABLED else 'TAT'} · {_be_logic} (toi thieu {AF_MIN_GAMES} van) · be che do {('BAT (CAO/THAP khi WR ' + str(AF_MODE_WINDOW) + ' van gan nhat cua che do < ' + format(AF_MODE_BELOW, 'g') + '%, can ' + str(AF_MODE_MIN) + ' van)') if AF_MODE_FLIP else 'TAT'} · be rieng AF {'BAT' if AF_FLIP_FINAL else 'TAT'}")
     print(f"AF nhom     ->  chi logic bi be vao nhom CAO/THAP {'BAT (logic khong be = ALL)' if AF_GROUP_FLIPPED_ONLY else 'TAT'} · nhom phai >= da so toan bo logic (n//2+1) {'BAT (ít hon -> dung ALL)' if AF_GROUP_NEED_MAJORITY else 'TAT'}")
-    print(f"AF doi che do ->  {('BAT · chi can ' + str(AF_SWITCH_NEED) + ' phieu (tren tong so logic) de doi giua ALL / CAO / THAP, thay vi da so 7/13 · nho che do van truoc · 2 che do con lai cung du phieu: ' + ('uu tien theo van truoc (ALL->CAO · CAO->ALL · THAP->CAO)' if AF_SWITCH_PRIO else 'lay che do nhieu phieu hon')) if AF_SWITCH else 'TAT (cach goc: nhom dong hon thang, can da so 7/13)'}")
+    print(f"AF doi che do ->  {('BAT · chi can ' + str(AF_SWITCH_NEED) + ' phieu (tren tong so logic) de doi giua ALL / CAO / THAP, thay vi da so toan bo logic (11 logic: 6 · 13 logic: 7) · nho che do van truoc · 2 che do con lai cung du phieu: ' + ('uu tien theo van truoc (ALL->CAO · CAO->ALL · THAP->CAO)' if AF_SWITCH_PRIO else 'lay che do nhieu phieu hon')) if AF_SWITCH else 'TAT (cach goc: nhom dong hon thang, can da so 7/13)'}")
     print(f"be final AF ->  moi che do {'BAT' if AF_FLIP_FINAL else 'TAT'} · CAO+THAP gop {'BAT (ALL giu nguyen)' if AF_FLIP_FINAL_CT else 'TAT'} · chi CAO {'BAT' if AF_FLIP_FINAL_CAO else 'TAT'} · chi THAP {'BAT' if AF_FLIP_FINAL_THAP else 'TAT'} · chi ALL {'BAT (CAO/THAP giu nguyen)' if AF_FLIP_FINAL_ALL else 'TAT'}")
     print(f"xoa lich su ->  nut o panel {'BAT' if HIST_CLEAR_ENABLED else 'TAT'} · chi an lich su hien thi (khong dung toi logic / WR / AF) · file moc {HIST_CLEAR_PATH}")
     _off = offsrv_state()["off_list"]
     print(f"OFF SERVER  ->  {('DANG OFF: ' + ', '.join(_off) + ' (tool ngoai khong nhan duoc du doan cua cac ban nay, chi panel / admin nhan)') if _off else 'khong ban nao off'} · bat / tat TUNG BAN o tab 'Off server' trang /api/admin (chi admin chinh) · file {OFFSRV_PATH}")
     print(f"PANEL HTML  ->  thiet bi phai duoc admin chinh duyet (khong can key, vao ca Sun + Hit) · file {PANEL_DEV_PATH} · toi da {PANEL_MAX_PENDING_PER_IP} yeu cau cho duyet / IP")
     print(f"AUTO CUOC   ->  {'BAT' if AB_ENABLED else 'TAT'} · {AB_UI_URL if (AB_UI_URL and not AB_SERVE_UI) else f'http://{a.host}:{a.port}/tool/autocuoc'} · nguon du doan {' + '.join(AB_TABLE_KEYS)} · luu mat khau {'CO (AUTOBET_SAVE_PW=1)' if AB_SAVE_PW else 'KHONG (chi RAM)'} · file {AB_PATH}")
+    print(f"BO LOGIC     ->  SUN + cac ban du doan (Hit · LC · BetVip · Max789): {lset_of(SUN).tag} ({len(lset_of(SUN).names)} logic: {' · '.join(lset_of(SUN).names)}) · doi 1 ban: LOGICSET trong khoi config cua ban do")
+    print("AUTO CUOC DU DOAN RIENG ->  " + " · ".join(f"{_k}: {lset_of(_e.cfg).tag} ({len(lset_of(_e.cfg).names)} logic) config {_e.cfg.name} · file {_e.path}" for _k, _e in AB_ENGINES.items())
+          + " · KHONG dung chung du doan voi ban LC (data lay tu lich su xuc xac cua ban LC, tinh + cham rieng) · xem / tinh lai: /api/admin/abengine")
+    print(f"DATA IMPORT  ->  {'BAT' if IMPORT_ENABLED else 'TAT (SUNVIW_IMPORT=0)'} · panel /api/html > Cong cu > Import data (chon game) · dong lenh: --import-data GAME FILE [--import-mode merge|replace] · --export-data GAME FILE · --list-data · moi game 1 file rieng trong {DATA_DIR}")
     print(f"DATA WIN     ->  luu toi da {HIST_KEEP} van / ban · SUN dung " + (f"DUNG {DATA_WIN} van gan nhat lam data (moi logic doc dung so van nay)" if DATA_WIN else "cua so rieng tung logic (DATA_WIN = 0)") + " (cac ban khac: xem dong tung ban ben duoi) · doi xong bam nut 'Tinh lai theo config' o panel")
     print(f"WR 100 phien ->  luu toi da {PERSIST_KEEP} van da cham · WR dung/sai xet {EVAL_WINDOW} van gan nhat")
     print(f"WR          ->  xet {WR_WINDOW} van gan nhat, trong so cao nhat x{WR_WEIGHT_NEWEST}, flip trong so {'BAT (cu nhat nang nhat)' if WR_FLIP_WEIGHT else 'TAT (moi nhat nang nhat)'}, trong so (cu -> moi): "
           + " · ".join(f"{w:.2f}" for w in wr_weights_full()))
-    print(f"KEY/ADMIN   ->  trang admin /api/admin (1 o nhap key, tu nhan dien · moi key chi thuoc 1 game (sun | hit | lc79 | betvip, chon luc tao; key cu chua gan game = {KEY_LEGACY_GAME}) · moi key gan HWID thiet bi (nhieu thiet bi / key, admin chinh + admin phu deu chon duoc) · bat buoc HWID {'BAT' if HWID_REQUIRED else 'TAT'}) · mat khau admin chinh {'tu env SUNVIW_MAIN_PASS' if _ENV_MAIN_PASS else 'tu hash mac dinh trong code (nen dat SUNVIW_MAIN_PASS)'} · bat key cho API {'BAT' if KEY_GATE_API else 'TAT'} · file key {KEYS_PATH}")
+    print(f"KEY/ADMIN   ->  trang admin /api/admin (1 o nhap key, tu nhan dien · 1 KEY DUNG CHUNG (sun · hit · lc79 · betvip · max789) + KEY AUTO CUOC RIENG (autolc) · key cu theo tung game giu nguyen game cua no, SUNVIW_KEY_UNIFY_OLD=1 de gop vao key chung (auto cuoc van rieng); key cu chua gan game = {KEY_LEGACY_GAME} · moi key gan HWID thiet bi (nhieu thiet bi / key, admin chinh + admin phu deu chon duoc) · bat buoc HWID {'BAT' if HWID_REQUIRED else 'TAT'}) · mat khau admin chinh {'tu env SUNVIW_MAIN_PASS' if _ENV_MAIN_PASS else 'tu hash mac dinh trong code (nen dat SUNVIW_MAIN_PASS)'} · bat key cho API {'BAT' if KEY_GATE_API else 'TAT'} · file key {KEYS_PATH}")
     for _tb in HIT_TABLES.values():
         _c = _tb.cfg
         print(f"HITCLUB {_tb.label:<9} ->  {'BAT' if _tb.active else 'TAT'} · http://{a.host}:{a.port}/api/predict{_tb.key} · gid {_c.GID} · quet moi {_c.POLL_SEC:g}s · file {_tb.path} · "
