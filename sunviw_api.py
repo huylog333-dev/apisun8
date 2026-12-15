@@ -11,7 +11,7 @@ SUNVIW - API JSON.  Dự đoán dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + T�
   3) LƯU DATA TRÊN MÁY: chạy local (không Railway) dữ liệu lưu ở thư mục `sunviw_data` NẰM CẠNH file .py (không còn /tmp) — tắt mở lại vẫn còn key, lịch sử từng game, data đã import. Đổi chỗ: SUNVIW_DATA_DIR.
   4) IMPORT / XUẤT DATA TỪNG GAME: panel /api/html -> "Công cụ" -> "Import data…" (CHỌN GAME nhận data) · hoặc dòng lệnh --import-data GAME FILE [--import-mode merge|replace] · --export-data GAME FILE · --list-data. Mỗi game 1 file data riêng; sau import
      tool vẫn CỘNG DỒN phiên mới lên trên (vd. import 200 ván -> ván mới thành 201, 202…). Xem khối "IMPORT / EXPORT DATA THEO TỪNG GAME".
-  5) 1 KEY DÙNG CHUNG CÁC GAME: key "Mọi game" (KEY-XXXX-…) dùng được Sun · Hit · LC79 · BetVip · Max789, không còn key tách riêng từng game. AUTO CƯỢC vẫn là KEY RIÊNG (AUTOLC-…): key chung không vào được auto cược. Key cũ theo từng game giữ nguyên hạn chế (SUNVIW_KEY_UNIFY_OLD=1 để gộp vào key chung).
+  5) 1 KEY DÙNG CHUNG CÁC GAME: key "Mọi game" (ALL-XXXX-…) dùng được Sun · Hit · LC79 · BetVip · Max789, không còn key tách riêng từng game. AUTO CƯỢC vẫn là KEY RIÊNG (AUTO-…): key chung không vào được auto cược. Key cũ theo từng game giữ nguyên hạn chế (SUNVIW_KEY_UNIFY_OLD=1 để gộp vào key chung).
 
 ══ MÔ TẢ BỘ 13 LOGIC GỐC (SEQ13v6) — vẫn là bộ của AUTO CƯỢC; bộ SEQ11v7 giữ 6 logic KNNH · SPARSE · BLKHAZ · AFM · CTW · CMIXL từ đây ══
 
@@ -6733,16 +6733,19 @@ KEY_DEV_DEFAULT = 1                                   # mặc định (cũng là
 KEY_GAMES = ("sun", "hit", "lc79", "betvip", "max789", "autolc")                            # game gắn được vào key người dùng — MỖI KEY CHỈ THUỘC 1 GAME, không gộp chung
 _KEY_DEAD_GAMES = ("gb68",)                          # game ĐÃ GỠ: key cũ của game này vẫn nằm trong file nhưng KHÔNG dùng được game nào (không biến thành key "mọi game")
 KEY_GAME_LABEL = {"sun": "Sun", "hit": "Hit", "lc79": "LC79", "betvip": "BetVip", "max789": "Max789", "gb68": "68GB (đã gỡ)", "autolc": "Auto cược LC", "all": "Mọi game (trừ Auto cược)"}
-KEY_PREFIX = {"sun": "SUN", "hit": "HIT", "lc79": "LC79", "betvip": "BETVIP", "max789": "MAX789", "autolc": "AUTOLC", "all": "KEY"}             # tiền tố key để nhìn là biết game: SUN-XXXX-... / HIT-XXXX-...
+KEY_PREFIX = {"sun": "SUN", "hit": "HIT", "lc79": "LC79", "betvip": "BETVIP", "max789": "MAX789", "autolc": "AUTO", "all": "ALL"}             # tiền tố key để nhìn là biết game: SUN-XXXX-... / HIT-XXXX-...
 _lg = os.environ.get("SUNVIW_KEY_LEGACY_GAME", "all").strip().lower()
 _lg = "lc79" if _lg == "tele68" else _lg
 KEY_LEGACY_GAME = _lg if _lg in ("all", "sun", "hit", "lc79") else "all"   # game của key cũ chưa có trường game (xem khối CONFIG KEY / ADMIN)
 # ─ 1 KEY DÙNG CHUNG CHO CÁC GAME + KEY AUTO CƯỢC RIÊNG ─  Có đúng 2 loại key khi tạo (admin / bot):
-#     · "Mọi game" (game "all", tiền tố KEY-): dùng chung Sun · Hit · LC79 · BetVip · Max789 — KHÔNG còn key tách riêng từng game.
-#     · "Auto cược LC" (game "autolc", tiền tố AUTOLC-): vẫn là KEY RIÊNG, CHỈ dùng cho tool auto cược; key "mọi game" KHÔNG vào được auto cược (và ngược lại).
+#     · "Mọi game" (game "all", tiền tố ALL-): dùng chung Sun · Hit · LC79 · BetVip · Max789 — KHÔNG còn key tách riêng từng game.
+#     · "Auto cược LC" (game "autolc", tiền tố AUTO-): vẫn là KEY RIÊNG, CHỈ dùng cho tool auto cược; key "mọi game" KHÔNG vào được auto cược (và ngược lại).
 #   SUNVIW_KEY_UNIFIED=0     -> khôi phục: tạo key phải chọn 1 game cụ thể (API vẫn nhận game "all" để tạo key mọi game).
 #   SUNVIW_KEY_ALL_FULL=0    -> key "mọi game" lại KHÔNG mở BetVip · Max789 (cách cũ: key "all" chỉ Sun + Hit + LC79).
 #   SUNVIW_KEY_UNIFY_OLD=1   -> các key cũ tạo theo từng game (sun / hit / lc79 / betvip / max789) CŨNG dùng được mọi game trừ auto cược (mặc định 0: key cũ giữ nguyên game của nó; key autolc luôn riêng).
+# ⚙ MỖI GAME CÓ CÔNG TẮC "DÙNG KEY CHUNG" (panel -> Bot Tele): tích = key mua / tạo cho game đó mang đầu ALL-… và dùng chung với các game cũng tích;
+#   bỏ tích = key RIÊNG của game đó (SUN- · HIT- · LC79- · BETVIP- · MAX789-…) chỉ mở đúng game đó. Auto cược luôn là key riêng AUTO-…
+#   KEY_UNIFIED chỉ còn là GIÁ TRỊ MẶC ĐỊNH của công tắc khi panel chưa chỉnh (1 = cả 5 game dùng key chung như trước · 0 = mọi game dùng key riêng).
 KEY_UNIFIED = _env_bool("SUNVIW_KEY_UNIFIED", True)
 KEY_ALL_FULL = _env_bool("SUNVIW_KEY_ALL_FULL", True)
 KEY_UNIFY_OLD = _env_bool("SUNVIW_KEY_UNIFY_OLD", False)
@@ -7106,6 +7109,39 @@ def _dev_use(rec, hw, ip, ua, now, alts=(), fresh=False, bind=True):
     return True, "", True
 
 
+BOT_TOOL_GAMES = tuple(g for g in KEY_GAMES if g != "autolc")                     # game THẬT trong tool (Sun · Hit · LC79 · BetVip · Max789): Feedback + Game Đã Mua Key của bot lấy đúng danh sách này
+_shared_cache = {"t": 0.0, "s": None}
+
+
+def _shared_games(bd=None):
+    """Các game đang tích "DÙNG KEY CHUNG" (panel -> Bot Tele): key ALL-… mở được đúng các game này (Auto cược KHÔNG BAO GIỜ chung).
+    Chưa cài thì mặc định theo SUNVIW_KEY_UNIFIED. Không truyền bd -> đọc cấu hình bot, cache 2 giây (gọi trong mọi lần kiểm tra key)."""
+    use_cache = bd is None
+    if use_cache and _shared_cache["s"] is not None and time.monotonic() - _shared_cache["t"] < 2.0:
+        return _shared_cache["s"]
+    cg = (_bcfg_load() if bd is None else bd).get("games") or {}
+    out = frozenset(g for g in BOT_TOOL_GAMES
+                    if (KEY_UNIFIED if (cg.get(g) or {}).get("shared") is None else bool((cg.get(g) or {}).get("shared"))))
+    if use_cache:
+        _shared_cache["t"], _shared_cache["s"] = time.monotonic(), out
+    return out
+
+
+def _resolve_key_game(game, bd=None):
+    """Game admin / bot chọn -> game THẬT của key được cấp: autolc -> "autolc" (key riêng) · game đang dùng key chung -> "all" (đầu ALL-) ·
+    game đã bỏ tích dùng key chung -> chính game đó (đầu SUN- / HIT- / LC79-…) · "all" -> "all" nhưng chỉ khi có ít nhất 1 game dùng key chung. Không hợp lệ -> None."""
+    g = str(game or "").strip().lower()
+    g = "lc79" if g == "tele68" else g
+    sh = _shared_games(bd)
+    if g == "autolc":
+        return "autolc"
+    if g in BOT_TOOL_GAMES:
+        return "all" if g in sh else g
+    if g == "all":
+        return "all" if sh else None
+    return "all" if (KEY_UNIFIED and sh) else None          # bot / panel cũ gửi tên game lạ -> như trước: 1 key chung
+
+
 def _key_game(rec):
     """Game của key người dùng: "sun" | "hit"; key cũ chưa gán game -> KEY_LEGACY_GAME ("all" = mọi game)."""
     g = str(rec.get("game") or "").strip().lower()
@@ -7124,20 +7160,24 @@ def _game_ok(kg, game):
     """Key thuộc game `kg` có được dùng cho `game` không (game None = endpoint không gắn game cụ thể -> mọi key hợp lệ)."""
     if kg == "autolc" or game == "autolc":                # key AUTO CƯỢC LC chỉ dùng cho /tool/autocuoc; key "mọi game" (all) KHÔNG vào được auto cược
         return kg == game
-    if kg == "all" and KEY_ALL_FULL:                     # key MỌI GAME: Sun · Hit · LC79 · BetVip · Max789 (KHÔNG gồm auto cược)
-        return True
-    if game in ("betvip", "max789"):                       # BetVip / Max789: CHỈ key đúng game đó — key cũ "mọi game" (all) không tự mở thêm game mới
-        return kg == game
-    return game is None or kg == "all" or kg == game
+    if kg == "all":                                       # key CHUNG (ALL-…): chỉ các game đang tích "dùng key chung" (panel -> Bot Tele); bỏ tích game nào là game đó phải dùng key riêng
+        if game is None:
+            return True
+        if not KEY_ALL_FULL and game in ("betvip", "max789"):    # SUNVIW_KEY_ALL_FULL=0: key chung lại KHÔNG mở BetVip · Max789
+            return False
+        return game in _shared_games()
+    return game is None or kg == game                      # key riêng của 1 game: chỉ đúng game đó
 
 
 def _key_tables(kg):
-    """Các khoá lịch sử (hist_clear) mà key thuộc game `kg` được thao tác."""
+    """Các khoá lịch sử (hist_clear) mà key thuộc game `kg` được thao tác (key chung: chỉ bàn của các game đang dùng key chung; panel admin: tất cả)."""
     out = set()
-    if kg in ("all", "sun"):
+    sh = _shared_games() if (kg == "all" and getattr(flask_g, "key_ok", False)) else None
+    allg = kg == "all" and sh is None                      # panel admin / không đòi key -> toàn bộ
+    if allg or kg == "sun" or (sh is not None and "sun" in sh):
         out.add("sun")
     for k, tb in HIT_TABLES.items():                   # mỗi bàn thuộc 1 game của key (Hit: 2 bàn · LC79: 2 bàn LC)
-        if kg in ("all", tb.kgame):
+        if allg or kg == tb.kgame or (sh is not None and tb.kgame in sh):
             out.add(k)
     return out
 
@@ -10139,6 +10179,8 @@ def api_admin_keys():
     rows.sort(key=lambda x: -(x["tao_luc"] or 0))
     return _json({"ok": True, "role": s["r"], "name": s["n"], "ngay": list(KEY_DAYS), "so_tb": list(KEY_DEV_OPTIONS),
                   "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in (("all",) + KEY_GAMES)], "unified": KEY_UNIFIED, "keys": rows,
+                  "tao_game": (["all"] if _shared_games() else []) + [g for g in BOT_TOOL_GAMES if g not in _shared_games()] + ["autolc"],     # các loại key tạo được: key chung ALL- · key riêng game đã bỏ tích · AUTO-
+                  "chia_se": [g for g in BOT_TOOL_GAMES if g in _shared_games()],
                   "my_perms": list(s.get("perms") or []), "perm_catalog": [{"id": p[0], "ten": p[1], "noi": p[2], "mac_dinh": p[3]} for p in PERM_CATALOG]})
 
 
@@ -10168,10 +10210,10 @@ def api_admin_keys_create():
         return _json({"ok": False, "loi": "chi admin chinh moi tao duoc key admin phu"}, 403)
     game = str(b.get("game") or "").strip().lower()
     game = "lc79" if game == "tele68" else game
-    if kind == "user" and KEY_UNIFIED and game != "autolc":
-        game = "all"                                   # key thường = 1 key dùng chung Sun · Hit · LC79 · BetVip · Max789 (bỏ qua game gửi lên) — chỉ "autolc" là key riêng
-    if kind == "user" and game not in KEY_GAMES + ("all",):
-        return _json({"ok": False, "loi": "chua chon game cho key (all, sun, hit, lc79, betvip, max789 hoac autolc)"}, 400)
+    if kind == "user":
+        game = _resolve_key_game(game) or ""             # game dùng key chung -> ALL-… · game bỏ tích -> key riêng (SUN-/HIT-/LC79-…) · autolc -> AUTO-…
+        if not game:
+            return _json({"ok": False, "loi": "chua chon game cho key (hoac chua co game nao dung key chung)"}, 400)
     try:
         days = int(b.get("days"))
     except (TypeError, ValueError):
@@ -10364,7 +10406,7 @@ BOT_ENABLED = len(BOT_SECRET) >= 24
 BOT_CFG_PATH = os.environ.get("SUNVIW_BOT_PATH", _data_path("sunviw_bot.json"))
 BOT_SKEW = max(10, _env_num("SUNVIW_BOT_SKEW", 90, int))
 BOT_IPS = frozenset(x for x in (_ip_parse(v) for v in os.environ.get("SUNVIW_BOT_IPS", "").replace(";", ",").split(",")) if x)
-BOT_GAMES = ("all", "autolc") if KEY_UNIFIED else ("sun", "hit", "lc79", "betvip", "max789", "autolc")      # game bán được qua bot: KEY_UNIFIED -> 2 gói: "Mọi game" (1 key dùng chung các game) + "Auto cược LC" (key riêng) · tắt -> bán theo từng game
+BOT_GAMES = ("all",) + tuple(g for g in KEY_GAMES if g != "autolc") + ("autolc",)      # mọi thẻ cấu hình ở panel (Bot Tele): "Mọi game" (key chung ALL-) + từng game trong tool + Auto cược; mục nào bán được ở bot do công tắc "Dùng key chung" quyết định (xem _bot_games_view)
 BOT_GIFT_HOURS_MAX = max(1, _env_num("SUNVIW_BOT_GIFT_HOURS_MAX", 720, int))   # gifcode tặng key theo GIỜ: tối đa N giờ / key (mặc định 720 = 30 ngày)
 BOT_RESET_MAX = max(0, _env_num("SUNVIW_BOT_RESET_MAX", 3, int))               # khách tự reset thiết bị trong bot: tối đa N lần / key (0 = không giới hạn)
 BOT_RESET_COOLDOWN = max(0, _env_num("SUNVIW_BOT_RESET_COOLDOWN", 6 * 3600, int))   # giãn cách giữa 2 lần reset của cùng 1 key (giây)
@@ -10661,18 +10703,42 @@ def _bot_price(games_cfg, g, days):
         return 0
 
 
-def _bot_games_view(bd=None):
-    """Danh sách game cho bot: online = đang bán + KHÔNG bàn nào của game bị OFF SERVER + có ít nhất 1 gói có giá."""
+BOT_TOOL_NAME = {"sun": "Sun.Win", "hit": "Hit Club", "lc79": "LC79", "betvip": "BetVip", "max789": "789Club"}   # tên hiện trong bot khi panel chưa đặt tên riêng
+
+
+def _bot_games_view(bd=None, only_sellable=True):
+    """Danh sách game cho bot: online = đang bán + KHÔNG bàn nào của game bị OFF SERVER + có ít nhất 1 gói có giá.
+    only_sellable=True (Mua Key của bot): game đang DÙNG KEY CHUNG không hiện riêng (đã nằm trong gói "Mọi game"), gói "Mọi game" chỉ hiện khi có ít nhất 1 game dùng key chung.
+    only_sellable=False: đủ mọi thẻ (panel cấu hình · tra key cũ)."""
     bd = bd or _bcfg_load()
     cg = bd.get("games") or {}
+    sh = _shared_games(bd)
     out = []
     for g in BOT_GAMES:
+        if only_sellable and ((g == "all" and not sh) or g in sh):
+            continue
         gc = cg.get(g) or {}
         sell = gc.get("sell", True) is not False
         offs = [OFFSRV_LABEL[t] for t in _bot_game_tables(g) if offsrv_table_off(t)]
         pk = [{"days": dd, "price": p} for dd in KEY_DAYS for p in (_bot_price(cg, g, dd),) if p > 0]
-        out.append({"code": g, "name": (gc.get("name") or KEY_GAME_LABEL[g])[:30], "sell": sell, "off_tables": offs,
-                    "online": bool(sell and not offs and pk), "link": gc.get("url") or "", "packages": pk})
+        out.append({"code": g, "name": (gc.get("name") or BOT_TOOL_NAME.get(g) or KEY_GAME_LABEL[g])[:30], "sell": sell, "off_tables": offs,
+                    "online": bool(sell and not offs and pk), "link": gc.get("url") or "", "packages": pk,
+                    "kind": "all" if g == "all" else ("auto" if g == "autolc" else "tool"), "shared": g in sh})
+    return out
+
+
+def _bot_tools_view(bd=None):
+    """Game thật cho bot. off = BẤT KỲ bàn nào của game đang OFF SERVER (cùng luật với Mua Key):
+    bot bỏ game đó khỏi Feedback, còn ở Game Đã Mua Key thì hiện 'bảo trì' và khách không xem được link. Bật lại là tự hiện lại."""
+    bd = bd or _bcfg_load()
+    cg = bd.get("games") or {}
+    sh = _shared_games(bd)
+    out = []
+    for g in BOT_TOOL_GAMES:
+        gc = cg.get(g) or {}
+        offs = [OFFSRV_LABEL[t] for t in OFFSRV_GAME_TABLES.get(g, ()) if offsrv_table_off(t)]
+        out.append({"code": g, "name": (gc.get("name") or BOT_TOOL_NAME.get(g) or KEY_GAME_LABEL[g])[:30],
+                    "link": gc.get("url") or "", "off": bool(offs), "off_tables": offs, "shared": g in sh})
     return out
 
 
@@ -10772,7 +10838,7 @@ def _bot_ledger_add(d, now, game, paid, src, ref, tg, days, key, hours=0):
 
 
 def _bot_buy_resp(rec, key, game, bd, dup):
-    gv = next(g for g in _bot_games_view(bd) if g["code"] == game)
+    gv = next(g for g in _bot_games_view(bd, False) if g["code"] == game)
     return {"ok": True, "key": key, "game": game, "game_name": gv["name"], "days": int(rec.get("days") or 0), "hours": int(rec.get("secs") or 0) // 3600, "link": gv["link"],
             "price": int(rec.get("bp") or 0), "dup": dup, "from_use": bool(KEY_START_ON_ACTIVATE)}
 
@@ -10786,7 +10852,7 @@ def _bot_op_catalog(b):
     cfg = {k: v for k, v in (bd.get("cfg") or {}).items() if k in BOT_CFG_SPEC}
     queued = [{"id": x["id"], "text": x["text"], "by": x.get("by", "")} for x in bd.get("bc", []) if x.get("st") == "queued"][:3]
     bcdel = [{"id": x["id"]} for x in bd.get("bc", []) if x.get("id") and _bc_del_due(x, now)][:3]          # broadcast admin vừa bấm XÓA -> bot lấy bc_delclaim rồi deleteMessage
-    return {"ok": True, "ts": now, "games": _bot_games_view(bd), "cfg": cfg,
+    return {"ok": True, "ts": now, "games": _bot_games_view(bd), "tools": _bot_tools_view(bd), "cfg": cfg,
             "admins": {"main": _bot_main_ids(bd), "subs": _bot_subs(d, now)}, "bc": queued, "bcdel": bcdel,
             "perms": {"ids": list(PERM_IDS), "default": list(PERM_DEFAULT)}}
 
@@ -10815,9 +10881,10 @@ def _bot_op_seed(b):
 
 def _bot_op_buy(b):
     ref = str(b.get("ref") or "")
-    game = str(b.get("game") or "").lower()
-    if KEY_UNIFIED and game != "autolc" and (game in KEY_GAMES or game == "tele68"):     # bot cũ còn gửi tên game riêng (sun / hit / lc79 / betvip / max789) -> vẫn cấp 1 key chung; "autolc" giữ riêng
-        game = "all"
+    raw = str(b.get("game") or "").lower()
+    raw = "lc79" if raw == "tele68" else raw
+    bd = _bcfg_load()
+    game = _resolve_key_game(raw, bd) or ""            # game đang dùng key chung -> cấp key ALL-… · game đã bỏ tích -> key riêng của game đó · autolc luôn riêng
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", ref):
         return {"ok": False, "code": "bad_ref"}
     if game not in BOT_GAMES:
@@ -10843,11 +10910,11 @@ def _bot_op_buy(b):
         d = _kv_load()
         for k, r in d["keys"].items():                       # ĐÃ cấp cho ref này rồi -> trả đúng key đó (idempotent)
             if r.get("bref") == ref:
-                if _key_game(r) != game or int(r.get("days") or 0) != days or int(r.get("secs") or 0) != hours * 3600:
+                if _key_game(r) not in (game, raw) or int(r.get("days") or 0) != days or int(r.get("secs") or 0) != hours * 3600:
                     return {"ok": False, "code": "ref_conflict"}
                 return _bot_buy_resp(r, k, game, bd, True)
-        gv = next(g for g in _bot_games_view(bd) if g["code"] == game)
-        if not gv["sell"] or gv["off_tables"]:
+        gv = next((g for g in _bot_games_view(bd) if g["code"] == game), None)
+        if gv is None or not gv["sell"] or gv["off_tables"]:
             return {"ok": False, "code": "game_off"}
         price = _bot_price(bd["games"], game, days) if not hours else 0     # key tặng theo giờ không có giá gói
         if price <= 0 and not hours:
@@ -10953,7 +11020,7 @@ def _bot_op_keycheck(b):
         can, why, wait = _bot_key_state(r, now)
         devs = r.get("devs") if isinstance(r.get("devs"), dict) else {}
         act = _activated(r)
-        gv = next((g for g in _bot_games_view() if g["code"] == _key_game(r)), None)
+        gv = next((g for g in _bot_games_view(None, False) if g["code"] == _key_game(r)), None)
         return {"ok": True, "game": _key_game(r), "game_name": (gv or {}).get("name") or _key_game(r), "days": int(r.get("days") or 0),
                 "hours": int(r.get("secs") or 0) // 3600, "a": 1 if act else 0, "l": _left_sec(r, now), "x": 1 if _is_expired(r, now) else 0,
                 "n": len(devs), "m": _max_dev(r), "rc": max(0, int(r.get("rst") or 0)), "rmax": BOT_RESET_MAX,
@@ -11206,10 +11273,12 @@ def _bot_admin_view(s):
     bd = _bcfg_load()
     cg, cfg = bd.get("games") or {}, bd.get("cfg") or {}
     games = []
-    for gv in _bot_games_view(bd):
+    for gv in _bot_games_view(bd, False):                 # đủ mọi thẻ: Mọi game (key chung) · Sun · Hit · LC79 · BetVip · Max789 · Auto cược
         g = gv["code"]
         gc = cg.get(g) or {}
-        games.append({"code": g, "label": KEY_GAME_LABEL[g], "name": gc.get("name") or "", "sell": gv["sell"], "url": gc.get("url") or "",
+        games.append({"code": g, "label": KEY_GAME_LABEL[g], "name": gc.get("name") or "", "dname": BOT_TOOL_NAME.get(g) or KEY_GAME_LABEL[g],
+                      "sell": gv["sell"], "url": gc.get("url") or "", "kind": gv["kind"], "shared": gv["shared"],
+                      "prefix": KEY_PREFIX["all" if gv["shared"] else g], "prefix_own": KEY_PREFIX[g],
                       "prices": {str(dd): _bot_price(cg, g, dd) for dd in KEY_DAYS}, "tables": [OFFSRV_LABEL[t] for t in _bot_game_tables(g)],
                       "off_tables": gv["off_tables"], "online": gv["online"]})
     main = s["r"] == "main"
@@ -11242,6 +11311,10 @@ def api_admin_bot_game():
     if g not in BOT_GAMES:
         return _json({"ok": False, "loi": "game khong hop le"}, 400)
     upd = {}
+    if "shared" in b:                                                           # công tắc "Dùng key chung": chỉ 5 game trong tool (Auto cược luôn key riêng)
+        if g not in BOT_TOOL_GAMES or not isinstance(b["shared"], bool):
+            return _json({"ok": False, "loi": "shared phai la true/false va chi dung cho game trong tool (khong ap dung cho Auto cuoc / Moi game)"}, 400)
+        upd["shared"] = b["shared"]
     if "sell" in b:
         if not isinstance(b["sell"], bool):
             return _json({"ok": False, "loi": "sell phai la true/false"}, 400)
@@ -11288,6 +11361,7 @@ def api_admin_bot_game():
         _bcfg_update(fn)
     except OSError as e:
         return _json({"ok": False, "loi": f"khong ghi duoc file cau hinh bot: {e}"}, 500)
+    _shared_cache["s"] = None                                                   # đổi công tắc dùng key chung có hiệu lực ngay (không đợi cache 2s)
     _audit("bot_game_set", by=s["n"], game=g, f=sorted(upd))
     return _json(_bot_admin_view(s))
 
@@ -11707,7 +11781,7 @@ I.bot=ic('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14
 I.mega=ic('<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a4 4 0 0 1 0 6"/>');
 I.chat=ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
 let S=null;try{S=JSON.parse(sessionStorage.getItem('as')||'null')}catch(e){}
-let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'all'},{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'all',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
+let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'all'},{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],CG=['all','autolc'],CS=['sun','hit','lc79','betvip','max789'],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'all',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
 const isM=()=>S&&S.role==='main',can=p=>!!S&&(S.role==='main'||(S.perms||[]).includes(p)),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function toast(m,bad){const e=document.createElement('div');if(bad)e.className='e';e.textContent=m;$('#ts').appendChild(e);setTimeout(()=>e.remove(),2600)}
 function ask(msg,ok){return new Promise(r=>{const d=$('#dg');d.innerHTML=`<div class="di"><p style="margin:0">${esc(msg)}</p><div class="da"><button class="gh" data-x="no">Hủy</button><button class="pr" data-x="ok">${esc(ok||'Xác nhận')}</button></div></div>`;d.onclose=null;d.dataset.ask=1;d.dataset.k='';d._r=r;d.showModal()})}
@@ -11737,7 +11811,7 @@ async function login(){
   res(j.kind==='user'?'warn':'bad',{user:'Đây là key người dùng',none:'Không tìm thấy key',locked:'Tạm khóa do nhập sai nhiều lần'}[j.kind]||'Không vào được',j.loi||'')}
 /* ── dữ liệu ── */
 async function boot(){shell();await loadKeys();if(can('devices'))loadPv();if(can('offserver'))loadOs();if(can('revenue'))loadRv();if(can('autocuoc'))loadAc();if(can('notice'))loadNt();if(can('botcfg'))loadBt();if(can('broadcast'))loadBc()}
-async function loadKeys(){const j=await api('/api/admin/keys');if(!S)return;if(j.ok){if(j.my_perms&&JSON.stringify(j.my_perms)!==JSON.stringify(S.perms||[])){S.perms=j.my_perms;try{sessionStorage.setItem('as',JSON.stringify(S))}catch(e){}shell()}PC=j.perm_catalog||PC;KEYS=j.keys;lastT=now();DAYS=j.ngay||DAYS;DEVO=j.so_tb||DEVO;GAMES=j.games||GAMES;const h=new Set(KEYS.map(r=>r.key));SEL=new Set([...SEL].filter(k=>h.has(k)))}paint()}
+async function loadKeys(){const j=await api('/api/admin/keys');if(!S)return;if(j.ok){if(j.my_perms&&JSON.stringify(j.my_perms)!==JSON.stringify(S.perms||[])){S.perms=j.my_perms;try{sessionStorage.setItem('as',JSON.stringify(S))}catch(e){}shell()}PC=j.perm_catalog||PC;KEYS=j.keys;lastT=now();DAYS=j.ngay||DAYS;DEVO=j.so_tb||DEVO;GAMES=j.games||GAMES;CG=j.tao_game||CG;CS=j.chia_se||CS;if(!CG.includes(CF.game))CF.game=CG[0];const h=new Set(KEYS.map(r=>r.key));SEL=new Set([...SEL].filter(k=>h.has(k)))}paint()}
 async function loadPv(){const j=await api('/api/admin/panel');if(S&&j.ok){PV=j.devices;paint()}}
 async function loadOs(){const j=await api('/api/admin/offserver');if(S&&j.ok){OS=j;paint()}}
 async function loadRv(){const j=await api('/api/admin/revenue');if(S&&j.ok){RV=j;RV._t=now();paint()}}
@@ -11780,7 +11854,7 @@ function vOv(){const live=KEYS.filter(r=>stt(r)[0]!=='ex').length,soon=KEYS.filt
  ${can('revenue')&&RV?`<div class="cd"><h2>Doanh thu bot Tele</h2><div class="gd" style="margin:0">${[['ngay','Hôm nay'],['tuan','Tuần này'],['thang','30 ngày']].map(([k,t])=>`<div class="st"><b style="font-size:21px">${vnd(RV.doanh_thu[k].tong)}</b><span>${t} · ${RV.doanh_thu[k].so_key} key</span></div>`).join('')}</div></div>`:''}`}
 function vMk(){const m=isM(),pb=(id,arr,cur,lab)=>`<div class="pl" id="${id}">${arr.map(v=>`<button data-c="${id}" data-v="${esc(v)}" class="${v==cur?'on':''}">${esc(lab(v))}</button>`).join('')}</div>`;
  return `<div class="cd"><h2>Tạo key mới</h2>${m?`<div class="lb">Loại key</div>${pb('type',['user','sub'],CF.type,v=>v==='user'?'Key người dùng':'Key admin phụ')}`:''}
- ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” dùng chung Sun · Hit · LC79 · BetVip · Max789 · Auto cược LC là key riêng</span></div>${pb('game',['all','autolc'],CF.game,v=>v==='all'?'Mọi game':'Auto cược LC')}`:''}
+ ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” (đầu <b>ALL-</b>) dùng chung ${CS.length?CS.map(x=>esc(GL[x]||x)).join(' · '):'(chưa game nào tích “Dùng key chung”)'} · Auto cược LC là key riêng (đầu <b>AUTO-</b>)${CG.some(x=>x!=='all'&&x!=='autolc')?' · game đã bỏ tích dùng key chung có key riêng (đầu tên game)':''}</span></div>${pb('game',CG,CF.game,v=>v==='all'?'Mọi game':(GL[v]||v))}`:''}
  <div class="lb">Thời hạn <span class="mu s">— tính từ lần dùng đầu tiên</span></div>${pb('days',DAYS,CF.days,v=>DL[v]||v+' ngày')}
  <div class="lb">Tặng thêm thời gian <span class="mu s">— cộng vào hạn khi key được kích hoạt</span></div><div class="tb" style="margin:0"><input class="in" id="cba" type="number" min="0" max="99999" value="${CF.ba}" style="width:110px"><select class="in" id="cbu">${Object.keys(UL).map(u=>`<option value="${u}"${CF.bu===u?' selected':''}>${UL[u]}</option>`).join('')}</select><span class="s mu" id="cbp" style="align-self:center">${CF.ba>0?'= '+norm(CF.ba*UN[CF.bu]):'Không tặng thêm'}</span></div>
  <div class="lb">Số thiết bị tối đa</div>${pb('dev',DEVO,CF.dev,v=>v+' máy')}
@@ -12039,15 +12113,23 @@ function btShow(){if(V==='bt')$('#vw').innerHTML=vBt();else if(V==='bc')$('#vw')
 const IW='width:100%;margin-top:3px';
 function btField(f,label,ph){const x=BT.cfg[f];if(!x)return'';const v=x.v==null?'':(Array.isArray(x.v)?x.v.join(', '):x.v);return `<label class="s" style="display:block"><span class="mu">${label}${x.lock?' 🔒 chỉ admin chính':''}</span><input class="in" style="${IW}" data-bf="${f}" value="${esc(v)}" placeholder="${esc(ph||'')}"${x.lock?' disabled':''}></label>`}
 function btBool(f,label){const x=BT.cfg[f];if(!x)return'';return `<label class="s" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-bf="${f}"${x.v?' checked':''}${x.lock?' disabled':''}> ${label}${x.lock?' 🔒':''}</label>`}
-function btGame(g){const o=g.online,why=o?'Đang bán':!g.sell?'Đã tắt bán':g.off_tables.length?'OFF: '+g.off_tables.join(', '):'Chưa có gói nào';
- return `<div class="cd" data-g="${esc(g.code)}"><div class="hd"><h2><span class="bd g g-${esc(g.code)}" style="height:28px;padding:0 12px;font-size:14px">${esc(g.label)}</span></h2><span class="bd ${o?'ok':'ex'}">${esc(why)}</span></div>
- <div class="s mu" style="margin-bottom:8px">Trạng thái do các bàn quyết định: ${g.tables.map(esc).join(' · ')}. Chỉ cần <b>1 bàn OFF</b> là game tự biến mất khỏi mục Mua Key của bot, bật lại là hiện lại.</div>
- <label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-bg="sell"${g.sell?' checked':''}> Bán game này trên bot</label>
- <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px"><label class="s"><span class="mu">Tên hiển thị trong bot</span><input class="in" style="${IW}" data-bg="name" maxlength="30" value="${esc(g.name)}" placeholder="${esc(g.label)}"></label>
- <label class="s"><span class="mu">Link game (hiện sau khi mua key + dưới feedback)</span><input class="in" style="${IW}" data-bg="url" maxlength="300" value="${esc(g.url)}" placeholder="https://..."></label></div>
- <div class="s mu" style="margin:10px 0 4px">Giá gốc (đ) — <b>0 = không bán gói đó</b></div>
- <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">${BT.days.map(d=>`<label class="s"><span class="mu">${DLB[d]||d+' ngày'}</span><input class="in" style="${IW}" type="number" min="0" max="100000000" step="1000" data-bp="${d}" value="${g.prices[d]}"></label>`).join('')}</div>
- <div class="da" style="justify-content:flex-start"><button class="pr" data-a="tbsg" data-v="${esc(g.code)}">Lưu ${esc(g.label)}</button></div></div>`}
+function btGame(g){const tool=g.kind==='tool',sh=tool&&g.shared,all=g.kind==='all';
+ const why=sh?'Dùng key chung (ALL-)':g.online?'Đang bán':!g.sell?'Đã tắt bán':g.off_tables.length?'OFF: '+g.off_tables.join(', '):'Chưa có gói nào',cls=(sh||g.online)?'ok':'ex';
+ const SG=BT.games.filter(x=>x.kind==='tool'&&x.shared).map(x=>x.name||x.dname||x.label),
+  offs='Chỉ cần <b>1 bàn OFF</b> là game tự biến mất khỏi mục Mua Key của bot, bật lại là hiện lại.',
+  hint=all?`Key chung <b>ALL-…</b> mở được: ${SG.length?'<b>'+SG.map(esc).join(' · ')+'</b>':'<b>(chưa có game nào tích “Dùng key chung”)</b>'}. Auto cược không dùng key chung. Giá bán key chung đặt ở thẻ này; bàn OFF không làm ẩn mục này.`
+  :sh?`Đang <b>dùng key chung</b>: key mua / tạo cho game này mang đầu <b>ALL-…</b>, dùng chung với các game cũng tích; giá bán theo thẻ “Mọi game”. Tên + link bên dưới vẫn dùng cho Feedback và Game Đã Mua Key. Bỏ tích để thành key riêng <b>${esc(g.prefix_own)}-…</b>.`
+  :tool?`Key riêng <b>${esc(g.prefix)}-…</b> chỉ mở đúng game này. Trạng thái do các bàn quyết định: ${g.tables.map(esc).join(' · ')}. ${offs}`
+  :`Key riêng <b>${esc(g.prefix)}-…</b> chỉ dùng cho tool auto cược (key chung không vào được). Trạng thái do các bàn quyết định: ${g.tables.map(esc).join(' · ')}. ${offs}`;
+ return `<div class="cd" data-g="${esc(g.code)}"><div class="hd"><h2><span class="bd g g-${esc(g.code)}" style="height:28px;padding:0 12px;font-size:14px">${esc(g.label)}</span></h2><span class="bd ${cls}">${esc(why)}</span></div>
+  <div class="s mu" style="margin-bottom:8px;line-height:1.6">${hint}</div>
+  ${tool?`<label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-bg="shared"${g.shared?' checked':''}> <b>Dùng key chung</b> <span class="mu">(key mua / tạo mang đầu ALL-…; bỏ tích = key riêng ${esc(g.prefix_own)}-…)</span></label>`:''}
+  <label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-bg="sell"${g.sell?' checked':''}> Bán ${all?'key chung':'game này'} trên bot</label>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px"><label class="s"><span class="mu">Tên hiển thị trong bot</span><input class="in" style="${IW}" data-bg="name" maxlength="30" value="${esc(g.name)}" placeholder="${esc(g.dname)}"></label>
+  <label class="s"><span class="mu">Link game (hiện sau khi mua key + dưới feedback)</span><input class="in" style="${IW}" data-bg="url" maxlength="300" value="${esc(g.url)}" placeholder="https://..."></label></div>
+  <div class="s mu" style="margin:10px 0 4px">Giá gốc (đ) — <b>0 = không bán gói đó</b>${sh?' · <i>chỉ áp dụng khi bỏ tích dùng key chung</i>':''}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px${sh?';opacity:.55':''}">${BT.days.map(d=>`<label class="s"><span class="mu">${DLB[d]||d+' ngày'}</span><input class="in" style="${IW}" type="number" min="0" max="100000000" step="1000" data-bp="${d}" value="${g.prices[d]}"></label>`).join('')}</div>
+  <div class="da" style="justify-content:flex-start"><button class="pr" data-a="tbsg" data-v="${esc(g.code)}">Lưu ${esc(g.label)}</button></div></div>`}
 function vBt(){if(!BT)return'<div class="keep" data-v="bt"><div class="em">Đang tải…</div></div>';
  const seen=BT.seen&&BT.seen.t,st=!BT.bot_api?'<span class="bd ex">Chưa bật — đặt SUNVIW_BOT_SECRET</span>':seen&&now()-seen<120?`<span class="bd ok">Bot đang kết nối · ${esc(ago(seen))}</span>`:`<span class="bd wait">${seen?'Bot im lặng '+esc(ago(seen)):'Chưa thấy bot kết nối'}</span>`;
  const dv=BT.cfg.bot_max_dev&&BT.cfg.bot_max_dev.v;
@@ -12061,7 +12143,7 @@ function vBt(){if(!BT)return'<div class="keep" data-v="bt"><div class="em">Đang
 async function btAct(b){const a=b.dataset.a,v=b.dataset.v;
  if(a==='tbrf'){await loadBt();return toast('Đã làm mới')}
  if(a==='tbsg'){const c=document.querySelector('[data-g="'+v+'"]');if(!c)return;const prices={};c.querySelectorAll('[data-bp]').forEach(i=>{prices[i.dataset.bp]=i.value});
-  const body={game:v,sell:c.querySelector('[data-bg="sell"]').checked,name:c.querySelector('[data-bg="name"]').value.trim(),url:c.querySelector('[data-bg="url"]').value.trim(),prices};
+  const body={game:v,sell:c.querySelector('[data-bg="sell"]').checked,name:c.querySelector('[data-bg="name"]').value.trim(),url:c.querySelector('[data-bg="url"]').value.trim(),prices},sh=c.querySelector('[data-bg="shared"]');if(sh)body.shared=sh.checked;
   b.disabled=true;const j=await api('/api/admin/bot/game',body);b.disabled=false;if(j.ok){BT=j;btShow();toast('Đã lưu '+v)}else toast(j.loi||'Lỗi',1);return}
  if(a==='tbsc'){const cfg={};document.querySelectorAll('#vw [data-bf]').forEach(i=>{if(i.disabled)return;cfg[i.dataset.bf]=i.type==='checkbox'?i.checked:i.value.trim()});
   b.disabled=true;const j=await api('/api/admin/bot/cfg',{cfg});b.disabled=false;if(j.ok){BT=j;btShow();toast('Đã lưu cấu hình bot')}else toast(j.loi||'Lỗi',1)}}
