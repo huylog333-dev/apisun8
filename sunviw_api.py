@@ -211,7 +211,7 @@ def _env_num(name, default, cast):
 #   Mỗi bàn có thuộc tính LOGICSET ("v7" | "lcmd5" | "lchu" | "v6") trong khối config của bàn đó -> bàn nào dùng bộ nào. Mặc định bàn thường = LOGICSET_DEFAULT (env SUNVIW_LOGICSET, mặc định "v7").
 #   LC MD5 dùng bộ riêng "lcmd5" (SEQ11_LCMD5) · LC Hũ dùng bộ riêng "lchu" (SEQ11_LCHU), backtest tối ưu riêng trên dữ liệu từng bàn (KHÔNG ảnh hưởng các game khác).
 #   AUTO CƯỢC có BỘ DỰ ĐOÁN RIÊNG (khối "CONFIG DỰ ĐOÁN AUTO CƯỢC": AB_MD5_CFG / AB_HU_CFG) chạy bộ v6 (13 logic gốc), data + config + ván đã chấm RIÊNG, KHÔNG dùng chung dự đoán với bàn LC.
-LOGICSET_IDS = ("v6", "v7", "lcmd5", "lchu")
+LOGICSET_IDS = ("v6", "v7", "lcmd5", "lchu", "betvipmd5", "betviphu")
 LOGICSET_DEFAULT = (os.environ.get("SUNVIW_LOGICSET", "v7") or "v7").strip().lower()
 if LOGICSET_DEFAULT not in LOGICSET_IDS:
     LOGICSET_DEFAULT = "v7"
@@ -933,25 +933,26 @@ BV_MD5_CFG = TableCfg("betvipmd5", _hit_env("BVMD5_", {
     "GID": "bv_md5",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 3000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
-    "TIE_LOGIC": "AFM",
+    "DATA_WIN": 0,   # 0 = dung toan bo lich su ban nay
+    "LOGICSET": "betvipmd5",
+    "TIE_LOGIC": "EXP3RULES",
     "CONSEC_CHECK": True,
-    # WR có trọng số
-    "WR_WINDOW": 10, "WR_DECAY": 0.95, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
-    # bẻ final (dùng khi AF tắt)
+    # WR co trong so - TRONG SO DEU: ca 11 logic phieu NGANG NHAU (dong thuan thuan)
+    "WR_WINDOW": 31, "WR_DECAY": 1.0, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    # be final (dung khi AF tat)
     "FLIP_FINAL": False,
-    # AF: bước 1 bẻ logic
+    # AF buoc 1 - CHI be khi 1 logic cuc lanh (<=15%) / cuc nong (>=85%) tren 31 van
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 55, "AF_FLIP_HIGH_MAX": 83,
-    "AF_MIN_GAMES": 8,
-    # AF: bước 2 nhóm CAO/THẤP
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 10, "AF_FLIP_HIGH_MIN": 90, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 10,
+    # AF buoc 2 - nhom CAO/THAP
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
-    # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 6, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    # AF buoc 3 - be theo WR che do
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    # AF: bẻ final riêng
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
-    # đánh giá đúng/sai + số ván lưu
+    # AF be final rieng
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
+    # danh gia dung/sai + so van luu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
 }))
 
@@ -961,25 +962,26 @@ BV_HU_CFG = TableCfg("betviphu", _hit_env("BVHU_", {
     "GID": "bv_hu",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 1000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
-    "TIE_LOGIC": "AFM",
+    "DATA_WIN": 0,   # 0 = dung toan bo lich su ban nay
+    "LOGICSET": "betviphu",
+    "TIE_LOGIC": "LOCALDIFF",
     "CONSEC_CHECK": True,
-    # WR có trọng số
-    "WR_WINDOW": 25, "WR_DECAY": 0.7, "WR_FLOOR": 0.3, "WR_WEIGHT_NEWEST": 3, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
-    # bẻ final (dùng khi AF tắt)
+    # WR co trong so - TRONG SO DEU: ca 11 logic phieu NGANG NHAU (dong thuan thuan)
+    "WR_WINDOW": 31, "WR_DECAY": 1.0, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    # be final (dung khi AF tat)
     "FLIP_FINAL": False,
-    # AF: bước 1 bẻ logic
+    # AF buoc 1 - CHI be khi 1 logic cuc lanh (<=15%) / cuc nong (>=85%) tren 31 van
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 20, "AF_FLIP_LOW_MAX": 47, "AF_FLIP_HIGH_MIN": 57, "AF_FLIP_HIGH_MAX": 75,
-    "AF_MIN_GAMES": 8,
-    # AF: bước 2 nhóm CAO/THẤP
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 10, "AF_FLIP_HIGH_MIN": 90, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 10,
+    # AF buoc 2 - nhom CAO/THAP
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
-    # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 6, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    # AF buoc 3 - be theo WR che do
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    # AF: bẻ final riêng
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
-    # đánh giá đúng/sai + số ván lưu
+    # AF be final rieng
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
+    # danh gia dung/sai + so van luu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
 }))
 
@@ -3538,6 +3540,386 @@ SUN_LOGICS_V7 = [
 ]
 
 
+
+# ==========================================================================
+#  BETVIP - 10 LOGIC BO SUNG (dung rieng cho BETVIP MD5 + BETVIP HU)
+#  Nguon: pool 27 logic moi, da backtest tren chinh 2 ban BetVip.
+# ==========================================================================
+def lg_pairrhythm(S, W=450, m=5.0):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    runs = []
+    cur = 1
+    c1 = defaultdict(lambda: [0, 0])
+    c2 = defaultdict(lambda: [0, 0])
+    c3 = defaultdict(lambda: [0, 0])
+    csym = defaultdict(lambda: [0, 0])  # (cur==prev_len, prev_len==prev2_len) -> [break, cont]
+    g = [0, 0]
+    for j in range(1, n):
+        p1 = min(runs[-1], 4) if len(runs) >= 1 else 0
+        p2 = min(runs[-2], 4) if len(runs) >= 2 else 0
+        cc = min(cur, 5)
+        cont = 1 if y[j] == y[j - 1] else 0
+        c1[cc][cont] += 1
+        c2[(p1, cc)][cont] += 1
+        c3[(p2, p1, cc)][cont] += 1
+        if p1 > 0:
+            eq_prev = 1 if cur == runs[-1] else 0
+            eq_pair = 1 if (len(runs) >= 2 and runs[-1] == runs[-2]) else 0
+            csym[(eq_prev, eq_pair, min(cur, 4))][cont] += 1
+        g[cont] += 1
+        if cont:
+            cur += 1
+        else:
+            runs.append(cur)
+            cur = 1
+
+    p1 = min(runs[-1], 4) if len(runs) >= 1 else 0
+    p2 = min(runs[-2], 4) if len(runs) >= 2 else 0
+    cc = min(cur, 5)
+    p = (g[1] + 1.0) / (g[0] + g[1] + 2.0)
+    for tbl, key in ((c1, cc), (c2, (p1, cc)), (c3, (p2, p1, cc))):
+        b = tbl.get(key, (0, 0))
+        p = (b[1] + m * p) / (b[0] + b[1] + m)
+    if p1 > 0:
+        eq_prev = 1 if cur == runs[-1] else 0
+        eq_pair = 1 if (len(runs) >= 2 and runs[-1] == runs[-2]) else 0
+        sb = csym.get((eq_prev, eq_pair, min(cur, 4)), (0, 0))
+        ps = (sb[1] + m * p) / (sb[0] + sb[1] + m)
+        p = 0.6 * p + 0.4 * ps
+    return y[-1] if p > 0.5 else (1 - y[-1])
+
+def lg_gapmirror(S, W=450, ld=0.985, beta=1.0):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    # 15 clean experts: lags 1..8 direct + lags 2..8 equality-echo
+    K_DIR = 8
+    K_ECHO = 7  # k = 2..8
+    N_EXP = K_DIR + K_ECHO
+    cnt = [defaultdict(lambda: [0.0, 0.0]) for _ in range(N_EXP)]
+    loss = [0.0] * N_EXP
+
+    def query(j):
+        qs = []
+        for k in range(1, K_DIR + 1):
+            qs.append(y[j - k])
+        last = y[j - 1]
+        for k in range(2, K_DIR + 1):
+            qs.append((last, 1 if y[j - k] == last else 0))
+        return qs
+
+    for j in range(K_DIR, n):
+        qs = query(j)
+        yy = y[j]
+        for i in range(N_EXP):
+            c = cnt[i][qs[i]]
+            p = (c[1] + 1.0) / (c[0] + c[1] + 2.0)
+            pp = p if yy == 1 else (1.0 - p)
+            loss[i] = ld * loss[i] - math.log(max(pp, 1e-6))
+            c[yy] += 1.0
+
+    lo = min(loss)
+    wts = [math.exp(-beta * (v - lo)) for v in loss]
+    sw = sum(wts)
+    qs = query(n)
+    ps = 0.0
+    for i in range(N_EXP):
+        c = cnt[i][qs[i]]
+        p = (c[1] + 1.0) / (c[0] + c[1] + 2.0)
+        ps += (wts[i] / sw) * p
+    return _vote_sgn(ps - 0.5, y[-1])
+
+def lg_exp3rules(S, W=250, eta=0.35, rho=0.96, alpha=0.04):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 40:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def experts(j):
+        last = y[j - 1]
+        r = 1
+        while r < 12 and j - 1 - r >= 0 and y[j - 1 - r] == last:
+            r += 1
+        a = 0
+        while a < 12 and j - 2 - a >= 0 and y[j - 1 - a] != y[j - 2 - a]:
+            a += 1
+        s10 = P[j] - P[j - 10]
+        m10 = 1 if s10 > 5 else 0 if s10 < 5 else last
+        return [
+            last,                           # 0: follow last
+            1 - last,                       # 1: flip last
+            y[j - 2],                       # 2: mirror lag 2
+            y[j - 3],                       # 3: mirror lag 3
+            y[j - 4],                       # 4: mirror lag 4
+            last if r >= 2 else 1 - last,   # 5: cont streak>=2, flip single
+            last if r < 3 else 1 - last,    # 6: follow up to 2, break >=3
+            last if r < 5 else 1 - last,    # 7: follow up to 4, break >=5
+            1 - last if a >= 2 else last,   # 8: ride 1-1 chain >=2
+            1 - last if a < 4 else last,    # 9: ride 1-1 up to 3, break >=4
+            m10,                            # 10: follow 10-game majority
+            1 - m10,                        # 11: revert 10-game majority
+        ]
+
+    N = 12
+    scores = [0.0] * N
+    for j in range(max(12, n - 180), n):
+        e = experts(j)
+        yj = y[j]
+        for i in range(N):
+            scores[i] = rho * scores[i] + (1.0 if e[i] == yj else 0.0)
+    mx = max(scores)
+    raw = [math.exp(eta * (s - mx)) for s in scores]
+    sm = sum(raw)
+    w = [(1.0 - alpha) * v / sm + alpha / N for v in raw]
+    e = experts(n)
+    sc = sum(w[i] * (2 * e[i] - 1) for i in range(N))
+    return _vote_sgn(sc, y[-1])
+
+def lg_ewmalogit(S, W=350, lr=0.22, l2=0.04):
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def feats(j):
+        last = y[j - 1]
+        r = 1
+        while r < 7 and j - 1 - r >= 0 and y[j - 1 - r] == last:
+            r += 1
+        a = 0
+        while a < 6 and j - 2 - a >= 0 and y[j - 1 - a] != y[j - 2 - a]:
+            a += 1
+        s10 = (P[j] - P[j - 10] - 5.0) / 5.0
+        return [
+            1.0,
+            2.0 * y[j - 1] - 1.0,
+            2.0 * y[j - 2] - 1.0,
+            2.0 * y[j - 3] - 1.0,
+            (2.0 * last - 1.0) * (r / 4.0),
+            -(2.0 * last - 1.0) * (a / 4.0) if a >= 1 else 0.0,
+            s10,
+            (t[j - 1] - 10.5) / 3.0,
+            (t[j - 2] - 10.5) / 3.0,
+        ]
+
+    d = 9
+    w = [0.0] * d
+    g2 = [1.0] * d
+    for j in range(12, n):
+        x = feats(j)
+        z = max(-20.0, min(20.0, sum(wi * xi for wi, xi in zip(w, x))))
+        p = 1.0 / (1.0 + math.exp(-z))
+        err = p - y[j]
+        for k in range(d):
+            gk = err * x[k] + (l2 * w[k] if k > 0 else 0.0)
+            g2[k] += gk * gk
+            w[k] -= lr * gk / math.sqrt(g2[k])
+    z = sum(wi * xi for wi, xi in zip(w, feats(n)))
+    return _vote_sgn(z, y[-1])
+
+def lg_localdiff(S, W_long=400, W_short=75, ks=(1, 2, 3)):
+    y = S["y"][-W_long:]
+    n = len(y)
+    if n < 90:
+        return None
+    split = max(10, n - W_short)
+    score = 0.0
+    for k in ks:
+        c_old = defaultdict(lambda: [0, 0])
+        c_new = defaultdict(lambda: [0, 0])
+        for j in range(k, n):
+            key = tuple(y[j - k:j])
+            (c_old if j < split else c_new)[key][y[j]] += 1
+        qk = tuple(y[n - k:n])
+        bo = c_old.get(qk, (0, 0))
+        bn = c_new.get(qk, (0, 0))
+        no = bo[0] + bo[1]
+        nn = bn[0] + bn[1]
+        # Shrink recent toward old only weakly if recent shows strong deviation
+        po = (bo[1] + 1.0) / (no + 2.0)
+        pn = (bn[1] + 4.0 * po) / (nn + 4.0)
+        # Weight by effective sample certainty
+        wt = (nn / (nn + 6.0)) * (1.0 + 0.25 * k)
+        score += wt * math.log((pn + 1e-4) / (1.0 - pn + 1e-4))
+    return _vote_sgn(score, y[-1])
+
+def lg_meanrev_bal(S, W=400, m=10.0):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def st(j):
+        s10 = P[j] - P[j - 10]
+        s24 = P[j] - P[j - 24]
+        b10 = 0 if s10 <= 3 else 2 if s10 >= 7 else 1
+        b24 = 0 if s24 <= 9 else 2 if s24 >= 15 else 1
+        return (b10, b24, y[j - 1])
+
+    c1 = defaultdict(lambda: [0, 0])
+    c2 = defaultdict(lambda: [0, 0])
+    g = [0, 0]
+    for j in range(24, n):
+        k = st(j)
+        yy = y[j]
+        c1[(k[0], k[2])][yy] += 1
+        c2[k][yy] += 1
+        g[yy] += 1
+    pg = (g[1] + 1.0) / (g[0] + g[1] + 2.0)
+    qk = st(n)
+    b1 = c1[(qk[0], qk[2])]
+    p1 = (b1[1] + m * pg) / (b1[0] + b1[1] + m)
+    b2 = c2[qk]
+    p2 = (b2[1] + m * p1) / (b2[0] + b2[1] + m)
+    return _vote_sgn(p2 - 0.5, y[-1])
+
+def lg_chopstep(S, W=400, m=5.0):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    runs = []
+    cur = 1
+    c1 = defaultdict(lambda: [0, 0])
+    c2 = defaultdict(lambda: [0, 0])
+    c3 = defaultdict(lambda: [0, 0])
+    cm = defaultdict(lambda: [0, 0])
+    g = [0, 0]
+    cap3 = lambda r: 1 if r == 1 else (2 if r == 2 else 3)
+    for j in range(1, n):
+        p1 = cap3(runs[-1]) if len(runs) >= 1 else 0
+        p2 = cap3(runs[-2]) if len(runs) >= 2 else 0
+        cc = cap3(cur)
+        alt6 = sum(1 for x in runs[-6:] if x == 1)
+        alt_b = 0 if alt6 <= 1 else (2 if alt6 >= 4 else 1)
+        cont = 1 if y[j] == y[j - 1] else 0
+        c1[cc][cont] += 1
+        c2[(p1, cc)][cont] += 1
+        c3[(p2, p1, cc)][cont] += 1
+        cm[(alt_b, cc)][cont] += 1
+        g[cont] += 1
+        if cont:
+            cur += 1
+        else:
+            runs.append(cur)
+            cur = 1
+    p1 = cap3(runs[-1]) if len(runs) >= 1 else 0
+    p2 = cap3(runs[-2]) if len(runs) >= 2 else 0
+    cc = cap3(cur)
+    alt6 = sum(1 for x in runs[-6:] if x == 1)
+    alt_b = 0 if alt6 <= 1 else (2 if alt6 >= 4 else 1)
+    p = (g[1] + 1.0) / (g[0] + g[1] + 2.0)
+    for tbl, key in ((c1, cc), (c2, (p1, cc)), (c3, (p2, p1, cc))):
+        b = tbl[key]
+        p = (b[1] + m * p) / (b[0] + b[1] + m)
+    bm = cm[(alt_b, cc)]
+    pm = (bm[1] + m * p) / (bm[0] + bm[1] + m)
+    pf = 0.6 * p + 0.4 * pm
+    return y[-1] if pf > 0.5 else (1 - y[-1])
+
+def lg_kalman2(S, W=300, q=0.004, r=0.25):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 40:
+        return None
+    # State 1: latent P(TAI) bias around 0 (in [-0.5, 0.5])
+    # State 2: latent P(Same) - 0.5 stickiness around 0
+    m_bias, v_bias = 0.0, 0.05
+    m_stay, v_stay = 0.0, 0.05
+    for j in range(1, n):
+        # Predict bias
+        v_bias += q
+        k1 = v_bias / (v_bias + r)
+        obs_b = y[j] - 0.5
+        m_bias += k1 * (obs_b - m_bias)
+        v_bias *= (1.0 - k1)
+        # Predict stickiness
+        v_stay += q
+        k2 = v_stay / (v_stay + r)
+        obs_s = (1.0 if y[j] == y[j - 1] else 0.0) - 0.5
+        m_stay += k2 * (obs_s - m_stay)
+        v_stay *= (1.0 - k2)
+    # Combine bias + stickiness direction
+    last_s = 1.0 if y[-1] == 1 else -1.0
+    p_score = m_bias + m_stay * last_s
+    return _vote_sgn(p_score, y[-1])
+
+def lg_dicekinetic(S, W=350, m=6.0):
+    y, t, d = S["y"][-W:], S["t"][-W:], S["d"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    # State = (total_zone_4, momentum_sign, sum_parity_match)
+    c1 = defaultdict(lambda: [0, 0])
+    c2 = defaultdict(lambda: [0, 0])
+    g = [0, 0]
+    for j in range(3, n):
+        t1, t2, t3 = t[j - 1], t[j - 2], t[j - 3]
+        z4 = 0 if t1 <= 7 else (1 if t1 <= 10 else (2 if t1 <= 13 else 3))
+        vel = 1 if t1 > t2 else (-1 if t1 < t2 else 0)
+        acc = 1 if (t1 - t2) > (t2 - t3) else 0
+        sp = max(d[j - 1]) - min(d[j - 1])
+        sp_b = 1 if sp >= 4 else 0
+        yy = y[j]
+        c1[(z4, vel)][yy] += 1
+        c2[(z4, vel, acc, sp_b)][yy] += 1
+        g[yy] += 1
+    p0 = (g[1] + 1.0) / (g[0] + g[1] + 2.0)
+    t1, t2, t3 = t[n - 1], t[n - 2], t[n - 3]
+    z4 = 0 if t1 <= 7 else (1 if t1 <= 10 else (2 if t1 <= 13 else 3))
+    vel = 1 if t1 > t2 else (-1 if t1 < t2 else 0)
+    acc = 1 if (t1 - t2) > (t2 - t3) else 0
+    sp_b = 1 if (max(d[n - 1]) - min(d[n - 1])) >= 4 else 0
+    b1 = c1[(z4, vel)]
+    p1 = (b1[1] + m * p0) / (b1[0] + b1[1] + m)
+    b2 = c2[(z4, vel, acc, sp_b)]
+    p2 = (b2[1] + m * p1) / (b2[0] + b2[1] + m)
+    return _vote_sgn(p2 - 0.5, y[-1])
+
+def lg_klmarkov(S, W=400, orders=(1, 2, 3, 4)):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    omax = max(orders)
+    score = 0.0
+    for o in orders:
+        cnt = defaultdict(lambda: [0, 0])
+        hits = 0
+        tot = 0
+        for j in range(omax, n):
+            ctx = tuple(y[j - o:j])
+            c = cnt[ctx]
+            if c[0] + c[1] >= 4:
+                pred = 1 if c[1] > c[0] else 0
+                if pred == y[j]:
+                    hits += 1
+                tot += 1
+            c[y[j]] += 1
+        qctx = tuple(y[n - o:n])
+        qc = cnt[qctx]
+        qm = qc[0] + qc[1]
+        p = (qc[1] + 1.0) / (qm + 2.0)
+        # Weight order by smoothed empirical excess accuracy over 50% (never hard-drops)
+        edge = ((hits + 10.0) / (tot + 20.0) - 0.5)
+        wt = max(0.05, 0.25 + 4.0 * edge) * (qm / (qm + 4.0))
+        score += wt * math.log(p / (1.0 - p))
+    return _vote_sgn(score, y[-1])
+
+
 # ── lcmd5 · SEQ11_LCMD5 · 11 logic CHUYÊN BIỆT cho LC MD5 ──
 LOGIC_WIN_DEFAULT_LCMD5 = (
     ("DICEFLOW", 350), ("FAST_BOCPD", 300), ("TRANSBOUND", 400), ("TOTZONE", 450), ("DICEGAP", 350),
@@ -3579,6 +3961,50 @@ SUN_LOGICS_LCHU = [
 ]
 
 
+
+# -- betvipmd5 - SEQ11_BVMD5 - 11 logic chuyen biet cho BETVIP MD5 --
+LOGIC_WIN_DEFAULT_BVMD5 = (
+    ("EXP3RULES", 250), ("KALMAN2", 300), ("HEDGE", 300), ("LOCALDIFF", 400), ("PAIRRHYTHM", 450),
+    ("DIRMC", 350), ("CHOPSTEP", 400), ("REGIMEADAPT", 350), ("MEANREVBAL", 400), ("KLMARKOV", 400),
+    ("RUNDYN", 400)
+)
+# -- betviphu - SEQ11_BVHU - 11 logic chuyen biet cho BETVIP HU --
+LOGIC_WIN_DEFAULT_BVHU = (
+    ("DICEGAP", 350), ("EWMALOGIT", 350), ("PAIRRHYTHM", 450), ("HYBRID_AR", 400), ("RLS", 400),
+    ("LOCALDIFF", 400), ("REGIMEADAPT", 350), ("FAST_AFM", 400), ("NBAYES", 400), ("KLMARKOV", 400),
+    ("TRANSBOUND", 400)
+)
+LOGIC_WIN_BVMD5 = {_nm: max(40, _env_num("BVMD5_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_BVMD5}
+LOGIC_WIN_BVHU = {_nm: max(40, _env_num("BVHU_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_BVHU}
+
+SUN_LOGICS_BVMD5 = [
+    ("EXP3RULES", lambda S: lg_exp3rules(S)),
+    ("KALMAN2", lambda S: lg_kalman2(S)),
+    ("HEDGE", lambda S: lg_hedge(S)),
+    ("LOCALDIFF", lambda S: lg_localdiff(S)),
+    ("PAIRRHYTHM", lambda S: lg_pairrhythm(S)),
+    ("DIRMC", lambda S: lg_dirmc(S)),
+    ("CHOPSTEP", lambda S: lg_chopstep(S)),
+    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
+    ("MEANREVBAL", lambda S: lg_meanrevbal(S)),
+    ("KLMARKOV", lambda S: lg_klmarkov(S)),
+    ("RUNDYN", lambda S: lg_rundyn(S)),
+]
+SUN_LOGICS_BVHU = [
+    ("DICEGAP", lambda S: lg_dicegap(S)),
+    ("EWMALOGIT", lambda S: lg_ewmalogit(S)),
+    ("PAIRRHYTHM", lambda S: lg_pairrhythm(S)),
+    ("HYBRID_AR", lambda S: lg_hybrid_ar(S)),
+    ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
+    ("LOCALDIFF", lambda S: lg_localdiff(S)),
+    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
+    ("FAST_AFM", lambda S: lg_fast_afm(S)),
+    ("NBAYES", lambda S: lg_nbayes(S)),
+    ("KLMARKOV", lambda S: lg_klmarkov(S)),
+    ("TRANSBOUND", lambda S: lg_transbound(S)),
+]
+
+
 class _LogicSet:
     """1 bộ logic: tên · hàm · cửa sổ riêng từng logic · dấu vân tay (sig) để bỏ ván đã chấm của bộ khác · logic phá hoà mặc định."""
 
@@ -3596,6 +4022,8 @@ LSETS = {
     "v7": _LogicSet("v7", "SEQ11v7", SUN_LOGICS_V7, LOGIC_WIN_V7),
     "lcmd5": _LogicSet("lcmd5", "SEQ11_LCMD5", SUN_LOGICS_LCMD5, LOGIC_WIN_LCMD5, default_tie="FAST_AFM"),
     "lchu": _LogicSet("lchu", "SEQ11_LCHU", SUN_LOGICS_LCHU, LOGIC_WIN_LCHU, default_tie="FAST_AFM"),
+    "betvipmd5": _LogicSet("betvipmd5", "SEQ11_BVMD5", SUN_LOGICS_BVMD5, LOGIC_WIN_BVMD5, default_tie="EXP3RULES"),
+    "betviphu": _LogicSet("betviphu", "SEQ11_BVHU", SUN_LOGICS_BVHU, LOGIC_WIN_BVHU, default_tie="LOCALDIFF"),
 }
 
 
