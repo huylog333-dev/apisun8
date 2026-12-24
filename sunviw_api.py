@@ -7066,7 +7066,8 @@ def _pub_err(err, dflt):
 
 
 _CORS_EXACT = {"/", "/health", "/api/key/check", "/api/predictsun", "/api/predict", "/api/predicthittxthuong", "/api/predicthittxmd5",
-               "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5", "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu", "/api/notice"}
+               "/api/predictlcmd5", "/api/predictlchu", "/api/predicttele68txmd5", "/api/predictbetvipmd5", "/api/predictbetviphu", "/api/predictmax789md5", "/api/predictmax789hu", "/api/notice",
+               "/api/offserver/status"}                              # /api/offserver/status: công khai, chỉ trả cờ bật/tắt (không lộ ai bật, lúc nào)
 _NOFRAME_PREFIX = ("/api/admin", "/tool/autocuoc", "/api/autocuoc", "/autocuoc")
 
 # ── AUTO CƯỢC: GIAO DIỆN TÁCH RA FILE HTML RIÊNG (autocuoc.html), server chỉ còn là API ──────────────────────────
@@ -8602,6 +8603,26 @@ def _offsrv_view():
     last = max((r for r in rows if r["off"] and r["luc"]), key=lambda r: r["luc"], default=None)
     return {"ok": True, "off": n_off == len(rows), "any": n_off > 0, "n_off": n_off, "tables": rows, "games": games,
             "luc": last["luc"] if last else None, "boi": last["boi"] if last else None}
+
+
+@app.route("/api/offserver/status")
+def api_offserver_status():
+    """CÔNG KHAI (không cần key, chỉ đọc): tool HTML gọi trước khi mở game để biết bàn nào đang OFF SERVER.
+    Trả {"ok": true, "games": {"betvip": {"off": bool, "mot_phan": bool, "ten": str}, ...},
+         "tables": {"lcmd5": bool, ...}, "any": bool, "off_list": [...]} — KHÔNG kèm "boi"/"luc" của admin.
+    Endpoint này KHÔNG nằm trong _GATED_EXACT và không bị _gate_offserver chặn (OFFSRV_PATH_TABLE không có nó),
+    nên luôn trả lời được kể cả khi tất cả bàn đang off — nhờ vậy tool hiện được màn bảo trì."""
+    if not _rate_ok(f"ofs:{client_ip()}", 150):                 # tool poll 30s/lần -> 150/phút là rất thoáng
+        return _too_many()
+    st = offsrv_state()
+    t = st["tables"]
+    tables = {k: bool(t[k]["off"]) for k in OFFSRV_TABLES}
+    games = {}
+    for g, ks in OFFSRV_GAME_TABLES.items():
+        n = sum(1 for k in ks if tables.get(k))
+        games[g] = {"off": n == len(ks), "mot_phan": 0 < n < len(ks), "ten": OFFSRV_GAME_LABEL[g]}
+    return _json({"ok": True, "any": st["any"], "off_list": st["off_list"], "tables": tables, "games": games,
+                  "cap_nhat": int(time.time())})
 
 
 def _offsrv_pass():
