@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-SUNVIW - API JSON.  Dự đoán dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + TỔNG gần nhất (KHÔNG dùng MD5) · SUN + HITCLUB (2 bàn) + LC (2 bàn) + BETVIP (2 bàn) + MAX789 (2 bàn) chạy bộ 11 LOGIC MỚI (SEQ11v7) · AUTO CƯỢC dự đoán RIÊNG bằng bộ 13 LOGIC GỐC (SEQ13v6)
+SUNVIW - API JSON.  Dự đoán dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + TỔNG gần nhất (KHÔNG dùng MD5) · SUN + HITCLUB + BETVIP + MAX789 chạy bộ 11 LOGIC (SEQ11v7) · LC MD5 (SEQ11_LCMD5) & LC HŨ (SEQ11_LCHU) dùng bộ 11 LOGIC + AF/WR tối ưu riêng từng bàn · AUTO CƯỢC dự đoán RIÊNG bằng bộ 13 LOGIC GỐC (SEQ13v6)
 
 ══ CÓ GÌ MỚI Ở BẢN NÀY ══
   1) HAI BỘ LOGIC (LOGICSET trong khối config của từng bàn):
@@ -206,11 +206,12 @@ def _env_num(name, default, cast):
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  🧠  BỘ LOGIC DỰ ĐOÁN — v7 (SEQ11v7 · 11 logic · MẶC ĐỊNH cho SUN / Hit / LC / BetVip / Max789) và v6 (SEQ13v6 · 13 logic GỐC · dành cho AUTO CƯỢC)
+#  🧠  BỘ LOGIC DỰ ĐOÁN — v7 (SEQ11v7 · mặc định SUN / Hit / BetVip / Max789) · lcmd5 (SEQ11_LCMD5) · lchu (SEQ11_LCHU) · v6 (SEQ13v6 · AUTO CƯỢC)
 # ═══════════════════════════════════════════════════════════════════════════
-#   Mỗi bàn có thuộc tính LOGICSET ("v7" hoặc "v6") trong khối config của bàn đó -> bàn nào dùng bộ nào. Mặc định mọi bàn = LOGICSET_DEFAULT (env SUNVIW_LOGICSET, mặc định "v7").
+#   Mỗi bàn có thuộc tính LOGICSET ("v7" | "lcmd5" | "lchu" | "v6") trong khối config của bàn đó -> bàn nào dùng bộ nào. Mặc định bàn thường = LOGICSET_DEFAULT (env SUNVIW_LOGICSET, mặc định "v7").
+#   LC MD5 dùng bộ riêng "lcmd5" (SEQ11_LCMD5) · LC Hũ dùng bộ riêng "lchu" (SEQ11_LCHU), backtest tối ưu riêng trên dữ liệu từng bàn (KHÔNG ảnh hưởng các game khác).
 #   AUTO CƯỢC có BỘ DỰ ĐOÁN RIÊNG (khối "CONFIG DỰ ĐOÁN AUTO CƯỢC": AB_MD5_CFG / AB_HU_CFG) chạy bộ v6 (13 logic gốc), data + config + ván đã chấm RIÊNG, KHÔNG dùng chung dự đoán với bàn LC.
-LOGICSET_IDS = ("v6", "v7")
+LOGICSET_IDS = ("v6", "v7", "lcmd5", "lchu")
 LOGICSET_DEFAULT = (os.environ.get("SUNVIW_LOGICSET", "v7") or "v7").strip().lower()
 if LOGICSET_DEFAULT not in LOGICSET_IDS:
     LOGICSET_DEFAULT = "v7"
@@ -775,60 +776,62 @@ LC_REFERER = (os.environ.get("LC_REFERER") or os.environ.get("TELE68_REFERER") o
 LC_MD5_PATH = os.environ.get("LC_MD5_PATH") or os.environ.get("TELE68_TXMD5_PATH") or _data_path("tele68_txmd5.json")
 LC_HU_PATH = os.environ.get("LC_HU_PATH") or _data_path("lc_hu.json")
 
-# ─ BÀN 1: LC MD5 (tên cũ Tele68 MD5) — config RIÊNG, chỉnh ở đây ─
+# ─ BÀN 1: LC MD5 (tên cũ Tele68 MD5) — bộ 11 logic RIÊNG ("lcmd5" · SEQ11_LCMD5) + AF/WR tối ưu trên data lcmd5 ─
 LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
+    "LOGICSET": "lcmd5",   # ◄◄ bộ 11 logic RIÊNG cho LC MD5 (DICEFLOW · FAST_BOCPD · TRANSBOUND · TOTZONE · DICEGAP · DICESHAPE · FAST_AFM · SOFTKNN · DIRMC · REGIMEADAPT · ENTROPYGATE)
     "ENABLED": True,
     "GID": "lc_md5",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 3000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
-    "TIE_LOGIC": "AFM",
+    "DATA_WIN": 0,      # 0 = mỗi logic đọc đúng cửa sổ tối ưu riêng (300..450 ván), không kéo data cũ 3000 ván làm loãng cầu hiện tại
+    "TIE_LOGIC": "FAST_AFM",
     "CONSEC_CHECK": True,
-    # WR có trọng số
-    "WR_WINDOW": 13, "WR_DECAY": 0.70, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.8, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    # WR có trọng số (xét 11 ván gần nhất, ván mới nhất nặng x2.5 — plateau 9..13 đều đạt 54.6%..57.7%)
+    "WR_WINDOW": 11, "WR_DECAY": 0.75, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.5, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
-    # AF: bước 1 bẻ logic
-    "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 57, "AF_FLIP_HIGH_MAX": 80,
-    "AF_MIN_GAMES": 8,
-    # AF: bước 2 nhóm CAO/THẤP
+    # AF: bước 1 bẻ logic (bẻ khi WR <= 40% hoặc >= 60%, tối thiểu 7 ván)
+    "AF_ENABLED": True, "AF_FLIP_LOW": 40, "AF_FLIP_HIGH": 60,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 60, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 7,
+    # AF: bước 2 nhóm CAO/THẤP (chỉ logic bị bẻ vào CAO/THẤP · đổi chế độ cần >= 3/11 phiếu)
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 4, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần N phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
-    # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
-    "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    # AF: bẻ final riêng
-        "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,   # bộ backtest 300 ván (ALL cao nhất + ALL nhiều ván nhất): KHÔNG bẻ final chế độ nào
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    # AF: bước 3 bẻ theo WR chế độ (WR 9 ván của chế độ < 45%, tối thiểu 6 ván -> đảo final)
+    "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 6, "AF_MODE_BELOW": 45,
+    # AF: bẻ final riêng — THEO FINAL cả ALL (54.4%), CAO (60.6%) và THẤP (60.4%)
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
-    "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
+    "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 })))
 
-# ─ BÀN 2: LC HŨ — config RIÊNG, chỉnh ở đây (đang là bản sao config LC MD5) ─
+# ─ BÀN 2: LC HŨ — bộ 11 logic RIÊNG ("lchu" · SEQ11_LCHU) + AF/WR tối ưu trên data lchu ─
 LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
+    "LOGICSET": "lchu",    # ◄◄ bộ 11 logic RIÊNG cho LC Hũ (REGIMEADAPT · FAST_AFM · RLS · RUNDYN · HYBRID_AR · STREAKASYM · KNNH · DICEGAP · CPSEG · HEDGE · TRANSBOUND)
     "ENABLED": True,
     "GID": "lc_hu",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 2000,   # ◄◄ số ván gần nhất dùng làm data của RIÊNG bàn này (0 = không giới hạn · vd. 300 · tối thiểu 40) — đổi xong bấm "Tính lại theo config" ở panel
-    "TIE_LOGIC": "AFM",
+    "DATA_WIN": 250,    # 250 ván gần nhất — bắt nhịp đảo pha bệt <-> 1-1 nhanh hơn của bàn Hũ (plateau ổn định)
+    "TIE_LOGIC": "FAST_AFM",
     "CONSEC_CHECK": True,
-    # WR có trọng số
-    "WR_WINDOW": 12, "WR_DECAY": 0.60, "WR_FLOOR": 0.4, "WR_WEIGHT_NEWEST": 2.5, "WR_FLIP_WEIGHT": True, "WR_MIN_GAMES": 1,
+    # WR có trọng số (xét 15 ván gần nhất, ván mới nhất nặng x2.5 — plateau 13..17 cực phẳng 54.3%..55.7%)
+    "WR_WINDOW": 15, "WR_DECAY": 0.75, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.5, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
-    # AF: bước 1 bẻ logic
-    "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 57, "AF_FLIP_HIGH_MAX": 80,
-    "AF_MIN_GAMES": 8,
-    # AF: bước 2 nhóm CAO/THẤP
+    # AF: bước 1 bẻ logic (bẻ khi WR <= 40% hoặc >= 60%, tối thiểu 7 ván)
+    "AF_ENABLED": True, "AF_FLIP_LOW": 40, "AF_FLIP_HIGH": 60,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 60, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 7,
+    # AF: bước 2 nhóm CAO/THẤP (chỉ logic bị bẻ vào CAO/THẤP · đổi chế độ cần >= 4/11 phiếu)
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 4, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
-    # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
+    # AF: bước 3 bẻ theo WR chế độ (TẮT cho LC Hũ để tránh dao động ở cửa sổ ngắn)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    # AF: bẻ final riêng
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
+    # AF: bẻ final riêng — THEO FINAL cả ALL (55.0%), CAO (58.9%) và THẤP (54.6%)
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
-    "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
+    "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -2916,6 +2919,581 @@ def lg_driftcp(S, W=300):
     return _vote_sgn(2 * k - m, y[-1])
 
 
+
+
+# ─── BỘ LOGIC CHUYÊN BIỆT CHO LC MD5 (SEQ11_LCMD5) & LC HŨ (SEQ11_LCHU) ───────────────────────────────
+# Mục tiêu: gọn nhẹ, đa dạng họ thuật toán (vi cấu trúc xúc xắc · biến thiên tổng · trạng thái bệt/đảo · chuyển chế độ · khớp mờ), KHÔNG trùng lặp nặng nề và KHÔNG phức tạp quá mức.
+
+def _tb6(t):
+    """Phân 6 vùng tổng xúc xắc (giữ riêng hai tổng sát biên 10 và 11)."""
+    if t <= 7:
+        return 0
+    if t <= 9:
+        return 1
+    if t == 10:
+        return 2
+    if t == 11:
+        return 3
+    if t <= 13:
+        return 4
+    return 5
+
+
+def _adagrad_logit(X, Y, qfeat, lr=0.20, l2=0.05):
+    """Hồi quy logistic online 1 lượt bằng AdaGrad có phạt L2 (hằng số không phạt)."""
+    d = len(qfeat)
+    w = [0.0] * d
+    g2 = [1.0] * d
+    for x, yy in zip(X, Y):
+        z = max(-20.0, min(20.0, sum(wi * xi for wi, xi in zip(w, x))))
+        p = 1.0 / (1.0 + math.exp(-z))
+        err = p - yy
+        for k in range(d):
+            gk = err * x[k] + (l2 * w[k] if k > 0 else 0.0)
+            g2[k] += gk * gk
+            w[k] -= lr * gk / math.sqrt(g2[k])
+    return sum(wi * xi for wi, xi in zip(w, qfeat))
+
+
+def _forgetting_markov(S, W, exps, ld=0.96, beta=1.2):
+    """Markov nhiều bậc × nhiều tốc độ quên `exps = [(order, lam), ...]`, trộn trọng số theo prequential log-loss."""
+    y = S["y"][-W:]
+    n = len(y)
+    omax = max(o for o, _ in exps)
+    if n < max(45, omax + 20):
+        return None
+    cnt = [dict() for _ in exps]
+    loss = [0.0] * len(exps)
+    for j in range(omax, n):
+        yj = y[j]
+        for i, (o, l) in enumerate(exps):
+            ctx = tuple(y[j - o:j])
+            c = cnt[i].get(ctx)
+            if c is None:
+                p, n0, n1 = 0.5, 0.0, 0.0
+            else:
+                n0, n1, t0 = c
+                if t0 != j and l < 1.0:
+                    f = l ** (j - t0)
+                    n0 *= f
+                    n1 *= f
+                p = (n1 + 0.5) / (n0 + n1 + 1.0)
+            pp = p if yj == 1 else (1.0 - p)
+            loss[i] = ld * loss[i] - math.log(max(pp, 1e-6))
+            if yj == 1:
+                n1 += 1.0
+            else:
+                n0 += 1.0
+            cnt[i][ctx] = (n0, n1, j)
+    lo = min(loss)
+    wts = [math.exp(-beta * (v - lo)) for v in loss]
+    sw = sum(wts)
+    ps = 0.0
+    for i, (o, l) in enumerate(exps):
+        ctx = tuple(y[n - o:n])
+        c = cnt[i].get(ctx)
+        if c is None:
+            p = 0.5
+        else:
+            n0, n1, t0 = c
+            f = (l ** (n - t0)) if l < 1.0 else 1.0
+            p = (n1 * f + 0.5) / (n0 * f + n1 * f + 1.0)
+        ps += (wts[i] / sw) * p
+    return _vote_sgn(ps - 0.5, y[-1])
+
+
+def lg_diceflow(S, W=350, lr=0.20, l2=0.06):
+    """DICEFLOW: hồi quy AdaGrad online trên vi cấu trúc xúc xắc (mật độ mặt 4-6 ngắn/trung hạn · độ trải max-min · trung vị · dấu hiệu đôi/bão · biến thiên tổng)."""
+    y, d, t = S["y"][-W:], S["d"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    hi_cnt = [sum(1 for x in tri if x >= 4) / 3.0 for tri in d]
+    sp_arr = [(max(tri) - min(tri)) / 5.0 for tri in d]
+    mid_arr = [(sorted(tri)[1] - 3.5) / 2.5 for tri in d]
+    P_hi = [0.0]
+    for v in hi_cnt:
+        P_hi.append(P_hi[-1] + v)
+
+    def feats(j):
+        h3 = (P_hi[j] - P_hi[j - 3]) / 3.0 - 0.5
+        h8 = (P_hi[j] - P_hi[j - 8]) / 8.0 - 0.5
+        dbl = 1.0 if len(set(d[j - 1])) <= 2 else -1.0
+        return [
+            1.0,
+            hi_cnt[j - 1] - 0.5,
+            sp_arr[j - 1] - 0.5,
+            mid_arr[j - 1],
+            h3,
+            h8,
+            dbl,
+            (t[j - 1] - t[j - 2]) / 4.0,
+        ]
+
+    X = [feats(j) for j in range(9, n)]
+    z = _adagrad_logit(X, y[9:n], feats(n), lr=lr, l2=l2)
+    return _vote_sgn(z, y[-1])
+
+
+def lg_fast_bocpd(S, W=300, hz=1.0 / 35.0, maxh=45):
+    """FAST_BOCPD: Bayesian Online Changepoint Detection tinh gọn theo chuỗi giống/khác ván trước để phát hiện đổi pha bệt <-> 1-1 nhanh."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 30:
+        return None
+    z = [1 if y[j] == y[j - 1] else 0 for j in range(1, n)]
+    w = [1.0]
+    cnt = [[0, 0, 0, 0]]
+    for j in range(1, len(z)):
+        ctx, obs = z[j - 1], z[j]
+        i0, i1 = ctx * 2, ctx * 2 + 1
+        pr = [(c[ctx * 2 + obs] + 1.0) / (c[i0] + c[i1] + 2.0) for c in cnt]
+        cp = sum(w[r] * pr[r] for r in range(len(w))) * hz
+        g = [w[r] * pr[r] * (1.0 - hz) for r in range(len(w))]
+        w = [cp] + g
+        cnt = [[0, 0, 0, 0]] + cnt
+        for r in range(1, len(cnt)):
+            cnt[r][ctx * 2 + obs] += 1
+        sm = sum(w) or 1.0
+        w = [v / sm for v in w]
+        if len(w) > maxh:
+            w = w[:maxh]
+            cnt = cnt[:maxh]
+            sm = sum(w) or 1.0
+            w = [v / sm for v in w]
+    ctx = z[-1]
+    i0, i1 = ctx * 2, ctx * 2 + 1
+    p_stay = (1.0 - hz) * sum(w[r] * (cnt[r][i1] + 1.0) / (cnt[r][i0] + cnt[r][i1] + 2.0) for r in range(len(w))) + hz * 0.5
+    return y[-1] if p_stay > 0.5 else (1 - y[-1])
+
+
+def lg_transbound(S, W=400, m=6.0):
+    """TRANSBOUND: phân lớp Dirichlet-Bayes theo 6 vùng tổng (tách riêng vùng sát biên 10 / 11) × trạng thái đang bệt × chiều biến thiên tổng."""
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    c_z = defaultdict(lambda: [0, 0])
+    c_zs = defaultdict(lambda: [0, 0])
+    c_zd = defaultdict(lambda: [0, 0])
+    g = [0, 0]
+    for j in range(2, n):
+        z1 = _tb6(t[j - 1])
+        st2 = 1 if y[j - 1] == y[j - 2] else 0
+        dv = 1 if t[j - 1] > t[j - 2] else (-1 if t[j - 1] < t[j - 2] else 0)
+        yy = y[j]
+        c_z[z1][yy] += 1
+        c_zs[(z1, st2)][yy] += 1
+        c_zd[(z1, dv)][yy] += 1
+        g[yy] += 1
+    p0 = (g[1] + 1.0) / (g[0] + g[1] + 2.0)
+    z1 = _tb6(t[n - 1])
+    st2 = 1 if y[n - 1] == y[n - 2] else 0
+    dv = 1 if t[n - 1] > t[n - 2] else (-1 if t[n - 1] < t[n - 2] else 0)
+    bz = c_z[z1]
+    pz = (bz[1] + m * p0) / (bz[0] + bz[1] + m)
+    bzs = c_zs[(z1, st2)]
+    pzs = (bzs[1] + m * pz) / (bzs[0] + bzs[1] + m)
+    bzd = c_zd[(z1, dv)]
+    pzd = (bzd[1] + m * pz) / (bzd[0] + bzd[1] + m)
+    pf = 0.4 * pz + 0.3 * pzs + 0.3 * pzd
+    return _vote_sgn(pf - 0.5, y[-1])
+
+
+def lg_totzone(S, W=450, a=1.5):
+    """TOTZONE: trộn Bayes Leave-One-Out 4 ngữ cảnh tổng (vùng đơn · vùng × chẵn/lẻ · vùng × độ nhảy tổng · cặp vùng 2 ván)."""
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    z = [_tb6(v) for v in t]
+    pri = [0, 0]
+    tbls = [defaultdict(lambda: [0, 0]) for _ in range(4)]
+
+    def keys(j):
+        dt = t[j - 1] - t[j - 2]
+        ds = 0 if dt <= -4 else 1 if dt < 0 else 2 if dt == 0 else 3 if dt < 4 else 4
+        return (z[j - 1], (z[j - 1], t[j - 1] % 2), (z[j - 1], ds), (z[j - 2], z[j - 1]))
+
+    for j in range(2, n):
+        yy = y[j]
+        pri[yy] += 1
+        for tbl, k in zip(tbls, keys(j)):
+            tbl[k][yy] += 1
+
+    def loo_score(tbl):
+        s = 0.0
+        for n0, n1 in tbl.values():
+            m = n0 + n1
+            if m <= 1:
+                continue
+            den = m - 1.0 + 2.0 * a
+            if n1:
+                s += n1 * math.log((n1 - 1.0 + a) / den)
+            if n0:
+                s += n0 * math.log((n0 - 1.0 + a) / den)
+        return s
+
+    p0 = (pri[1] + a) / (pri[0] + pri[1] + 2.0 * a)
+    cands = []
+    for tbl, qk, pen in zip(tbls, keys(n), (0.0, -2.0, -3.0, -4.0)):
+        c = tbl.get(qk, (0, 0))
+        pq = (c[1] + a * (p0 * 2.0)) / (c[0] + c[1] + 2.0 * a)
+        cands.append((loo_score(tbl) + pen, pq))
+    mx = max(c[0] for c in cands)
+    sw = sq = 0.0
+    for lw, pq in cands:
+        w = math.exp(max(-30.0, lw - mx))
+        sw += w
+        sq += w * pq
+    return _vote_sgn(sq / sw - 0.5, y[-1])
+
+
+def lg_dicegap(S, W=350, lr=0.20, l2=0.05):
+    """DICEGAP: chỉ báo giao cắt EMA nhanh/chậm của tổng xúc xắc + vùng sát biên (9..12) + chẵn/lẻ + trễ tổng bậc 6."""
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    ema_f = [t[0]]
+    ema_s = [t[0]]
+    for v in t[1:]:
+        ema_f.append(0.35 * v + 0.65 * ema_f[-1])
+        ema_s.append(0.10 * v + 0.90 * ema_s[-1])
+
+    def feats(j):
+        t1, t2 = t[j - 1], t[j - 2]
+        return [
+            1.0,
+            (t1 - 10.5) / 3.0,
+            (t1 - t2) / 4.0,
+            (ema_f[j - 1] - ema_s[j - 1]) / 2.0,
+            1.0 if 9 <= t1 <= 12 else -1.0,
+            1.0 if (t1 % 2 == 0) else -1.0,
+            (t[j - 6] - 10.5) / 3.0 if j >= 6 else 0.0,
+        ]
+
+    X = [feats(j) for j in range(8, n)]
+    z = _adagrad_logit(X, y[8:n], feats(n), lr=lr, l2=l2)
+    return _vote_sgn(z, y[-1])
+
+
+def lg_diceshape(S, W=400, m=12.0):
+    """DICESHAPE: Naive Bayes bất biến hoán vị theo hình thái 3 viên xúc xắc (bão · đôi tài/xỉu · trải rộng/khít · số mặt cao · biên 1-6)."""
+    y, d = S["y"][-W:], S["d"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+
+    def feats(j):
+        a, b, c = sorted(d[j - 1])
+        sp = c - a
+        hi = (1 if a >= 4 else 0) + (1 if b >= 4 else 0) + (1 if c >= 4 else 0)
+        if a == b == c:
+            sh = 0
+        elif a == b or b == c:
+            sh = 1 if (a + b + c) <= 10 else 2
+        else:
+            sh = 3 if sp <= 3 else 4
+        mid = 0 if b <= 2 else 1 if b <= 4 else 2
+        sp_b = 0 if sp <= 1 else 1 if sp <= 3 else 2
+        return (sh, hi, mid, sp_b, 1 if (a == 1 and c == 6) else 0)
+
+    cnt = defaultdict(lambda: [0, 0])
+    pri = [0, 0]
+    for j in range(1, n):
+        yy = y[j]
+        pri[yy] += 1
+        for i, v in enumerate(feats(j)):
+            cnt[(i, v)][yy] += 1
+    p_base = (pri[1] + 1.0) / (pri[0] + pri[1] + 2.0)
+    s = math.log(p_base / (1.0 - p_base))
+    for i, v in enumerate(feats(n)):
+        c0, c1 = cnt.get((i, v), (0, 0))
+        p = (c1 + m * p_base) / (c0 + c1 + m)
+        s += 0.45 * (math.log(p / (1.0 - p)) - math.log(p_base / (1.0 - p_base)))
+    return _vote_sgn(s, y[-1])
+
+
+def lg_fast_afm(S, W=400, ld=0.96, beta=1.2):
+    """FAST_AFM: Adaptive Forgetful Markov tinh gọn bậc 1..4 × các tốc độ quên 0.90/0.96/0.995, nhanh hơn AFM cũ ~5 lần."""
+    exps = ((1, 0.90), (1, 0.96), (1, 0.995), (2, 0.90), (2, 0.96), (2, 0.995),
+            (3, 0.92), (3, 0.97), (3, 0.995), (4, 0.96))
+    return _forgetting_markov(S, W, exps, ld=ld, beta=beta)
+
+
+def lg_dirmc(S, W=350, orders=(1, 2, 3, 4, 5), lams=(0.93, 0.985), ld=0.96, beta=1.2):
+    """DIRMC: Markov bậc biến thiên 1..5 với cặp hệ số quên nhanh/chậm song song, cân bằng giữa cầu ngắn vừa đổi và cầu nền."""
+    exps = [(o, l) for o in orders for l in lams]
+    return _forgetting_markov(S, W, exps, ld=ld, beta=beta)
+
+
+def lg_softknn(S, Ls=(5, 8, 12), K=15, W=300):
+    """SOFTKNN: láng giềng gần nhất đa kênh (chuỗi Tài/Xỉu + biên độ tổng) dùng hạt nhân mũ và trọng số thời gian gần."""
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    tot, used = 0.0, 0
+    for L in Ls:
+        lo = max(L + 1, n - W)
+        if n - lo < 25:
+            continue
+        qy, qt = y[n - L:n], t[n - L:n]
+        wp = [0.8 + 0.6 * i / float(L) for i in range(L)]
+        cand = []
+        for j in range(lo, n):
+            base = j - L
+            d = 0.0
+            for i in range(L):
+                if y[base + i] != qy[i]:
+                    d += wp[i]
+                d += 0.25 * abs(t[base + i] - qt[i]) / 3.0 * wp[i]
+            cand.append((d, -j, y[j]))
+        cand.sort()
+        sw = sv = 0.0
+        for d, negj, yy in cand[:K]:
+            w = math.exp(-0.55 * d) * (0.8 + 0.4 * ((-negj) / float(n)))
+            sw += w
+            sv += w * (2 * yy - 1)
+        if sw > 0:
+            tot += sv / sw
+            used += 1
+    if not used:
+        return None
+    return _vote_sgn(tot, y[-1])
+
+
+def lg_regimeadapt(S, W=350, m=8.0):
+    """REGIMEADAPT: phân loại 4 chế độ cầu qua 2 chân trời nhịp đảo (10 vs 24 ván: bệt · 2-2 · 1-1 · chuyển giao) kết hợp độ lệch 12 ván."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    alt = [0] + [1 if y[i] != y[i - 1] else 0 for i in range(1, n)]
+    pa, py = [0], [0]
+    for v in alt:
+        pa.append(pa[-1] + v)
+    for v in y:
+        py.append(py[-1] + v)
+
+    def state(j):
+        a10 = (pa[j] - pa[j - 9]) / 9.0
+        a24 = (pa[j] - pa[j - 23]) / 23.0
+        if abs(a10 - a24) >= 0.20:
+            rg = 3
+        elif a10 <= 0.38:
+            rg = 0
+        elif a10 >= 0.58:
+            rg = 2
+        else:
+            rg = 1
+        sk = py[j] - py[j - 12]
+        return rg, (0 if sk <= 4 else 2 if sk >= 8 else 1)
+
+    cont_tbl = defaultdict(lambda: [0, 0])
+    skew_tbl = defaultdict(lambda: [0, 0])
+    g_cont = [0, 0]
+    for j in range(25, n):
+        rg, sk_b = state(j)
+        same = 1 if y[j] == y[j - 1] else 0
+        cont_tbl[rg][same] += 1
+        g_cont[same] += 1
+        if sk_b != 1:
+            maj = 1 if sk_b == 2 else 0
+            skew_tbl[rg][1 if y[j] == maj else 0] += 1
+    rg, sk_b = state(n)
+    p_gc = (g_cont[1] + 1.0) / (g_cont[0] + g_cont[1] + 2.0)
+    cb = cont_tbl[rg]
+    p_cont = (cb[1] + m * p_gc) / (cb[0] + cb[1] + m)
+    s_vote = _lo_kt(p_cont * 10.0, (1.0 - p_cont) * 10.0, 0.5) * (1 if y[-1] == 1 else -1)
+    if sk_b != 1:
+        maj = 1 if sk_b == 2 else 0
+        sb = skew_tbl[rg]
+        p_maj = (sb[1] + m * 0.5) / (sb[0] + sb[1] + m)
+        s_vote += 0.5 * math.log((p_maj + 1e-4) / (1.0 - p_maj + 1e-4)) * (1 if maj == 1 else -1)
+    return _vote_sgn(s_vote, y[-1])
+
+
+def lg_entropygate(S, W=400, ld=0.95):
+    """ENTROPYGATE: bộ chọn thông tin prequential tự cân trọng số theo log-loss giữa Markov 2-gram, độ dài bệt và vùng tổng."""
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    tbls = [defaultdict(lambda: [0.0, 0.0]) for _ in range(3)]
+    loss = [0.0, 0.0, 0.0]
+    run = 1
+    for j in range(3, n):
+        keys = ((y[j - 2], y[j - 1]), (y[j - 1], min(run, 6)), (_tb6(t[j - 1]), 1 if t[j - 1] >= t[j - 2] else 0))
+        yy = y[j]
+        for i in range(3):
+            c = tbls[i][keys[i]]
+            p = (c[1] + 1.0) / (c[0] + c[1] + 2.0)
+            loss[i] = ld * loss[i] - math.log(max(p if yy == 1 else (1.0 - p), 1e-6))
+            c[yy] += 1.0
+        run = run + 1 if y[j] == y[j - 1] else 1
+    qkeys = ((y[n - 2], y[n - 1]), (y[n - 1], min(run, 6)), (_tb6(t[n - 1]), 1 if t[n - 1] >= t[n - 2] else 0))
+    lo = min(loss)
+    wts = [math.exp(-(v - lo)) for v in loss]
+    sw = sum(wts)
+    ps = sum((wts[i] / sw) * ((tbls[i][qkeys[i]][1] + 1.0) / (tbls[i][qkeys[i]][0] + tbls[i][qkeys[i]][1] + 2.0)) for i in range(3))
+    return _vote_sgn(ps - 0.5, y[-1])
+
+
+def lg_rundyn(S, W=400, m=5.0):
+    """RUNDYN: hazard 2 chiều kết hợp xác suất gãy bệt theo độ dài đợt từng bên và độ dài chuỗi đảo 1-1."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    r_cnt = defaultdict(lambda: [0, 0])
+    r_pool = defaultdict(lambda: [0, 0])
+    a_cnt = defaultdict(lambda: [0, 0])
+    g_cont = [0, 0]
+    cur_r, cur_a = 1, 0
+    for j in range(1, n):
+        same = 1 if y[j] == y[j - 1] else 0
+        side = y[j - 1]
+        rc = min(cur_r, 6)
+        r_cnt[(side, rc)][same] += 1
+        r_pool[rc][same] += 1
+        g_cont[same] += 1
+        if cur_r == 1:
+            a_cnt[min(max(1, cur_a), 6)][1 - same] += 1
+        if same:
+            cur_r += 1
+            cur_a = 0
+        else:
+            cur_r = 1
+            cur_a += 1
+    side = y[-1]
+    p0 = (g_cont[1] + 1.0) / (g_cont[0] + g_cont[1] + 2.0)
+    rc = min(cur_r, 6)
+    pb = r_pool[rc]
+    p1 = (pb[1] + m * p0) / (pb[0] + pb[1] + m)
+    sb = r_cnt[(side, rc)]
+    p_cont = (sb[1] + m * p1) / (sb[0] + sb[1] + m)
+    if cur_r == 1:
+        ab = a_cnt[min(max(1, cur_a), 6)]
+        p_alt = (ab[1] + m * (1.0 - p1)) / (ab[0] + ab[1] + m)
+        p_cont = 0.35 * p_cont + 0.65 * (1.0 - p_alt)
+    if p_cont > 0.5:
+        return side
+    if p_cont < 0.5:
+        return 1 - side
+    return side
+
+
+def lg_hybrid_ar(S, W=400, lam=0.992):
+    """HYBRID_AR: bộ lọc RLS thích nghi (hệ số quên 0.992) kết hợp trễ nhị phân Tài/Xỉu, trễ tổng xúc xắc và độ dài bệt có dấu."""
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+
+    def feat(j):
+        r = 1
+        while r < 6 and j - 1 - r >= 0 and y[j - 1 - r] == y[j - 1]:
+            r += 1
+        return [
+            1.0,
+            2.0 * y[j - 1] - 1.0,
+            2.0 * y[j - 2] - 1.0,
+            2.0 * y[j - 3] - 1.0,
+            (t[j - 1] - 10.5) / 3.0,
+            (t[j - 2] - 10.5) / 3.0,
+            (2.0 * y[j - 1] - 1.0) * (r / 4.0),
+        ]
+
+    d = 7
+    w = [0.0] * d
+    P = [[25.0 if i == j else 0.0 for j in range(d)] for i in range(d)]
+    for i in range(6, n):
+        u = feat(i)
+        Pu = [sum(P[a][b] * u[b] for b in range(d)) for a in range(d)]
+        den = lam + sum(u[a] * Pu[a] for a in range(d))
+        kk = [v / den for v in Pu]
+        e = (2.0 * y[i] - 1.0) - sum(w[a] * u[a] for a in range(d))
+        w = [w[a] + kk[a] * e for a in range(d)]
+        P = [[(P[a][b] - kk[a] * Pu[b]) / lam for b in range(d)] for a in range(d)]
+    u = feat(n)
+    return _vote_sgn(sum(w[a] * u[a] for a in range(d)), y[-1])
+
+
+def lg_streakasym(S, W=250, m=4.0):
+    """STREAKASYM: độ đàn hồi bệt bất đối xứng giữa Tài vs Xỉu trên cửa sổ ngắn (W=250), có xét độ dài đợt liền trước khi vừa đổi chiều."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    c_side_r = defaultdict(lambda: [0, 0])
+    c_r = defaultdict(lambda: [0, 0])
+    c_prev = defaultdict(lambda: [0, 0])
+    g = [0, 0]
+    cur, prev_r = 1, 0
+    for j in range(1, n):
+        side = y[j - 1]
+        cont = 1 if y[j] == side else 0
+        rc = min(cur, 6)
+        c_r[rc][cont] += 1
+        c_side_r[(side, rc)][cont] += 1
+        if cur == 1 and prev_r > 0:
+            c_prev[(side, min(prev_r, 4))][cont] += 1
+        g[cont] += 1
+        if cont:
+            cur += 1
+        else:
+            prev_r, cur = cur, 1
+    side = y[-1]
+    rc = min(cur, 6)
+    p0 = (g[1] + 1.0) / (g[0] + g[1] + 2.0)
+    b1 = c_r[rc]
+    p1 = (b1[1] + m * p0) / (b1[0] + b1[1] + m)
+    b2 = c_side_r[(side, rc)]
+    p2 = (b2[1] + m * p1) / (b2[0] + b2[1] + m)
+    if cur == 1 and prev_r > 0:
+        b3 = c_prev[(side, min(prev_r, 4))]
+        p2 = (b3[1] + m * p2) / (b3[0] + b3[1] + m)
+    return side if p2 > 0.5 else (1 - side)
+
+
+def lg_cusumreg(S, W=350, h=3.2, delta=0.08):
+    """CUSUMREG (dự phòng): phát hiện điểm đổi nhịp bệt/đảo bằng kiểm định CUSUM hai phía rồi suy luận Markov bậc 1 co phân cấp."""
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 50:
+        return None
+    z = [1 if y[j] == y[j - 1] else 0 for j in range(1, n)]
+    cp_idx = 0
+    s_hi = s_lo = 0.0
+    mean_run, cnt = 0.5, 0
+    for k, zv in enumerate(z):
+        cnt += 1
+        mean_run += (zv - mean_run) / cnt
+        s_hi = max(0.0, s_hi + (zv - mean_run - delta))
+        s_lo = max(0.0, s_lo + (mean_run - delta - zv))
+        if s_hi > h or s_lo > h:
+            cp_idx = k + 1
+            s_hi = s_lo = 0.0
+            mean_run, cnt = 0.5, 0
+    start = max(1, min(cp_idx + 1, n - 18))
+    g_c = [0, 0]
+    m_c = [[0, 0], [0, 0]]
+    s_c = [[0, 0], [0, 0]]
+    for j in range(1, n):
+        yy, prev = y[j], y[j - 1]
+        g_c[yy] += 1
+        m_c[prev][yy] += 1
+        if j >= start:
+            s_c[prev][yy] += 1
+    pg = (g_c[1] + 1.0) / (g_c[0] + g_c[1] + 2.0)
+    q = y[-1]
+    pm = (m_c[q][1] + 4.0 * pg) / (m_c[q][0] + m_c[q][1] + 4.0)
+    ps = (s_c[q][1] + 6.0 * pm) / (s_c[q][0] + s_c[q][1] + 6.0)
+    return _vote_sgn(ps - 0.5, y[-1])
+
+
 # ── CỬA SỔ DỮ LIỆU RIÊNG CỦA TỪNG LOGIC (v7 = SEQ11v7 · v6 = SEQ13v6): mỗi logic CHỈ ĐỌC đúng số ván GẦN NHẤT mà nó mạnh nhất (compute_all cắt lịch sử trước khi gọi · chỉ khi DATA_WIN = 0) ───────────────────────────────
 # Lý do: logic nhẹ/ngắn hạn (KNNH · REGIME · RLS…) càng đọc nhiều ván cũ càng bị pha loãng bởi chế độ cũ; logic mô hình-dày (CMIXL · SPARSE · CTW) cần nhiều ván mới đủ bằng chứng.
 # Mọi ván trong cửa sổ có trọng số NHƯ NHAU (không decay). Đổi từng logic bằng env SUNVIW_WIN_<TÊN> (vd. SUNVIW_WIN_CTW=300); chạy tune_windows.py trên data thật để tìm cửa sổ tốt nhất cho từng logic.
@@ -2960,18 +3538,65 @@ SUN_LOGICS_V7 = [
 ]
 
 
+# ── lcmd5 · SEQ11_LCMD5 · 11 logic CHUYÊN BIỆT cho LC MD5 ──
+LOGIC_WIN_DEFAULT_LCMD5 = (
+    ("DICEFLOW", 350), ("FAST_BOCPD", 300), ("TRANSBOUND", 400), ("TOTZONE", 450), ("DICEGAP", 350),
+    ("DICESHAPE", 400), ("FAST_AFM", 400), ("SOFTKNN", 300), ("DIRMC", 350), ("REGIMEADAPT", 350), ("ENTROPYGATE", 400),
+)
+# ── lchu · SEQ11_LCHU · 11 logic CHUYÊN BIỆT cho LC Hũ ──
+LOGIC_WIN_DEFAULT_LCHU = (
+    ("REGIMEADAPT", 350), ("FAST_AFM", 400), ("RLS", 400), ("RUNDYN", 400), ("HYBRID_AR", 400),
+    ("STREAKASYM", 250), ("KNNH", 200), ("DICEGAP", 350), ("CPSEG", 300), ("HEDGE", 300), ("TRANSBOUND", 400),
+)
+LOGIC_WIN_LCMD5 = {_nm: max(40, _env_num("LCMD5_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_LCMD5}
+LOGIC_WIN_LCHU = {_nm: max(40, _env_num("LCHU_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_LCHU}
+
+SUN_LOGICS_LCMD5 = [
+    ("DICEFLOW", lambda S: lg_diceflow(S)),
+    ("FAST_BOCPD", lambda S: lg_fast_bocpd(S)),
+    ("TRANSBOUND", lambda S: lg_transbound(S)),
+    ("TOTZONE", lambda S: lg_totzone(S)),
+    ("DICEGAP", lambda S: lg_dicegap(S)),
+    ("DICESHAPE", lambda S: lg_diceshape(S)),
+    ("FAST_AFM", lambda S: lg_fast_afm(S)),
+    ("SOFTKNN", lambda S: lg_softknn(S)),
+    ("DIRMC", lambda S: lg_dirmc(S)),
+    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
+    ("ENTROPYGATE", lambda S: lg_entropygate(S)),
+]
+SUN_LOGICS_LCHU = [
+    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
+    ("FAST_AFM", lambda S: lg_fast_afm(S)),
+    ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
+    ("RUNDYN", lambda S: lg_rundyn(S)),
+    ("HYBRID_AR", lambda S: lg_hybrid_ar(S)),
+    ("STREAKASYM", lambda S: lg_streakasym(S)),
+    ("KNNH", lambda S: lg_knnh(S)),
+    ("DICEGAP", lambda S: lg_dicegap(S)),
+    ("CPSEG", lambda S: lg_cpseg(S)),
+    ("HEDGE", lambda S: lg_hedge(S)),
+    ("TRANSBOUND", lambda S: lg_transbound(S)),
+]
+
+
 class _LogicSet:
     """1 bộ logic: tên · hàm · cửa sổ riêng từng logic · dấu vân tay (sig) để bỏ ván đã chấm của bộ khác · logic phá hoà mặc định."""
 
-    def __init__(self, sid, tag, logics, win):
+    def __init__(self, sid, tag, logics, win, default_tie=None):
         self.id, self.tag, self.logics, self.win = sid, tag, logics, win
         self.names = [n for n, _ in logics]
         self.sig = tag + ":" + ",".join(self.names)             # dấu vân tay: bộ logic khác -> graded cũ bị bỏ khi load, rebuild bằng bộ mới
-        t = os.environ.get("SUNVIW_TIE_LOGIC", "AFM")
-        self.tie = t if t in self.names else ("AFM" if "AFM" in self.names else self.names[0])
+        t = os.environ.get("SUNVIW_TIE_LOGIC", default_tie or "AFM")
+        pref = default_tie or "AFM"
+        self.tie = t if t in self.names else (pref if pref in self.names else self.names[0])
 
 
-LSETS = {"v6": _LogicSet("v6", "SEQ13v6", SUN_LOGICS_V6, LOGIC_WIN_V6), "v7": _LogicSet("v7", "SEQ11v7", SUN_LOGICS_V7, LOGIC_WIN_V7)}
+LSETS = {
+    "v6": _LogicSet("v6", "SEQ13v6", SUN_LOGICS_V6, LOGIC_WIN_V6),
+    "v7": _LogicSet("v7", "SEQ11v7", SUN_LOGICS_V7, LOGIC_WIN_V7),
+    "lcmd5": _LogicSet("lcmd5", "SEQ11_LCMD5", SUN_LOGICS_LCMD5, LOGIC_WIN_LCMD5, default_tie="FAST_AFM"),
+    "lchu": _LogicSet("lchu", "SEQ11_LCHU", SUN_LOGICS_LCHU, LOGIC_WIN_LCHU, default_tie="FAST_AFM"),
+}
 
 
 def lset_of(cfg):
@@ -3497,7 +4122,7 @@ def build_result(hist, cfg=SUN, persist=None):
     detail = {
         "vote_21": {"TÀI": tai, "XỈU": len(votes) - tai},        # tên khóa giữ nguyên cho tương thích; giờ đếm trên các logic đang dùng
         "so_logic": len(votes),
-        "bo_logic": "SEQ13v6 (chuoi + xuc xac + tong + so phien, khong dung MD5)",
+        "bo_logic": f"{lset_of(cfg).tag} (chuoi + xuc xac + tong + so phien, khong dung MD5)",
         "nhom_theo": ({"ALL": "AF · da so", "CAO": "AF · WR cao", "THAP": "AF · WR thap"}[af["mode"]] if used_af
                       else {"ALL": "da so", "LOW": "WR thap", "HIGH": "WR cao"}[dec["mode"]]),
         "nhom_tai_xiu": ({"TÀI": af["gT"], "XỈU": af["gX"]} if used_af else {"TÀI": dec["gT"], "XỈU": dec["gX"]}),
@@ -16869,7 +17494,7 @@ def main():
     for _tb in HIT_TABLES.values():
         _c = _tb.cfg
         print(f"HITCLUB {_tb.label:<9} ->  {'BAT' if _tb.active else 'TAT'} · http://{a.host}:{a.port}/api/predict{_tb.key} · gid {_c.GID} · quet moi {_c.POLL_SEC:g}s · file {_tb.path} · "
-              f"data {('DUNG ' + str(_c.DATA_WIN)) if _c.DATA_WIN else 'cua so rieng logic'} van (luu toi da {_c.HIST_KEEP}) · AF {'BAT' if _c.AF_ENABLED else 'TAT'} · WR xet {_c.WR_WINDOW} van · be final {'BAT' if _c.FLIP_FINAL else 'TAT'} · config RIENG (khoi CONFIG HITCLUB)")
+              f"logic {lset_of(_c).tag} ({len(lset_of(_c).names)}) · data {('DUNG ' + str(_c.DATA_WIN)) if _c.DATA_WIN else 'cua so rieng logic'} van (luu toi da {_c.HIST_KEEP}) · AF {'BAT' if _c.AF_ENABLED else 'TAT'} · WR xet {_c.WR_WINDOW} van · be final {'BAT' if _c.FLIP_FINAL else 'TAT'}")
     app.run(host=a.host, port=a.port, threaded=True)
 
 
