@@ -11,7 +11,7 @@ SUNVIW - API JSON.  Dự đoán dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + T�
   3) LƯU DATA TRÊN MÁY: chạy local (không Railway) dữ liệu lưu ở thư mục `sunviw_data` NẰM CẠNH file .py (không còn /tmp) — tắt mở lại vẫn còn key, lịch sử từng game, data đã import. Đổi chỗ: SUNVIW_DATA_DIR.
   4) IMPORT / XUẤT DATA TỪNG GAME: panel /api/html -> "Công cụ" -> "Import data…" (CHỌN GAME nhận data) · hoặc dòng lệnh --import-data GAME FILE [--import-mode merge|replace] · --export-data GAME FILE · --list-data. Mỗi game 1 file data riêng; sau import
      tool vẫn CỘNG DỒN phiên mới lên trên (vd. import 200 ván -> ván mới thành 201, 202…). Xem khối "IMPORT / EXPORT DATA THEO TỪNG GAME".
-  5) 1 KEY DÙNG CHUNG CÁC GAME: key "Mọi game" (ALL-XXXX-…) dùng được Sun · Hit · LC79 · BetVip · Max789, không còn key tách riêng từng game. AUTO CƯỢC vẫn là KEY RIÊNG (AUTO-…): key chung không vào được auto cược. Key cũ theo từng game giữ nguyên hạn chế (SUNVIW_KEY_UNIFY_OLD=1 để gộp vào key chung).
+  5) 1 KEY DÙNG CHUNG CÁC GAME: key "Mọi game" (TOOLS-XXXX-…) dùng được Sun · Hit · LC79 · BetVip · Max789, không còn key tách riêng từng game. AUTO CƯỢC vẫn là KEY RIÊNG (AUTO-…): key chung không vào được auto cược. Key cũ theo từng game giữ nguyên hạn chế (SUNVIW_KEY_UNIFY_OLD=1 để gộp vào key chung).
 
 ══ MÔ TẢ BỘ 13 LOGIC GỐC (SEQ13v6) — vẫn là bộ của AUTO CƯỢC; bộ SEQ11v7 giữ 6 logic KNNH · SPARSE · BLKHAZ · AFM · CTW · CMIXL từ đây ══
 
@@ -5641,35 +5641,42 @@ function _hw128(s){let a=1779033703,b=3144134277,c=1013904242,d=2773480762;for(l
   a=Math.imul(c^(a>>>18),597399067);b=Math.imul(d^(b>>>19),2869860233);c=Math.imul(a^(c>>>17),951274213);d=Math.imul(b^(d>>>19),2716044179);a^=(b^c^d);b^=a;c^=a;d^=a;
   return[a,b,c,d].map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')}
 /* HWID = mã thiết bị, KHÔNG liên quan IP / mạng. Cách làm (đổi Wi-Fi <-> 4G <-> VPN không đổi mã):
-   1) Mã đã lưu (localStorage + cookie dự phòng, lưu 2 năm; mất 1 trong 2 thì tự phục hồi từ cái còn lại) được dùng TRƯỚC.
-   2) Chưa có mã -> tính từ dấu vân tay PHẦN CỨNG ổn định (bỏ UA / ngôn ngữ / múi giờ / zoom / xoay màn hình / canvas là các thứ hay đổi) -> cùng máy xoá dữ liệu trình duyệt vẫn ra đúng mã cũ.
-   3) HWID_ALT = mã phụ của CHÍNH máy này để server nhận ra máy khi công thức / bộ nhớ thay đổi: bình thường là mã phần cứng ổn định; máy vừa mất bộ nhớ (HWID_FRESH) thì là mã theo công thức cũ. */
+   1) Mã đã lưu (localStorage + cookie dự phòng + window.name) được dùng TRƯỚC (kể cả di trú từ lc_hwid cũ).
+   2) Chưa có mã -> tính từ dấu vân tay PHẦN CỨNG ổn định + gửi nhiều neo phần cứng (có/không màn hình, GPU, canvas) để đổi độ phân giải / zoom / trình duyệt vẫn nhận lại đúng máy.
+   3) HWID_FRESH giữ cờ cho tới khi xác thực thành công lần đầu (_hwConfirm) để F5 trước khi nhập key không làm mất cờ nhận diện lại máy cũ. */
 const HWID_ALT=[];
 let HWID_FRESH=false;
+function _hwConfirm(){try{localStorage.removeItem('hwid_pend');localStorage.setItem('hwid_ok','1')}catch(e){}}
 const HWID=(function(){
   const RX=/^[0-9a-f]{32}$/,n=navigator,s=screen;
-  const rdLS=()=>{try{return localStorage.getItem('hwid')||''}catch(e){return ''}};
+  const rdLS=k=>{try{const v=localStorage.getItem(k)||'';return RX.test(v)?v:''}catch(e){return ''}};
   const rdCK=()=>{try{const m=document.cookie.match(/(?:^|;\s*)hwid=([0-9a-f]{32})(?:;|$)/);return m?m[1]:''}catch(e){return ''}};
+  const rdWN=()=>{try{const m=String(window.name||'').match(/^SVHW:([0-9a-f]{32})/);return m?m[1]:''}catch(e){return ''}};
   const save=h=>{
-    try{localStorage.setItem('hwid',h)}catch(e){}
+    try{localStorage.setItem('hwid',h);localStorage.setItem('sv_hwid',h)}catch(e){}
+    try{if(!window.name||String(window.name).indexOf('SVHW:')===0)window.name='SVHW:'+h}catch(e){}
     try{document.cookie='hwid='+h+'; max-age=63072000; path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'')}catch(e){}};
   let gpu='';
   try{const g=document.createElement('canvas').getContext('webgl');if(g){const x=g.getExtension('WEBGL_debug_renderer_info');gpu=String(x?g.getParameter(x.UNMASKED_VENDOR_WEBGL)+'|'+g.getParameter(x.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER))}}catch(e){}
-  let stable='';
+  let stable='',hwNoScr='',hwGpu='',hwCvs='',legacy='';
   try{const sp=[n.platform,n.hardwareConcurrency,n.deviceMemory,n.maxTouchPoints,Math.max(s.width,s.height)+'x'+Math.min(s.width,s.height),s.colorDepth,gpu];
     if(sp.join('').length>=12)stable=_hw128('v2||'+sp.join('||'))}catch(e){}
-  let legacy='';
-  try{const p=[];
-    try{p.push(n.userAgent,n.platform,n.hardwareConcurrency,n.deviceMemory,n.language,n.maxTouchPoints,s.width+'x'+s.height,s.colorDepth,devicePixelRatio,Intl.DateTimeFormat().resolvedOptions().timeZone)}catch(e){}
-    if(gpu)p.push(gpu);
-    try{const cv=document.createElement('canvas');cv.width=220;cv.height=40;const x=cv.getContext('2d');x.textBaseline='top';x.font='14px Arial';x.fillStyle='#f60';x.fillRect(100,1,60,20);x.fillStyle='#069';x.fillText('SUNVIW hwid Cwm fjord',2,10);p.push(cv.toDataURL())}catch(e){}
-    if(p.join('').length>=40)legacy=_hw128(p.join('||'))}catch(e){}
-  let id=rdLS();if(!RX.test(id))id=rdCK();if(!RX.test(id))id='';
-  HWID_FRESH=!id;
-  if(!id)id=stable||legacy||_hw128('r'+Math.random()+Date.now()+String(n.userAgent||''));
+  try{const hp=[n.platform,n.hardwareConcurrency,n.deviceMemory,n.maxTouchPoints,s.colorDepth,gpu];
+    if(hp.join('').length>=10)hwNoScr=_hw128('hw3||'+hp.join('||'))}catch(e){}
+  try{if(gpu&&gpu.length>=6)hwGpu=_hw128('gpu3||'+[n.platform,n.hardwareConcurrency,gpu].join('||'))}catch(e){}
+  try{const cv=document.createElement('canvas');cv.width=220;cv.height=40;const x=cv.getContext('2d');x.textBaseline='top';x.font='14px Arial';x.fillStyle='#f60';x.fillRect(100,1,60,20);x.fillStyle='#069';x.fillText('SUNVIW hwid Cwm fjord',2,10);
+    const cd=cv.toDataURL();if(cd.length>=40)hwCvs=_hw128('cv3||'+[n.platform,n.hardwareConcurrency,cd].join('||'));
+    const p=[];try{p.push(n.userAgent,n.platform,n.hardwareConcurrency,n.deviceMemory,n.language,n.maxTouchPoints,s.width+'x'+s.height,s.colorDepth,devicePixelRatio,Intl.DateTimeFormat().resolvedOptions().timeZone)}catch(e){}
+    if(gpu)p.push(gpu);p.push(cd);if(p.join('').length>=40)legacy=_hw128(p.join('||'))}catch(e){}
+  const lsMain=rdLS('hwid')||rdLS('sv_hwid'),lsLc=rdLS('lc_hwid'),ckId=rdCK(),wnId=rdWN();
+  let id=lsMain||ckId||wnId||lsLc||'';
+  let pend=false;try{pend=localStorage.getItem('hwid_pend')==='1'}catch(e){}
+  const hadId=!!id;
+  if(!hadId){try{localStorage.setItem('hwid_pend','1');pend=true}catch(e){}}
+  HWID_FRESH=!hadId||pend;
+  if(!id)id=stable||hwNoScr||hwGpu||hwCvs||legacy||_hw128('r'+Math.random()+Date.now()+String(n.userAgent||''));
   save(id);
-  const alt=HWID_FRESH?legacy:stable;
-  if(alt&&alt!==id)HWID_ALT.push(alt);
+  [stable,hwNoScr,hwGpu,hwCvs,legacy,lsLc,ckId,wnId].forEach(a=>{if(a&&RX.test(a)&&a!==id&&HWID_ALT.indexOf(a)<0&&HWID_ALT.length<8)HWID_ALT.push(a)});
   return id})();
 const HWID_HDR=Object.assign({'X-HWID':HWID},HWID_ALT.length?{'X-HWID-ALT':HWID_ALT.join(',')}:{},HWID_FRESH?{'X-HWID-FRESH':'1'}:{});
 """.strip()
@@ -6534,6 +6541,7 @@ async function access(){
     if(r.status===404){fake404();return}
     const j=r.j||{};accFails=0;
     if(j.status==='approved'){
+      if(typeof _hwConfirm==='function')_hwConfirm();
       if(!ACC){ACC=true;GV='';$('#gate').classList.remove('on');pull(cur,true,true);if(cur==='ip')pullIp()}
       return;
     }
@@ -7358,17 +7366,17 @@ KEY_DEV_DEFAULT = 1                                   # mặc định (cũng là
 KEY_GAMES = ("sun", "hit", "lc79", "betvip", "max789", "autolc")                            # game gắn được vào key người dùng — MỖI KEY CHỈ THUỘC 1 GAME, không gộp chung
 _KEY_DEAD_GAMES = ("gb68",)                          # game ĐÃ GỠ: key cũ của game này vẫn nằm trong file nhưng KHÔNG dùng được game nào (không biến thành key "mọi game")
 KEY_GAME_LABEL = {"sun": "Sun", "hit": "Hit", "lc79": "LC79", "betvip": "BetVip", "max789": "Max789", "gb68": "68GB (đã gỡ)", "autolc": "Auto cược LC", "all": "Mọi game (trừ Auto cược)"}
-KEY_PREFIX = {"sun": "SUN", "hit": "HIT", "lc79": "LC79", "betvip": "BETVIP", "max789": "MAX789", "autolc": "AUTO", "all": "ALL"}             # tiền tố key để nhìn là biết game: SUN-XXXX-... / HIT-XXXX-...
+KEY_PREFIX = {"sun": "SUN", "hit": "HIT", "lc79": "LC79", "betvip": "BETVIP", "max789": "MAX789", "autolc": "AUTO", "all": "TOOLS"}             # tiền tố key để nhìn là biết game: TOOLS-XXXX-... / SUN-XXXX-... / HIT-XXXX-...
 _lg = os.environ.get("SUNVIW_KEY_LEGACY_GAME", "all").strip().lower()
 _lg = "lc79" if _lg == "tele68" else _lg
 KEY_LEGACY_GAME = _lg if _lg in ("all", "sun", "hit", "lc79") else "all"   # game của key cũ chưa có trường game (xem khối CONFIG KEY / ADMIN)
 # ─ 1 KEY DÙNG CHUNG CHO CÁC GAME + KEY AUTO CƯỢC RIÊNG ─  Có đúng 2 loại key khi tạo (admin / bot):
-#     · "Mọi game" (game "all", tiền tố ALL-): dùng chung Sun · Hit · LC79 · BetVip · Max789 — KHÔNG còn key tách riêng từng game.
+#     · "Mọi game" (game "all", tiền tố TOOLS-): dùng chung Sun · Hit · LC79 · BetVip · Max789 — KHÔNG còn key tách riêng từng game.
 #     · "Auto cược LC" (game "autolc", tiền tố AUTO-): vẫn là KEY RIÊNG, CHỈ dùng cho tool auto cược; key "mọi game" KHÔNG vào được auto cược (và ngược lại).
 #   SUNVIW_KEY_UNIFIED=0     -> khôi phục: tạo key phải chọn 1 game cụ thể (API vẫn nhận game "all" để tạo key mọi game).
 #   SUNVIW_KEY_ALL_FULL=0    -> key "mọi game" lại KHÔNG mở BetVip · Max789 (cách cũ: key "all" chỉ Sun + Hit + LC79).
 #   SUNVIW_KEY_UNIFY_OLD=1   -> các key cũ tạo theo từng game (sun / hit / lc79 / betvip / max789) CŨNG dùng được mọi game trừ auto cược (mặc định 0: key cũ giữ nguyên game của nó; key autolc luôn riêng).
-# ⚙ MỖI GAME CÓ CÔNG TẮC "DÙNG KEY CHUNG" (panel -> Bot Tele): tích = key mua / tạo cho game đó mang đầu ALL-… và dùng chung với các game cũng tích;
+# ⚙ MỖI GAME CÓ CÔNG TẮC "DÙNG KEY CHUNG" (panel -> Bot Tele): tích = key mua / tạo cho game đó mang đầu TOOLS-… và dùng chung với các game cũng tích;
 #   bỏ tích = key RIÊNG của game đó (SUN- · HIT- · LC79- · BETVIP- · MAX789-…) chỉ mở đúng game đó. Auto cược luôn là key riêng AUTO-…
 #   KEY_UNIFIED chỉ còn là GIÁ TRỊ MẶC ĐỊNH của công tắc khi panel chưa chỉnh (1 = cả 5 game dùng key chung như trước · 0 = mọi game dùng key riêng).
 KEY_UNIFIED = _env_bool("SUNVIW_KEY_UNIFIED", True)
@@ -7547,7 +7555,7 @@ def _norm_hwid(s):
     return s.lower() if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", s) else ""
 
 
-DEV_ALIAS_MAX = 6                                     # số mã phụ tối đa nhớ cho 1 thiết bị (mã cũ nhất bị bỏ khi đầy)
+DEV_ALIAS_MAX = 16                                    # số mã phụ tối đa nhớ cho 1 thiết bị (mã cũ nhất bị bỏ khi đầy)
 
 
 def req_hw_ids(body=None):
@@ -7565,12 +7573,12 @@ def req_hw_ids(body=None):
     alts = []
     for raw in (request.headers.get("X-HWID-ALT"), request.args.get("hwid_alt"), b.get("hwid_alt")):
         parts = raw if isinstance(raw, (list, tuple)) else re.split(r"[,\s]+", str(raw or ""))
-        for x in parts[:6]:
+        for x in parts[:16]:
             n = _norm_hwid(x)
             if n and n != hw and n not in alts:
                 alts.append(n)
     fresh = str(request.headers.get("X-HWID-FRESH") or request.args.get("hwid_fresh") or b.get("hwid_fresh") or "").strip().lower() in ("1", "true", "yes")
-    return hw, tuple(alts[:4]), fresh
+    return hw, tuple(alts[:10]), fresh
 
 
 def req_hwid(body=None):
@@ -7667,23 +7675,48 @@ def _max_dev(rec):
         return KEY_DEV_DEFAULT
 
 
-def _dev_find(devs, hw, alts=(), fresh=False):
-    """Khoá của thiết bị ĐÃ GẮN ứng với request, không có -> None. KHÔNG dùng IP.
+def _ua_sig(ua):
+    """Nhóm hệ điều hành thô của thiết bị (không phụ thuộc phiên bản trình duyệt)."""
+    s = str(ua or "").lower()
+    if "iphone" in s:
+        return "ios-iphone"
+    if "ipad" in s:
+        return "ios-ipad"
+    if "android" in s:
+        return "android"
+    if "windows" in s:
+        return "windows"
+    if "macintosh" in s or "mac os x" in s:
+        return "macos"
+    if "linux" in s:
+        return "linux"
+    return "other"
+
+
+def _dev_find(devs, hw, alts=(), fresh=False, ip=""):
+    """Khoá của thiết bị ĐÃ GẮN ứng với request, không có -> None. KHÔNG chặn theo IP.
        1) mã chính hw trùng khoá thiết bị, hoặc trùng 1 mã phụ máy đó đã được học  -> đúng máy.
-       2) chỉ khi client báo fresh (máy vừa mất bộ nhớ nên không còn mã cũ): mã dự phòng alts trùng khoá / mã phụ -> nhận lại máy cũ.
-          Máy KHÁC (còn mã riêng của nó) không bao giờ được nhận nhầm bằng alts."""
+       2) khi client báo fresh (chưa có mã đã xác thực) HOẶC cùng IP đang gắn thiết bị đó: mã dự phòng alts trùng khoá / mã phụ -> nhận lại máy cũ."""
     if hw in devs:
         return hw
     for k, v in devs.items():
         if hw in (v.get("alt") or ()):
             return k
-    if fresh:
+    if fresh and alts:
         for a in alts:
             if a in devs:
                 return a
         for k, v in devs.items():
             al = v.get("alt") or ()
             if any(a in al for a in alts):
+                return k
+    elif alts and ip and ip != "unknown":
+        for a in alts:
+            v = devs.get(a)
+            if v and v.get("ip") == ip:
+                return a
+        for k, v in devs.items():
+            if v.get("ip") == ip and any(a in (v.get("alt") or ()) for a in alts):
                 return k
     return None
 
@@ -7704,32 +7737,48 @@ def _dev_learn(dv, key, ids):
     return ch
 
 
-def _dev_use(rec, hw, ip, ua, now, alts=(), fresh=False, bind=True):
+def _dev_use(rec, hw, ip, ua, now, alts=(), fresh=False, bind=True, allow_rebind=False):
     """Dùng key trên thiết bị hw: đã gắn -> cập nhật "lần dùng gần nhất" (tối đa 1 lần / HWID_TOUCH_SEC) + học mã phụ;
     chưa gắn -> gắn thêm nếu key còn chỗ (số thiết bị < max_dev) và bind=True. Gọi trong _kv_lock với rec lấy từ _kv_load().
     IP chỉ được GHI LẠI cho admin xem, KHÔNG bao giờ dùng để chặn -> đổi mạng / đổi IP không ảnh hưởng.
+    Khi allow_rebind=True (ở /api/key/check) và key đã đầy máy: nếu trùng CHÍNH XÁC IP + nhóm HĐH với 1 máy đã gắn
+    (trường hợp đổi trình duyệt / file HTML cũ dùng HWID ngẫu nhiên / xóa cache), tự nối mã mới vào chính slot máy đó (có giới hạn chống chia sẻ).
     Trả (ok, lỗi, changed): changed=True -> nơi gọi phải _kv_save."""
     devs = rec.get("devs")
     if not isinstance(devs, dict):
         devs = rec["devs"] = {}
-    k = _dev_find(devs, hw, alts, fresh)
+    k = _dev_find(devs, hw, alts, fresh, ip=ip)
     if k is not None:
         dv = devs[k]
-        ch = _dev_learn(dv, k, [hw] if fresh else [hw, *alts])
-        if now - int(dv.get("last") or 0) >= HWID_TOUCH_SEC:
+        ch = _dev_learn(dv, k, [hw, *alts])
+        if dv.get("ip") != ip or now - int(dv.get("last") or 0) >= HWID_TOUCH_SEC:
             dv["last"], dv["ip"] = now, ip
+            if ua:
+                dv["ua"] = str(ua)[:80]
             rec["last"], rec["last_ip"] = now, ip
             ch = True
         return True, "", ch
     if not bind:
         return False, "thiet bi chua gan vao key", False
     cap = _max_dev(rec)
+    if len(devs) >= cap and allow_rebind and ip and ip != "unknown":
+        sig = _ua_sig(ua)
+        cands = [(dk, dv) for dk, dv in devs.items() if dv.get("ip") == ip and _ua_sig(dv.get("ua")) == sig]
+        if cands:
+            dk, dv = max(cands, key=lambda kv: int(kv[1].get("last") or 0))
+            rb = [int(t) for t in (dv.get("rb") or []) if now - int(t) < 86400]
+            if len(rb) < 2 or (len(rb) < 5 and now - max(rb) >= 600):
+                rb.append(now)
+                dv["rb"] = rb[-5:]
+                _dev_learn(dv, dk, [hw, *alts])
+                dv["last"], dv["ip"], dv["ua"] = now, ip, str(ua or "")[:80]
+                rec["last"], rec["last_ip"] = now, ip
+                return True, "", True
     if len(devs) >= cap:
         return False, (f"Key đã đủ {cap} thiết bị — thiết bị này chưa được gắn với key (đổi mạng / đổi IP KHÔNG ảnh hưởng, chỉ máy khác mới bị chặn). "
                        f"Nhờ admin reset / gỡ thiết bị cũ hoặc xin key có nhiều thiết bị hơn. Mã thiết bị của bạn: {hw[:8]}…{hw[-4:]}"), False
     dv = devs[hw] = {"first": now, "last": now, "ip": ip, "ua": str(ua or "")[:80]}
-    if not fresh:
-        _dev_learn(dv, hw, alts)
+    _dev_learn(dv, hw, alts)
     rec["last"], rec["last_ip"] = now, ip
     return True, "", True
 
@@ -7739,7 +7788,7 @@ _shared_cache = {"t": 0.0, "s": None}
 
 
 def _shared_games(bd=None):
-    """Các game đang tích "DÙNG KEY CHUNG" (panel -> Bot Tele): key ALL-… mở được đúng các game này (Auto cược KHÔNG BAO GIỜ chung).
+    """Các game đang tích "DÙNG KEY CHUNG" (panel -> Bot Tele): key TOOLS-… mở được đúng các game này (Auto cược KHÔNG BAO GIỜ chung).
     Chưa cài thì mặc định theo SUNVIW_KEY_UNIFIED. Không truyền bd -> đọc cấu hình bot, cache 2 giây (gọi trong mọi lần kiểm tra key)."""
     use_cache = bd is None
     if use_cache and _shared_cache["s"] is not None and time.monotonic() - _shared_cache["t"] < 2.0:
@@ -7753,7 +7802,7 @@ def _shared_games(bd=None):
 
 
 def _resolve_key_game(game, bd=None):
-    """Game admin / bot chọn -> game THẬT của key được cấp: autolc -> "autolc" (key riêng) · game đang dùng key chung -> "all" (đầu ALL-) ·
+    """Game admin / bot chọn -> game THẬT của key được cấp: autolc -> "autolc" (key riêng) · game đang dùng key chung -> "all" (đầu TOOLS-) ·
     game đã bỏ tích dùng key chung -> chính game đó (đầu SUN- / HIT- / LC79-…) · "all" -> "all" nhưng chỉ khi có ít nhất 1 game dùng key chung. Không hợp lệ -> None."""
     g = str(game or "").strip().lower()
     g = "lc79" if g == "tele68" else g
@@ -7785,7 +7834,7 @@ def _game_ok(kg, game):
     """Key thuộc game `kg` có được dùng cho `game` không (game None = endpoint không gắn game cụ thể -> mọi key hợp lệ)."""
     if kg == "autolc" or game == "autolc":                # key AUTO CƯỢC LC chỉ dùng cho /tool/autocuoc; key "mọi game" (all) KHÔNG vào được auto cược
         return kg == game
-    if kg == "all":                                       # key CHUNG (ALL-…): chỉ các game đang tích "dùng key chung" (panel -> Bot Tele); bỏ tích game nào là game đó phải dùng key riêng
+    if kg == "all":                                       # key CHUNG (TOOLS-…): chỉ các game đang tích "dùng key chung" (panel -> Bot Tele); bỏ tích game nào là game đó phải dùng key riêng
         if game is None:
             return True
         if not KEY_ALL_FULL and game in ("betvip", "max789"):    # SUNVIW_KEY_ALL_FULL=0: key chung lại KHÔNG mở BetVip · Max789
@@ -8123,7 +8172,7 @@ def _share_exceeded(k, rec, ip, now):
     return SHARE_GUARD != "log"
 
 
-def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, bind=True):
+def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, bind=True, allow_rebind=False):
     """(record, lỗi, đã_tồn_tại, game_của_key). Chỉ key loại 'user' còn hạn VÀ đúng game (nếu `game` được truyền) mới qua; sai game -> lỗi bắt đầu bằng WRONG_GAME_MSG, KHÔNG gắn thiết bị. Có HWID -> kiểm tra / gắn thiết bị (đủ chỗ mới gắn thêm) và ghi "lần dùng gần nhất";
     không có HWID mà HWID_REQUIRED bật -> từ chối. `ip` chỉ để ghi lại, không dùng để chặn."""
     k = _norm_key(k)
@@ -8139,12 +8188,13 @@ def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, b
         if _is_expired(r, now):
             return None, "key da het han", True, kg
         if not _game_ok(kg, game):
-            return None, (f"{WRONG_GAME_MSG} {KEY_GAME_LABEL.get(kg, kg)} — không dùng được cho game {KEY_GAME_LABEL.get(game, game)}. "
-                          f"Hãy dùng key {KEY_GAME_LABEL.get(game, game)} (hoặc xin admin tạo key {KEY_GAME_LABEL.get(game, game)})."), True, kg
+            target_lbl = KEY_GAME_LABEL.get(game, game) if game else "tool dự đoán"
+            return None, (f"{WRONG_GAME_MSG} {KEY_GAME_LABEL.get(kg, kg)} — không dùng được cho {('game ' + target_lbl) if game else target_lbl}. "
+                          f"Hãy dùng key {('game ' + target_lbl) if game else 'TOOLS- hoặc key theo game'}."), True, kg
         if not bind:                                     # bind=False: KHÔNG gắn / giới hạn thiết bị (auto cược LC chỉ vào nhánh này khi đặt SUNVIW_AB_BIND_DEVICE=0)
             ch = False
         elif hw:
-            ok, err, ch = _dev_use(r, hw, ip, ua, now, alts, fresh)
+            ok, err, ch = _dev_use(r, hw, ip, ua, now, alts, fresh, allow_rebind=allow_rebind)
             if not ok:
                 return None, err, True, kg
         elif HWID_REQUIRED:
@@ -10347,7 +10397,7 @@ def api_key_check():
     gm = str(b.get("game") or request.args.get("game") or "").strip().lower()    # (tuỳ chọn) kiểm tra key có đúng game này không
     gm = "lc79" if gm == "tele68" else gm
     gm = gm if gm in KEY_GAMES else None
-    rec, err, exists, kg = _check_user_key(k, hw, ip, request.headers.get("User-Agent", ""), alts, hfresh, gm)
+    rec, err, exists, kg = _check_user_key(k, hw, ip, request.headers.get("User-Agent", ""), alts, hfresh, gm, allow_rebind=True)
     if not rec:
         if not exists:
             _rl_fail(ip)
@@ -10355,8 +10405,9 @@ def api_key_check():
             return _json({"ok": False, "sai_game": True, "game_can": kg, "loi": err}, 403)
         return _json({"ok": False, "dev_locked": err.startswith("Key đã đủ"), "loi": err}, 401)
     _rl_reset(ip)
+    games_ok = [g for g in BOT_TOOL_GAMES if _game_ok(kg, g)]
     return _json({"ok": True, "het_han": rec["exp"], "con_lai_giay": _left_sec(rec, time.time()), "kich_hoat": rec.get("act") or None,
-                  "game": kg, "game_ten": KEY_GAME_LABEL.get(kg, "Mọi game"),
+                  "game": kg, "game_ten": KEY_GAME_LABEL.get(kg, "Mọi game"), "games_ok": games_ok,
                   "so_dev": len(rec.get("devs") or {}), "max_dev": _max_dev(rec)})
 
 
@@ -10804,7 +10855,7 @@ def api_admin_keys():
     rows.sort(key=lambda x: -(x["tao_luc"] or 0))
     return _json({"ok": True, "role": s["r"], "name": s["n"], "ngay": list(KEY_DAYS), "so_tb": list(KEY_DEV_OPTIONS),
                   "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in (("all",) + KEY_GAMES)], "unified": KEY_UNIFIED, "keys": rows,
-                  "tao_game": (["all"] if _shared_games() else []) + [g for g in BOT_TOOL_GAMES if g not in _shared_games()] + ["autolc"],     # các loại key tạo được: key chung ALL- · key riêng game đã bỏ tích · AUTO-
+                  "tao_game": (["all"] if _shared_games() else []) + [g for g in BOT_TOOL_GAMES if g not in _shared_games()] + ["autolc"],     # các loại key tạo được: key chung TOOLS- · key riêng game đã bỏ tích · AUTO-
                   "chia_se": [g for g in BOT_TOOL_GAMES if g in _shared_games()],
                   "my_perms": list(s.get("perms") or []), "perm_catalog": [{"id": p[0], "ten": p[1], "noi": p[2], "mac_dinh": p[3]} for p in PERM_CATALOG]})
 
@@ -10836,7 +10887,7 @@ def api_admin_keys_create():
     game = str(b.get("game") or "").strip().lower()
     game = "lc79" if game == "tele68" else game
     if kind == "user":
-        game = _resolve_key_game(game) or ""             # game dùng key chung -> ALL-… · game bỏ tích -> key riêng (SUN-/HIT-/LC79-…) · autolc -> AUTO-…
+        game = _resolve_key_game(game) or ""             # game dùng key chung -> TOOLS-… · game bỏ tích -> key riêng (SUN-/HIT-/LC79-…) · autolc -> AUTO-…
         if not game:
             return _json({"ok": False, "loi": "chua chon game cho key (hoac chua co game nao dung key chung)"}, 400)
     try:
@@ -11031,7 +11082,7 @@ BOT_ENABLED = len(BOT_SECRET) >= 24
 BOT_CFG_PATH = os.environ.get("SUNVIW_BOT_PATH", _data_path("sunviw_bot.json"))
 BOT_SKEW = max(10, _env_num("SUNVIW_BOT_SKEW", 90, int))
 BOT_IPS = frozenset(x for x in (_ip_parse(v) for v in os.environ.get("SUNVIW_BOT_IPS", "").replace(";", ",").split(",")) if x)
-BOT_GAMES = ("all",) + tuple(g for g in KEY_GAMES if g != "autolc") + ("autolc",)      # mọi thẻ cấu hình ở panel (Bot Tele): "Mọi game" (key chung ALL-) + từng game trong tool + Auto cược; mục nào bán được ở bot do công tắc "Dùng key chung" quyết định (xem _bot_games_view)
+BOT_GAMES = ("all",) + tuple(g for g in KEY_GAMES if g != "autolc") + ("autolc",)      # mọi thẻ cấu hình ở panel (Bot Tele): "Mọi game" (key chung TOOLS-) + từng game trong tool + Auto cược; mục nào bán được ở bot do công tắc "Dùng key chung" quyết định (xem _bot_games_view)
 BOT_GIFT_HOURS_MAX = max(1, _env_num("SUNVIW_BOT_GIFT_HOURS_MAX", 720, int))   # gifcode tặng key theo GIỜ: tối đa N giờ / key (mặc định 720 = 30 ngày)
 BOT_RESET_MAX = max(0, _env_num("SUNVIW_BOT_RESET_MAX", 3, int))               # khách tự reset thiết bị trong bot: tối đa N lần / key (0 = không giới hạn)
 BOT_RESET_COOLDOWN = max(0, _env_num("SUNVIW_BOT_RESET_COOLDOWN", 6 * 3600, int))   # giãn cách giữa 2 lần reset của cùng 1 key (giây)
@@ -11509,7 +11560,7 @@ def _bot_op_buy(b):
     raw = str(b.get("game") or "").lower()
     raw = "lc79" if raw == "tele68" else raw
     bd = _bcfg_load()
-    game = _resolve_key_game(raw, bd) or ""            # game đang dùng key chung -> cấp key ALL-… · game đã bỏ tích -> key riêng của game đó · autolc luôn riêng
+    game = _resolve_key_game(raw, bd) or ""            # game đang dùng key chung -> cấp key TOOLS-… · game đã bỏ tích -> key riêng của game đó · autolc luôn riêng
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", ref):
         return {"ok": False, "code": "bad_ref"}
     if game not in BOT_GAMES:
@@ -12430,7 +12481,7 @@ async function login(){
   if(busy)return;const k=$('#k').value.trim();if(!k)return res('bad','Chưa nhập key','Dán key vào ô rồi bấm Vào.');
   busy=true;const b=$('#go');b.disabled=true;const body={key:k};if(need)body.username=$('#un').value.trim();if(needTg)body.tg=$('#tg').value.trim();
   const j=await api('/api/admin/login',body);busy=false;b.disabled=false;
-  if(j.ok){res('good',j.role==='main'?'Admin chính':'Admin phụ · '+j.name,j.role==='sub'?'Thiết bị gắn key: '+j.dev+'/'+j.max_dev:'');await sleep(400);S={token:j.token,sk:j.sk,role:j.role,name:j.name,perms:j.perms||[]};sessionStorage.setItem('as',JSON.stringify(S));return boot()}
+  if(j.ok){if(typeof _hwConfirm==='function')_hwConfirm();res('good',j.role==='main'?'Admin chính':'Admin phụ · '+j.name,j.role==='sub'?'Thiết bị gắn key: '+j.dev+'/'+j.max_dev:'');await sleep(400);S={token:j.token,sk:j.sk,role:j.role,name:j.name,perms:j.perms||[]};sessionStorage.setItem('as',JSON.stringify(S));return boot()}
   if(j.need_username||j.need_tg){need=!!j.need_username;needTg=!!j.need_tg;$('#un').hidden=!need;$('#tg').hidden=!needTg;(need?$('#un'):$('#tg')).focus();return res('warn',need?'Key admin phụ mới':'Cần Chat ID Telegram',j.loi)}
   if(j.dev_locked)return res('bad','Key đã đủ số thiết bị',j.loi);
   res(j.kind==='user'?'warn':'bad',{user:'Đây là key người dùng',none:'Không tìm thấy key',locked:'Tạm khóa do nhập sai nhiều lần'}[j.kind]||'Không vào được',j.loi||'')}
@@ -12479,7 +12530,7 @@ function vOv(){const live=KEYS.filter(r=>stt(r)[0]!=='ex').length,soon=KEYS.filt
  ${can('revenue')&&RV?`<div class="cd"><h2>Doanh thu bot Tele</h2><div class="gd" style="margin:0">${[['ngay','Hôm nay'],['tuan','Tuần này'],['thang','30 ngày']].map(([k,t])=>`<div class="st"><b style="font-size:21px">${vnd(RV.doanh_thu[k].tong)}</b><span>${t} · ${RV.doanh_thu[k].so_key} key</span></div>`).join('')}</div></div>`:''}`}
 function vMk(){const m=isM(),pb=(id,arr,cur,lab)=>`<div class="pl" id="${id}">${arr.map(v=>`<button data-c="${id}" data-v="${esc(v)}" class="${v==cur?'on':''}">${esc(lab(v))}</button>`).join('')}</div>`;
  return `<div class="cd"><h2>Tạo key mới</h2>${m?`<div class="lb">Loại key</div>${pb('type',['user','sub'],CF.type,v=>v==='user'?'Key người dùng':'Key admin phụ')}`:''}
- ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” (đầu <b>ALL-</b>) dùng chung ${CS.length?CS.map(x=>esc(GL[x]||x)).join(' · '):'(chưa game nào tích “Dùng key chung”)'} · Auto cược LC là key riêng (đầu <b>AUTO-</b>)${CG.some(x=>x!=='all'&&x!=='autolc')?' · game đã bỏ tích dùng key chung có key riêng (đầu tên game)':''}</span></div>${pb('game',CG,CF.game,v=>v==='all'?'Mọi game':(GL[v]||v))}`:''}
+ ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” (đầu <b>TOOLS-</b>) dùng chung ${CS.length?CS.map(x=>esc(GL[x]||x)).join(' · '):'(chưa game nào tích “Dùng key chung”)'} · Auto cược LC là key riêng (đầu <b>AUTO-</b>)${CG.some(x=>x!=='all'&&x!=='autolc')?' · game đã bỏ tích dùng key chung có key riêng (đầu tên game)':''}</span></div>${pb('game',CG,CF.game,v=>v==='all'?'Mọi game':(GL[v]||v))}`:''}
  <div class="lb">Thời hạn <span class="mu s">— tính từ lần dùng đầu tiên</span></div>${pb('days',DAYS,CF.days,v=>DL[v]||v+' ngày')}
  <div class="lb">Tặng thêm thời gian <span class="mu s">— cộng vào hạn khi key được kích hoạt</span></div><div class="tb" style="margin:0"><input class="in" id="cba" type="number" min="0" max="99999" value="${CF.ba}" style="width:110px"><select class="in" id="cbu">${Object.keys(UL).map(u=>`<option value="${u}"${CF.bu===u?' selected':''}>${UL[u]}</option>`).join('')}</select><span class="s mu" id="cbp" style="align-self:center">${CF.ba>0?'= '+norm(CF.ba*UN[CF.bu]):'Không tặng thêm'}</span></div>
  <div class="lb">Số thiết bị tối đa</div>${pb('dev',DEVO,CF.dev,v=>v+' máy')}
@@ -12739,16 +12790,16 @@ const IW='width:100%;margin-top:3px';
 function btField(f,label,ph){const x=BT.cfg[f];if(!x)return'';const v=x.v==null?'':(Array.isArray(x.v)?x.v.join(', '):x.v);return `<label class="s" style="display:block"><span class="mu">${label}${x.lock?' 🔒 chỉ admin chính':''}</span><input class="in" style="${IW}" data-bf="${f}" value="${esc(v)}" placeholder="${esc(ph||'')}"${x.lock?' disabled':''}></label>`}
 function btBool(f,label){const x=BT.cfg[f];if(!x)return'';return `<label class="s" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-bf="${f}"${x.v?' checked':''}${x.lock?' disabled':''}> ${label}${x.lock?' 🔒':''}</label>`}
 function btGame(g){const tool=g.kind==='tool',sh=tool&&g.shared,all=g.kind==='all';
- const why=sh?'Dùng key chung (ALL-)':g.online?'Đang bán':!g.sell?'Đã tắt bán':g.off_tables.length?'OFF: '+g.off_tables.join(', '):'Chưa có gói nào',cls=(sh||g.online)?'ok':'ex';
+ const why=sh?'Dùng key chung (TOOLS-)':g.online?'Đang bán':!g.sell?'Đã tắt bán':g.off_tables.length?'OFF: '+g.off_tables.join(', '):'Chưa có gói nào',cls=(sh||g.online)?'ok':'ex';
  const SG=BT.games.filter(x=>x.kind==='tool'&&x.shared).map(x=>x.name||x.dname||x.label),
   offs='Chỉ cần <b>1 bàn OFF</b> là game tự biến mất khỏi mục Mua Key của bot, bật lại là hiện lại.',
-  hint=all?`Key chung <b>ALL-…</b> mở được: ${SG.length?'<b>'+SG.map(esc).join(' · ')+'</b>':'<b>(chưa có game nào tích “Dùng key chung”)</b>'}. Auto cược không dùng key chung. Giá bán key chung đặt ở thẻ này; bàn OFF không làm ẩn mục này.`
-  :sh?`Đang <b>dùng key chung</b>: key mua / tạo cho game này mang đầu <b>ALL-…</b>, dùng chung với các game cũng tích; giá bán theo thẻ “Mọi game”. Tên + link bên dưới vẫn dùng cho Feedback và Game Đã Mua Key. Bỏ tích để thành key riêng <b>${esc(g.prefix_own)}-…</b>.`
+  hint=all?`Key chung <b>TOOLS-…</b> mở được: ${SG.length?'<b>'+SG.map(esc).join(' · ')+'</b>':'<b>(chưa có game nào tích “Dùng key chung”)</b>'}. Auto cược không dùng key chung. Giá bán key chung đặt ở thẻ này; bàn OFF không làm ẩn mục này.`
+  :sh?`Đang <b>dùng key chung</b>: key mua / tạo cho game này mang đầu <b>TOOLS-…</b>, dùng chung với các game cũng tích; giá bán theo thẻ “Mọi game”. Tên + link bên dưới vẫn dùng cho Feedback và Game Đã Mua Key. Bỏ tích để thành key riêng <b>${esc(g.prefix_own)}-…</b>.`
   :tool?`Key riêng <b>${esc(g.prefix)}-…</b> chỉ mở đúng game này. Trạng thái do các bàn quyết định: ${g.tables.map(esc).join(' · ')}. ${offs}`
   :`Key riêng <b>${esc(g.prefix)}-…</b> chỉ dùng cho tool auto cược (key chung không vào được). Trạng thái do các bàn quyết định: ${g.tables.map(esc).join(' · ')}. ${offs}`;
  return `<div class="cd" data-g="${esc(g.code)}"><div class="hd"><h2><span class="bd g g-${esc(g.code)}" style="height:28px;padding:0 12px;font-size:14px">${esc(g.label)}</span></h2><span class="bd ${cls}">${esc(why)}</span></div>
   <div class="s mu" style="margin-bottom:8px;line-height:1.6">${hint}</div>
-  ${tool?`<label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-bg="shared"${g.shared?' checked':''}> <b>Dùng key chung</b> <span class="mu">(key mua / tạo mang đầu ALL-…; bỏ tích = key riêng ${esc(g.prefix_own)}-…)</span></label>`:''}
+  ${tool?`<label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-bg="shared"${g.shared?' checked':''}> <b>Dùng key chung</b> <span class="mu">(key mua / tạo mang đầu TOOLS-…; bỏ tích = key riêng ${esc(g.prefix_own)}-…)</span></label>`:''}
   <label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-bg="sell"${g.sell?' checked':''}> Bán ${all?'key chung':'game này'} trên bot</label>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px"><label class="s"><span class="mu">Tên hiển thị trong bot</span><input class="in" style="${IW}" data-bg="name" maxlength="30" value="${esc(g.name)}" placeholder="${esc(g.dname)}"></label>
   <label class="s"><span class="mu">Link game (hiện sau khi mua key + dưới feedback)</span><input class="in" style="${IW}" data-bg="url" maxlength="300" value="${esc(g.url)}" placeholder="https://..."></label></div>
@@ -15818,11 +15869,11 @@ def tool_autocuoc_env():
     except Exception:  # noqa: BLE001
         abort(404)
     alts = []
-    for x in (h.get("alt") if isinstance(h.get("alt"), list) else [])[:6]:
+    for x in (h.get("alt") if isinstance(h.get("alt"), list) else [])[:16]:
         n = _norm_hwid(x)
         if n and n != _norm_hwid(h.get("hw")) and n not in alts:
             alts.append(n)
-    flask_g.ab_env = {"k": nk, "hw": _norm_hwid(h.get("hw")), "alts": tuple(alts[:4]), "fresh": bool(h.get("fresh")), "b": body}
+    flask_g.ab_env = {"k": nk, "hw": _norm_hwid(h.get("hw")), "alts": tuple(alts[:10]), "fresh": bool(h.get("fresh")), "b": body}
     fn = _AB_OPS.get(op)
     if fn is None:
         status, payload = 404, {"ok": False, "loi": "not found"}
