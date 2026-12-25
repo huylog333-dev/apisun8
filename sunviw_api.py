@@ -927,62 +927,38 @@ BV_REFERER = (os.environ.get("BV_REFERER") or "").strip()
 BV_MD5_PATH = os.environ.get("BV_MD5_PATH") or _data_path("bv_md5.json")
 BV_HU_PATH = os.environ.get("BV_HU_PATH") or _data_path("bv_hu.json")
 
-# ─ BÀN 1: BETVIP MD5 — config RIÊNG, chỉnh ở đây (đang là bản sao config LC MD5) ─
+# ─ BÀN 1: BETVIP MD5 — bộ 11 logic + AF/WR tối ưu riêng theo backtest BetVip ─
 BV_MD5_CFG = TableCfg("betvipmd5", _hit_env("BVMD5_", {
-    "ENABLED": True,
-    "GID": "bv_md5",
-    "POLL_SEC": 3.0,
-    "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 0,   # 0 = dung toan bo lich su ban nay
-    "LOGICSET": "betvipmd5",
-    "TIE_LOGIC": "EXP3RULES",
-    "CONSEC_CHECK": True,
-    # WR co trong so - TRONG SO DEU: ca 11 logic phieu NGANG NHAU (dong thuan thuan)
-    "WR_WINDOW": 31, "WR_DECAY": 1.0, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
-    # be final (dung khi AF tat)
+    "ENABLED": True, "GID": "bv_md5", "POLL_SEC": 3.0, "HIST_KEEP": HIST_KEEP,
+    "DATA_WIN": 0, "LOGICSET": "betvipmd5", "TIE_LOGIC": "SPEC", "CONSEC_CHECK": True,
+    # MD5_2: WR plateau 11–21; 16 được chọn trong vùng ổn định
+    "WR_WINDOW": 16, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     "FLIP_FINAL": False,
-    # AF buoc 1 - CHI be khi 1 logic cuc lanh (<=15%) / cuc nong (>=85%) tren 31 van
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
     "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 10, "AF_FLIP_HIGH_MIN": 90, "AF_FLIP_HIGH_MAX": 100,
     "AF_MIN_GAMES": 10,
-    # AF buoc 2 - nhom CAO/THAP
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 6, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
-    # AF buoc 3 - be theo WR che do
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    # AF be final rieng
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
-    # danh gia dung/sai + so van luu
-    "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
+    "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
 
-# ─ BÀN 2: BETVIP HŨ — config RIÊNG, chỉnh ở đây (đang là bản sao config LC Hũ) ─
+# ─ BÀN 2: BETVIP HŨ — bộ 11 logic + AF/WR tối ưu riêng theo backtest BetVip ─
 BV_HU_CFG = TableCfg("betviphu", _hit_env("BVHU_", {
-    "ENABLED": True,
-    "GID": "bv_hu",
-    "POLL_SEC": 3.0,
-    "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 0,   # 0 = dung toan bo lich su ban nay
-    "LOGICSET": "betviphu",
-    "TIE_LOGIC": "LOCALDIFF",
-    "CONSEC_CHECK": True,
-    # WR co trong so - TRONG SO DEU: ca 11 logic phieu NGANG NHAU (dong thuan thuan)
-    "WR_WINDOW": 31, "WR_DECAY": 1.0, "WR_FLOOR": 1.0, "WR_WEIGHT_NEWEST": 1.0, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
-    # be final (dung khi AF tat)
+    "ENABLED": True, "GID": "bv_hu", "POLL_SEC": 3.0, "HIST_KEEP": HIST_KEEP,
+    "DATA_WIN": 350, "LOGICSET": "betviphu", "TIE_LOGIC": "FAST_LAG15", "CONSEC_CHECK": True,
+    # HU_2; SW5 giữ kết quả holdout tốt nhất trong cấu hình đã kiểm tra
+    "WR_WINDOW": 13, "WR_DECAY": 0.70, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.8, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     "FLIP_FINAL": False,
-    # AF buoc 1 - CHI be khi 1 logic cuc lanh (<=15%) / cuc nong (>=85%) tren 31 van
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 10, "AF_FLIP_HIGH_MIN": 90, "AF_FLIP_HIGH_MAX": 100,
-    "AF_MIN_GAMES": 10,
-    # AF buoc 2 - nhom CAO/THAP
-    "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 6, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
-    # AF buoc 3 - be theo WR che do
-    "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    # AF be final rieng
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 25, "AF_FLIP_HIGH_MIN": 75, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 8,
+    "AF_GROUP_FLIPPED_ONLY": False, "AF_GROUP_NEED_MAJORITY": True,
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 6, "AF_MODE_BELOW": 45,
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
-    # danh gia dung/sai + so van luu
-    "EVAL_WINDOW": 500, "PERSIST_KEEP": 300,
+    "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -3962,48 +3938,281 @@ SUN_LOGICS_LCHU = [
 
 
 
-# -- betvipmd5 - SEQ11_BVMD5 - 11 logic chuyen biet cho BETVIP MD5 --
+
+
+# BetVip-specific validated candidate logic implementations (causal; imported from backtest sources).
+
+
+# BetVip-specific validated candidate algorithms.
+def lg_multiscale_osc(S, W=400, lr=0.18, l2=0.06):
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 160:
+        return None
+    py = [0]
+    pa = [0]
+    pt = [0.0]
+    for i, v in enumerate(y):
+        py.append(py[-1] + v)
+        pa.append(pa[-1] + (1 if i > 0 and v != y[i - 1] else 0))
+        pt.append(pt[-1] + t[i])
+
+    def feats(j):
+        s5 = (py[j] - py[j - 5]) / 5.0 - 0.5
+        s10 = (py[j] - py[j - 10]) / 10.0 - 0.5
+        s25 = (py[j] - py[j - 25]) / 25.0 - 0.5
+        s60 = (py[j] - py[j - 60]) / 60.0 - 0.5
+        s150 = (py[j] - py[j - 150]) / 150.0 - 0.5
+        a10 = (pa[j] - pa[j - 10]) / 10.0 - 0.5
+        a35 = (pa[j] - pa[j - 35]) / 35.0 - 0.5
+        last_s = 2.0 * y[j - 1] - 1.0
+        mt5 = ((pt[j] - pt[j - 5]) / 5.0 - 10.5) / 2.5
+        return [
+            1.0,
+            s5 * 2.0,
+            s10 * 2.0,
+            s25 * 3.0,
+            s60 * 4.0,
+            s150 * 5.0,
+            last_s * (-a10 * 2.0),
+            last_s * (-a35 * 3.0),
+            mt5,
+        ]
+
+    d = 9
+    w = [0.0] * d
+    g2 = [1.0] * d
+    for j in range(150, n):
+        x = feats(j)
+        z = max(-20.0, min(20.0, sum(wi * xi for wi, xi in zip(w, x))))
+        p = 1.0 / (1.0 + math.exp(-z))
+        err = p - y[j]
+        for k in range(d):
+            gk = err * x[k] + (l2 * w[k] if k > 0 else 0.0)
+            g2[k] += gk * gk
+            w[k] -= lr * gk / math.sqrt(g2[k])
+    z = sum(wi * xi for wi, xi in zip(w, feats(n)))
+    return _vote_sgn(z, y[-1])
+
+
+# 29. LONGLAG_BAYES: Online Discounted Bayesian Mixture over Lags 1..20 (+ Parity-Echo)
+
+def lg_bandit_multi(S, W=320, eta=0.30, rho=0.97, alpha=0.04):
+    y, t = S["y"][-W:], S["t"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    P = [0]
+    for v in y:
+        P.append(P[-1] + v)
+
+    def rules(j):
+        last = y[j - 1]
+        r = 1
+        while r < 10 and j - 1 - r >= 0 and y[j - 1 - r] == last:
+            r += 1
+        m5 = 1 if (P[j] - P[j - 5]) >= 3 else 0
+        s9 = P[j] - P[j - 9]
+        m9 = 1 if s9 >= 5 else 0
+        m15 = 1 if (P[j] - P[j - 15]) >= 8 else 0
+        return [
+            last, 1 - last,
+            y[j - 2], 1 - y[j - 2],
+            y[j - 5], 1 - y[j - 5],
+            y[j - 6], y[j - 8], y[j - 9], y[j - 13],
+            last if r < 4 else 1 - last,
+            last if r < 5 else 1 - last,
+            1 - m5, m5,
+            m9, 1 - m15,
+        ]
+
+    N = 16
+    sc = [0.0] * N
+    for j in range(max(15, n - 240), n):
+        e = rules(j)
+        yj = y[j]
+        for i in range(N):
+            sc[i] = rho * sc[i] + (1.0 if e[i] == yj else 0.0)
+    mx = max(sc)
+    raw = [math.exp(eta * (v - mx)) for v in sc]
+    sm = sum(raw)
+    w = [(1.0 - alpha) * v / sm + alpha / N for v in raw]
+    e = rules(n)
+    val = sum(w[i] * (2 * e[i] - 1) for i in range(N))
+    return _vote_sgn(val, y[-1])
+
+
+# 38. DICE_CONV2: Exact per-position 2-lag conditional dice convolution (complementing DIEMK!)
+
+def lg_rev5_chop35(S, W=400, lam=0.992):
+    y, t, d = S["y"][-W:], S["t"][-W:], S["d"][-W:]
+    n = len(y)
+    if n < 100:
+        return None
+    py = [0]
+    pa = [0]
+    for i, v in enumerate(y):
+        py.append(py[-1] + v)
+        pa.append(pa[-1] + (1 if i > 0 and v != y[i - 1] else 0))
+
+    # Closed-form online ridge per feature? Even better: AdaGrad logit (1ms!)
+    def feats(j):
+        last_s = 2.0 * y[j - 1] - 1.0
+        s3 = (py[j] - py[j - 3]) / 3.0 - 0.5
+        s5 = (py[j] - py[j - 5]) / 5.0 - 0.5
+        s12 = (py[j] - py[j - 12]) / 12.0 - 0.5
+        s80 = (py[j] - py[j - 80]) / 80.0 - 0.5
+        a12 = (pa[j] - pa[j - 12]) / 12.0 - 0.5
+        a35 = (pa[j] - pa[j - 35]) / 35.0 - 0.5
+        tv = t[j - 1]
+        bnd = 1.0 if tv in (8, 9) else (-1.0 if tv in (11, 12) else 0.0)
+        l5 = 2.0 * y[j - 5] - 1.0
+        a, b, c = d[j - 1]
+        bao = 1.0 if a == b == c else 0.0
+        return [1.0, s3 * 2.0, s5 * 3.0, s12 * 3.0, s80 * 5.0,
+                -last_s * a12 * 3.0, -last_s * a35 * 4.0, bnd, l5 * 0.6, bao]
+
+    D = 10
+    w = [0.0] * D
+    g2 = [1.0] * D
+    for j in range(80, n):
+        x = feats(j)
+        z = max(-20.0, min(20.0, sum(wi * xi for wi, xi in zip(w, x))))
+        p = 1.0 / (1.0 + math.exp(-z))
+        err = p - y[j]
+        for k in range(D):
+            gk = err * x[k] + (0.06 * w[k] if k > 0 else 0.0)
+            g2[k] += gk * gk
+            w[k] -= 0.16 * gk / math.sqrt(g2[k])
+    z = sum(wi * xi for wi, xi in zip(w, feats(n)))
+    return _vote_sgn(z, y[-1])
+
+
+# 37. BANDIT_MULTI: Fast discounted Hedge over 16 lag/streak/balance/anti-lag experts
+
+def lg_dice_conv2(S, W=300, m=8.0):
+    d, y = S["d"][-W:], S["y"][-W:]
+    n = len(d)
+    if n < 50:
+        return None
+    # Group face value into {low(1-3), high(4-6)} conditioned on (last total low/high, same die was high)
+    dists = []
+    for k in range(3):
+        c = [[0] * 7 for _ in range(4)]
+        mg = [0] * 7
+        for j in range(1, n):
+            v = int(d[j][k])
+            if not 1 <= v <= 6:
+                return None
+            ctx = (2 if y[j - 1] else 0) + (1 if int(d[j - 1][k]) >= 4 else 0)
+            c[ctx][v] += 1
+            mg[v] += 1
+        tm = float(sum(mg))
+        mp = [(mg[v] + 1.0) / (tm + 6.0) for v in range(1, 7)]
+        qctx = (2 if y[n - 1] else 0) + (1 if int(d[n - 1][k]) >= 4 else 0)
+        qc = c[qctx]
+        tc = float(sum(qc))
+        dists.append([(qc[v] + m * mp[v - 1]) / (tc + m) for v in range(1, 7)])
+    pt = 0.0
+    for a in range(6):
+        for b in range(6):
+            pab = dists[0][a] * dists[1][b]
+            for c_ in range(6):
+                if a + b + c_ + 3 >= 11:
+                    pt += pab * dists[2][c_]
+    return _vote_sgn(pt - 0.5, y[-1])
+
+def lg_fast_lag15(S, W=500, K=15, ld=0.988, beta=1.5):
+    y = S["y"][-W:]
+    n = len(y)
+    if n < 70:
+        return None
+    n_exp = 2 * K - 1
+    c_dir = [[0.0, 0.0, 0.0, 0.0] for _ in range(K)]
+    c_ech = [[0.0] * 8 for _ in range(K - 1)]
+    loss = [0.0] * n_exp
+    for j in range(K, n):
+        yj = y[j]
+        last2 = y[j - 1] * 4
+        for i in range(K):
+            ctx = y[j - 1 - i] * 2
+            cell = c_dir[i]
+            p = (cell[ctx + 1] + 2.0) / (cell[ctx] + cell[ctx + 1] + 4.0)
+            pp = p if yj == 1 else (1.0 - p)
+            loss[i] = ld * loss[i] - math.log(max(pp, 1e-6))
+            cell[ctx + yj] += 1.0
+        for i in range(1, K):
+            ei = K + i - 1
+            eq = 2 if y[j - 1 - i] == y[j - 1] else 0
+            ctx = last2 + eq
+            cell = c_ech[i - 1]
+            p = (cell[ctx + 1] + 2.0) / (cell[ctx] + cell[ctx + 1] + 4.0)
+            pp = p if yj == 1 else (1.0 - p)
+            loss[ei] = ld * loss[ei] - math.log(max(pp, 1e-6))
+            cell[ctx + yj] += 1.0
+    lo = min(loss)
+    wts = [math.exp(-beta * (v - lo)) for v in loss]
+    sw = sum(wts)
+    last2 = y[n - 1] * 4
+    ps = 0.0
+    for i in range(K):
+        ctx = y[n - 1 - i] * 2
+        cell = c_dir[i]
+        p = (cell[ctx + 1] + 2.0) / (cell[ctx] + cell[ctx + 1] + 4.0)
+        ps += (wts[i] / sw) * p
+    for i in range(1, K):
+        ei = K + i - 1
+        eq = 2 if y[n - 1 - i] == y[n - 1] else 0
+        ctx = last2 + eq
+        cell = c_ech[i - 1]
+        p = (cell[ctx + 1] + 2.0) / (cell[ctx] + cell[ctx + 1] + 4.0)
+        ps += (wts[ei] / sw) * p
+    return _vote_sgn(ps - 0.5, y[-1])
+
+
+# 36. REV5_CHOP35: Adaptive Ridge over multi-horizon reversion (3, 5, 80) + 35-game chop regime + 10/11 boundary
+
+# -- betvipmd5 - SEQ11_BVMD5 - MD5_2 candidate set --
 LOGIC_WIN_DEFAULT_BVMD5 = (
-    ("EXP3RULES", 250), ("KALMAN2", 300), ("HEDGE", 300), ("LOCALDIFF", 400), ("PAIRRHYTHM", 450),
-    ("DIRMC", 350), ("CHOPSTEP", 400), ("REGIMEADAPT", 350), ("MEANREVBAL", 400), ("KLMARKOV", 400),
-    ("RUNDYN", 400)
+    ("MULTISCALE_OSC", 350), ("BANDIT_MULTI", 350), ("RUNCTX", 350), ("REV5_CHOP35", 400),
+    ("REGIME", 250), ("FSHARE", 300), ("DIEMK", 200), ("SPEC", 400), ("MEANREVBAL", 400),
+    ("PPM", 350), ("BLKHAZ", 400),
 )
-# -- betviphu - SEQ11_BVHU - 11 logic chuyen biet cho BETVIP HU --
+# -- betviphu - SEQ11_BVHU - HU_2 candidate set --
 LOGIC_WIN_DEFAULT_BVHU = (
-    ("DICEGAP", 350), ("EWMALOGIT", 350), ("PAIRRHYTHM", 450), ("HYBRID_AR", 400), ("RLS", 400),
-    ("LOCALDIFF", 400), ("REGIMEADAPT", 350), ("FAST_AFM", 400), ("NBAYES", 400), ("KLMARKOV", 400),
-    ("TRANSBOUND", 400)
+    ("REGIMEADAPT", 350), ("KLMARKOV", 400), ("RLS", 400), ("SPEC", 400), ("DICEKINETIC", 350),
+    ("PAIRRHYTHM", 450), ("EXP3RULES", 250), ("BANDIT_MULTI", 350), ("DICE_CONV2", 350),
+    ("ENTROPYGATE", 400), ("FAST_LAG15", 300),
 )
 LOGIC_WIN_BVMD5 = {_nm: max(40, _env_num("BVMD5_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_BVMD5}
 LOGIC_WIN_BVHU = {_nm: max(40, _env_num("BVHU_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_BVHU}
 
 SUN_LOGICS_BVMD5 = [
-    ("EXP3RULES", lambda S: lg_exp3rules(S)),
-    ("KALMAN2", lambda S: lg_kalman2(S)),
-    ("HEDGE", lambda S: lg_hedge(S)),
-    ("LOCALDIFF", lambda S: lg_localdiff(S)),
-    ("PAIRRHYTHM", lambda S: lg_pairrhythm(S)),
-    ("DIRMC", lambda S: lg_dirmc(S)),
-    ("CHOPSTEP", lambda S: lg_chopstep(S)),
-    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
-    ("MEANREVBAL", lambda S: lg_meanrevbal(S)),
-    ("KLMARKOV", lambda S: lg_klmarkov(S)),
-    ("RUNDYN", lambda S: lg_rundyn(S)),
+    ("MULTISCALE_OSC", lambda S: lg_multiscale_osc(S)),
+    ("BANDIT_MULTI", lambda S: lg_bandit_multi(S)),
+    ("RUNCTX", lambda S: lg_runctx(S)),
+    ("REV5_CHOP35", lambda S: lg_rev5_chop35(S)),
+    ("REGIME", lambda S: lg_regime(S)),
+    ("FSHARE", lambda S: lg_fshare(S)),
+    ("DIEMK", lambda S: lg_diemk(S)),
+    ("SPEC", lambda S: lg_spec(S)),
+    ("MEANREVBAL", lambda S: lg_meanrev_bal(S)),
+    ("PPM", lambda S: lg_ppm(S)),
+    ("BLKHAZ", lambda S: lg_blkhaz(S)),
 ]
 SUN_LOGICS_BVHU = [
-    ("DICEGAP", lambda S: lg_dicegap(S)),
-    ("EWMALOGIT", lambda S: lg_ewmalogit(S)),
-    ("PAIRRHYTHM", lambda S: lg_pairrhythm(S)),
-    ("HYBRID_AR", lambda S: lg_hybrid_ar(S)),
-    ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
-    ("LOCALDIFF", lambda S: lg_localdiff(S)),
     ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
-    ("FAST_AFM", lambda S: lg_fast_afm(S)),
-    ("NBAYES", lambda S: lg_nbayes(S)),
     ("KLMARKOV", lambda S: lg_klmarkov(S)),
-    ("TRANSBOUND", lambda S: lg_transbound(S)),
+    ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
+    ("SPEC", lambda S: lg_spec(S)),
+    ("DICEKINETIC", lambda S: lg_dicekinetic(S)),
+    ("PAIRRHYTHM", lambda S: lg_pairrhythm(S)),
+    ("EXP3RULES", lambda S: lg_exp3rules(S)),
+    ("BANDIT_MULTI", lambda S: lg_bandit_multi(S)),
+    ("DICE_CONV2", lambda S: lg_dice_conv2(S)),
+    ("ENTROPYGATE", lambda S: lg_entropygate(S)),
+    ("FAST_LAG15", lambda S: lg_fast_lag15(S)),
 ]
-
 
 class _LogicSet:
     """1 bộ logic: tên · hàm · cửa sổ riêng từng logic · dấu vân tay (sig) để bỏ ván đã chấm của bộ khác · logic phá hoà mặc định."""
