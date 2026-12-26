@@ -824,7 +824,7 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR 9 ván của chế độ < 45%, tối thiểu 6 ván -> đảo final)
     "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 7, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 40,
-    "AF_MODE_FLIP_ALL": True, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC): hiện AF_MODE_FLIP=True = bẻ MỌI chế độ. Muốn vd chỉ ALL bẻ còn CAO/THẤP theo: đặt AF_MODE_FLIP=False, ALL=True, CAO=False, THAP=False
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": True,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC): hiện AF_MODE_FLIP=True = bẻ MỌI chế độ. Muốn vd chỉ ALL bẻ còn CAO/THẤP theo: đặt AF_MODE_FLIP=False, ALL=True, CAO=False, THAP=False
     # AF: bẻ final riêng — THEO FINAL cả ALL (54.4%), CAO (60.6%) và THẤP (60.4%)
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
