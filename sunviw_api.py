@@ -12,6 +12,9 @@ SUNVIW - API JSON.  Dự đoán dựa trên CHUỖI TÀI/XỈU + XÚC XẮC + T�
   4) IMPORT / XUẤT DATA TỪNG GAME: panel /api/html -> "Công cụ" -> "Import data…" (CHỌN GAME nhận data) · hoặc dòng lệnh --import-data GAME FILE [--import-mode merge|replace] · --export-data GAME FILE · --list-data. Mỗi game 1 file data riêng; sau import
      tool vẫn CỘNG DỒN phiên mới lên trên (vd. import 200 ván -> ván mới thành 201, 202…). Xem khối "IMPORT / EXPORT DATA THEO TỪNG GAME".
   5) 1 KEY DÙNG CHUNG CÁC GAME: key "Mọi game" (TOOLS-XXXX-…) dùng được Sun · Hit · LC79 · BetVip · Max789, không còn key tách riêng từng game. AUTO CƯỢC vẫn là KEY RIÊNG (AUTO-…): key chung không vào được auto cược. Key cũ theo từng game giữ nguyên hạn chế (SUNVIW_KEY_UNIFY_OLD=1 để gộp vào key chung).
+  6) BẺ CHẾ ĐỘ (bước 3 của AF) TÁCH RIÊNG TỪNG CHẾ ĐỘ ALL · CAO · THẤP — cho SUN và MỌI bàn (khối config của từng bàn: AF_MODE_FLIP_ALL / AF_MODE_FLIP_CAO / AF_MODE_FLIP_THAP):
+       chế độ nào BẬT thì khi tool đang ở chế độ đó và WR chế độ < AF_MODE_BELOW sẽ ĐẢO final · chế độ nào TẮT thì THEO bình thường (không bẻ). Vd muốn ALL có bẻ chế độ nhưng CAO / THẤP thì theo: ALL=True · CAO=False · THẤP=False (AF_MODE_FLIP=False).
+       AF_MODE_FLIP (công tắc CŨ) giữ nguyên nghĩa = bẻ MỌI chế độ; 4 công tắc là phép HOẶC (y như AF_FLIP_FINAL) nên config cũ chạy y hệt, không phải sửa gì.
 
 ══ MÔ TẢ BỘ 13 LOGIC GỐC (SEQ13v6) — vẫn là bộ của AUTO CƯỢC; bộ SEQ11v7 giữ 6 logic KNNH · SPARSE · BLKHAZ · AFM · CTW · CMIXL từ đây ══
 
@@ -28,6 +31,10 @@ Chạy:
     python sunviw_api.py --af-flip-thap       # CHỈ bẻ final của AF khi chế độ THẤP (CAO + ALL giữ nguyên; --af-no-flip-thap = tắt; hoặc SUNVIW_AF_FLIP_THAP=1|0, hoặc sửa AF_FLIP_FINAL_THAP_DEFAULT)
                                               #   ⇒ TÁCH RIÊNG: vd theo final CAO nhưng bẻ final THẤP  =  --af-flip-thap (không bật --af-flip-cao). --af-flip-ct = bật CẢ CAO + THẤP (giữ như cũ)
     python sunviw_api.py --af-flip-all        # CHỈ bẻ final của AF khi chế độ ALL (CAO/THẤP giữ nguyên; --af-no-flip-all = tắt; hoặc SUNVIW_AF_FLIP_ALL=1|0, hoặc sửa AF_FLIP_FINAL_ALL_DEFAULT)
+    python sunviw_api.py --af-mode-flip-all   # BẺ CHẾ ĐỘ (bước 3) CHỈ khi chế độ ALL (CAO / THẤP THEO bình thường, không bẻ; --af-no-mode-flip-all = tắt; hoặc SUNVIW_AF_MODE_FLIP_ALL=1|0, hoặc sửa AF_MODE_FLIP_ALL_DEFAULT)
+    python sunviw_api.py --af-mode-flip-cao   # BẺ CHẾ ĐỘ CHỈ khi chế độ CAO  (--af-no-mode-flip-cao = tắt · SUNVIW_AF_MODE_FLIP_CAO=1|0 · AF_MODE_FLIP_CAO_DEFAULT)
+    python sunviw_api.py --af-mode-flip-thap  # BẺ CHẾ ĐỘ CHỈ khi chế độ THẤP (--af-no-mode-flip-thap = tắt · SUNVIW_AF_MODE_FLIP_THAP=1|0 · AF_MODE_FLIP_THAP_DEFAULT)
+                                              #   ⇒ vd ALL có bẻ chế độ, CAO / THẤP theo:  --af-mode-flip-all  (không bật --af-mode-flip-cao / -thap). --af-mode-flip = bẻ CẢ 3 chế độ (giữ như cũ)
 
 Endpoint:
     GET /api/predictsun          -> [SUN] JSON dự đoán (đọc từ cache, trả về ngay). /api/predict = tên cũ, giữ để tool cũ không hỏng
@@ -132,6 +139,8 @@ JSON /api/predict:
     Bước 3 (bẻ chế độ): WR của CHẾ ĐỘ đang chạy trong AF_MODE_WINDOW (7) ván gần nhất của chế độ đó < AF_MODE_BELOW (45%) -> ĐẢO final (không theo đa số nữa);
                         từ 45% trở lên -> theo bình thường. Đang bẻ THẤP mà ván sau lên CAO thì xét lại WR của CAO. Chưa đủ AF_MODE_MIN ván của chế độ đó -> không bẻ.
                         ⛔ BƯỚC 3 ĐANG TẮT MẶC ĐỊNH (AF_MODE_FLIP_DEFAULT = False · env SUNVIW_AF_MODE_FLIP=1 / cờ --af-mode-flip để bật lại): final = kết quả sau bước 2, không đảo theo WR chế độ.
+                        ⚙ BẺ CHẾ ĐỘ THEO TỪNG CHẾ ĐỘ: AF_MODE_FLIP_ALL / AF_MODE_FLIP_CAO / AF_MODE_FLIP_THAP — chế độ nào bật thì CHỈ chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW; chế độ không bật THEO bình thường (WR chế độ vẫn đo, nhưng không đảo final).
+                        Vd ALL=True · CAO=False · THẤP=False: ván nào tool ở chế độ ALL mà WR ALL < 45% thì đảo final; ván ở CAO / THẤP giữ final của nhóm. AF_MODE_FLIP=True = bẻ cả 3 (phép HOẶC với 3 công tắc riêng).
     Dữ liệu 2 chế độ: MỖI ván đã chấm lưu sẵn vote của nhóm CAO (hv) và của nhóm THẤP (lv) — cả khi tool đang chạy chế độ kia — nên WR 7 ván của cả 2 chế độ luôn có sẵn. (Bước 3 còn đo RIÊNG chế độ ALL: mỗi ván lưu thêm av = đa số tất cả logic sau bẻ logic.)
                       WR chế độ luôn đo trên vote GỐC (chưa bẻ chế độ) để bẻ xong WR không tăng lại rồi tắt bẻ (dao động).
     Ván do AF chốt KHÔNG bị bẻ bởi FLIP_FINAL chung (AF đã tự bẻ) — muốn bẻ riêng AF dùng AF_FLIP_FINAL (bẻ MỌI chế độ) · AF_FLIP_FINAL_CT (CHỈ bẻ khi chế độ CAO/THẤP, ALL giữ nguyên) · AF_FLIP_FINAL_ALL (CHỈ bẻ khi chế độ ALL, CAO/THẤP giữ nguyên). AF tắt (--no-af) -> quay về đúng cách cũ (WR có trọng số + nhóm THẤP/CAO + FLIP_FINAL).
@@ -238,6 +247,10 @@ LOGICSET = LOGICSET_DEFAULT          # SUN đọc qua _SunCfg (cfg.LOGICSET)
 #   AF_MODE_MIN           số ván tối thiểu của chế độ đó mới xét bẻ (7; tự kẹp ≤ AF_MODE_WINDOW)
 #   AF_MODE_BELOW         WR chế độ dưới mức này (%) -> bẻ final (45)
 #   AF_MODE_FLIP_DEFAULT  công tắc BƯỚC 3 (bẻ chế độ): False = TẮT (mặc định, theo yêu cầu) · True = bật như bản trước
+#   AF_MODE_FLIP_ALL_DEFAULT  ┐ BẺ CHẾ ĐỘ (bước 3) TÁCH RIÊNG TỪNG CHẾ ĐỘ — True = chế độ đó BỊ BẺ khi WR chế độ < AF_MODE_BELOW · False = chế độ đó THEO bình thường (không bẻ).
+#   AF_MODE_FLIP_CAO_DEFAULT  │ vd muốn ALL có bẻ chế độ nhưng CAO / THẤP thì theo:  ALL = True · CAO = False · THAP = False  (và AF_MODE_FLIP = False).
+#   AF_MODE_FLIP_THAP_DEFAULT ┘ AF_MODE_FLIP (công tắc chung) = bẻ MỌI chế độ; 4 công tắc là phép HOẶC — chế độ nào có ÍT NHẤT 1 công tắc áp dụng thì được bẻ. Muốn tách riêng thì để AF_MODE_FLIP = False.
+#       Mỗi chế độ vẫn dùng chung AF_MODE_WINDOW / AF_MODE_MIN / AF_MODE_BELOW và chuỗi ván RIÊNG của chế độ đó (hv / lv / av). Đổi xong bấm "Tính lại theo config" ở panel để chấm lại các ván đã lưu.
 #   AF_FLIP_FINAL_DEFAULT bẻ riêng kết quả AF (TÀI<->XỈU) ở MỌI chế độ (CAO · THẤP · ALL). Mặc định False vì AF đã tự bẻ; FLIP_FINAL chung KHÔNG áp lên ván do AF chốt.
 #   AF_FLIP_FINAL_CT_DEFAULT  True = CHỈ bẻ final khi AF đang ở chế độ CAO / THẤP · final của chế độ ALL GIỮ NGUYÊN (không bẻ).
 #   AF_FLIP_FINAL_ALL_DEFAULT True = CHỈ bẻ final khi AF đang ở chế độ ALL · final của chế độ CAO / THẤP GIỮ NGUYÊN (không bẻ).
@@ -307,6 +320,9 @@ AF_MODE_WINDOW_DEFAULT = 11
 AF_MODE_MIN_DEFAULT = 7
 AF_MODE_BELOW_DEFAULT = 45
 AF_MODE_FLIP_DEFAULT = False          # BƯỚC 3 (bẻ final theo WR chế độ): False = TẮT · True = BẬT
+AF_MODE_FLIP_ALL_DEFAULT = False      # BẺ CHẾ ĐỘ riêng chế độ ALL : True = bẻ khi đang ở ALL · False = ALL theo bình thường
+AF_MODE_FLIP_CAO_DEFAULT = False      # BẺ CHẾ ĐỘ riêng chế độ CAO : True = bẻ khi đang ở CAO · False = CAO theo bình thường
+AF_MODE_FLIP_THAP_DEFAULT = False     # BẺ CHẾ ĐỘ riêng chế độ THẤP: True = bẻ khi đang ở THẤP · False = THẤP theo bình thường
 AF_FLIP_FINAL_DEFAULT = False
 AF_FLIP_FINAL_CT_DEFAULT = False       # True = bẻ final của chế độ CAO / THẤP  (BẬT theo yêu cầu: bẻ CAO/THẤP + bẻ ALL)
 AF_FLIP_FINAL_CAO_DEFAULT = False      # True = CHỈ bẻ final của chế độ CAO   (TÁCH RIÊNG khỏi THẤP)
@@ -332,6 +348,9 @@ AF_MODE_WINDOW = _env_num("SUNVIW_AF_MODE_WINDOW", AF_MODE_WINDOW_DEFAULT, int)
 AF_MODE_MIN = _env_num("SUNVIW_AF_MODE_MIN", AF_MODE_MIN_DEFAULT, int)
 AF_MODE_BELOW = _env_num("SUNVIW_AF_MODE_BELOW", AF_MODE_BELOW_DEFAULT, float)
 AF_MODE_FLIP = _env_bool("SUNVIW_AF_MODE_FLIP", AF_MODE_FLIP_DEFAULT)            # bước 3: bẻ final theo WR chế độ
+AF_MODE_FLIP_ALL = _env_bool("SUNVIW_AF_MODE_FLIP_ALL", AF_MODE_FLIP_ALL_DEFAULT)      # bước 3: CHỈ bẻ chế độ khi đang ở ALL
+AF_MODE_FLIP_CAO = _env_bool("SUNVIW_AF_MODE_FLIP_CAO", AF_MODE_FLIP_CAO_DEFAULT)      # bước 3: CHỈ bẻ chế độ khi đang ở CAO
+AF_MODE_FLIP_THAP = _env_bool("SUNVIW_AF_MODE_FLIP_THAP", AF_MODE_FLIP_THAP_DEFAULT)   # bước 3: CHỈ bẻ chế độ khi đang ở THẤP
 AF_FLIP_FINAL = _env_bool("SUNVIW_AF_FLIP", AF_FLIP_FINAL_DEFAULT)
 AF_FLIP_FINAL_CT = _env_bool("SUNVIW_AF_FLIP_CT", AF_FLIP_FINAL_CT_DEFAULT)      # chỉ bẻ final khi chế độ CAO / THẤP
 AF_FLIP_FINAL_CAO = _env_bool("SUNVIW_AF_FLIP_CAO", AF_FLIP_FINAL_CAO_DEFAULT)    # chỉ bẻ final khi chế độ CAO
@@ -599,6 +618,9 @@ class TableCfg:
         self.LOGICSET = _ls if _ls in LOGICSET_IDS else LOGICSET_DEFAULT
         self.__dict__.setdefault("AF_FLIP_FINAL_CAO", False)    # công tắc bẻ final RIÊNG chế độ CAO (thiếu -> không bẻ)
         self.__dict__.setdefault("AF_FLIP_FINAL_THAP", False)   # công tắc bẻ final RIÊNG chế độ THẤP (thiếu -> không bẻ)
+        self.__dict__.setdefault("AF_MODE_FLIP_ALL", False)     # bẻ CHẾ ĐỘ (bước 3) riêng chế độ ALL  (thiếu -> ALL theo bình thường)
+        self.__dict__.setdefault("AF_MODE_FLIP_CAO", False)     # bẻ CHẾ ĐỘ (bước 3) riêng chế độ CAO  (thiếu -> CAO theo bình thường)
+        self.__dict__.setdefault("AF_MODE_FLIP_THAP", False)    # bẻ CHẾ ĐỘ (bước 3) riêng chế độ THẤP (thiếu -> THẤP theo bình thường)
         self.__dict__.setdefault("AF_SWITCH", True)             # đổi chế độ ALL / CAO / THẤP dễ hơn (xem khối ĐỔI CHẾ ĐỘ DỄ HƠN)
         self.__dict__.setdefault("AF_SWITCH_NEED", 6 if self.LOGICSET == "v6" else 5)           # số phiếu để đổi sang chế độ khác (6/13 với v6 · 5/11 với v7)
         self.__dict__.setdefault("AF_SWITCH_PRIO", True)        # 2 chế độ còn lại cùng đủ phiếu -> ưu tiên theo chế độ ván trước (ALL->CAO · CAO->ALL · THẤP->CAO)
@@ -713,6 +735,7 @@ HIT_TXTHUONG_CFG = TableCfg("hittxthuong", _hit_env("HITTXTHUONG_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần 5/11 phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
     # AF: bước 3 bẻ theo WR chế độ (mặc định TẮT)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 13, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,   # CAO / THẤP tách riêng (đang bật cả 2 = giống _CT cũ)
     # đánh giá đúng/sai + số ván lưu
@@ -741,6 +764,7 @@ HIT_TXMD5_CFG = TableCfg("hittxmd5", _hit_env("HITTXMD5_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần 5/11 phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
     # AF: bước 3 bẻ theo WR chế độ (mặc định TẮT)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 13, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,   # CAO / THẤP tách riêng (đang tắt cả 2 = giống cũ)
     # đánh giá đúng/sai + số ván lưu
@@ -800,6 +824,7 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR 9 ván của chế độ < 45%, tối thiểu 6 ván -> đảo final)
     "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 7, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 40,
+    "AF_MODE_FLIP_ALL": True, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC): hiện AF_MODE_FLIP=True = bẻ MỌI chế độ. Muốn vd chỉ ALL bẻ còn CAO/THẤP theo: đặt AF_MODE_FLIP=False, ALL=True, CAO=False, THAP=False
     # AF: bẻ final riêng — THEO FINAL cả ALL (54.4%), CAO (60.6%) và THẤP (60.4%)
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
@@ -829,6 +854,7 @@ LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 4, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (TẮT cho LC Hũ để tránh dao động ở cửa sổ ngắn)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng — THEO FINAL cả ALL (55.0%), CAO (58.9%) và THẤP (54.6%)
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
@@ -870,6 +896,7 @@ AB_MD5_CFG = TableCfg("abmd5", _hit_env("ABMD5_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,       # đổi chế độ ALL / CAO / THẤP chỉ cần N phiếu (thay vì đa số 7/13) — AF_SWITCH=False = về cách gốc · AF_SWITCH_LEAD=True = chế độ mới phải dẫn đầu mới đổi
     # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng
         "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,   # bộ backtest 300 ván (ALL cao nhất + ALL nhiều ván nhất): KHÔNG bẻ final chế độ nào
     # đánh giá đúng/sai + số ván lưu
@@ -899,6 +926,7 @@ AB_HU_CFG = TableCfg("abhu", _hit_env("ABHU_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
@@ -941,6 +969,7 @@ BV_MD5_CFG = TableCfg("betvipmd5", _hit_env("BVMD5_", {
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
@@ -958,6 +987,7 @@ BV_HU_CFG = TableCfg("betviphu", _hit_env("BVHU_", {
     "AF_GROUP_FLIPPED_ONLY": False, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 6, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC): hiện AF_MODE_FLIP=True = bẻ MỌI chế độ. Muốn vd chỉ ALL bẻ còn CAO/THẤP theo: đặt AF_MODE_FLIP=False, ALL=True, CAO=False, THAP=False
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
@@ -1010,6 +1040,7 @@ MX_MD5_CFG = TableCfg("max789md5", _hit_env("MXMD5_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": True,
     # đánh giá đúng/sai + số ván lưu
@@ -1038,6 +1069,7 @@ MX_HU_CFG = TableCfg("max789hu", _hit_env("MXHU_", {
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR chế độ < AF_MODE_BELOW % -> đảo final TÀI<->XỈU)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
     # AF: bẻ final riêng
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
@@ -4321,6 +4353,22 @@ def _wr_decision_cfg(votes, graded, cfg=SUN):
     return wr_decision(votes, graded, cfg.WR_WINDOW, cfg.W_DECAY, cfg.W_FLOOR, cfg.WR_MIN_GAMES, cfg.W_NEWEST, cfg.WR_FLIP_WEIGHT)
 
 
+def af_mode_flip_on(mode, cfg=SUN):
+    """Bước 3 (BẺ CHẾ ĐỘ) có áp dụng cho chế độ `mode` (CAO | THAP | ALL) không.
+    AF_MODE_FLIP = công tắc CHUNG (bẻ MỌI chế độ) · AF_MODE_FLIP_ALL / _CAO / _THAP = bật RIÊNG từng chế độ.
+    Phép HOẶC: có ít nhất 1 công tắc áp dụng cho chế độ đó thì chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW; không thì chế độ đó THEO bình thường (không bẻ).
+    Vd ALL=True · CAO=False · THAP=False (AF_MODE_FLIP=False): chỉ ván ở chế độ ALL mới có thể bị bẻ chế độ."""
+    if cfg.AF_MODE_FLIP:
+        return True
+    if mode == "ALL":
+        return bool(cfg.AF_MODE_FLIP_ALL)
+    if mode == "CAO":
+        return bool(cfg.AF_MODE_FLIP_CAO)
+    if mode == "THAP":
+        return bool(cfg.AF_MODE_FLIP_THAP)
+    return False
+
+
 def af_mode_wr(graded, cfg=SUN):
     """WR của 3 chế độ CAO / THẤP / ALL trên AF_MODE_WINDOW ván gần nhất CỦA CHẾ ĐỘ ĐÓ — mỗi chế độ được xét RIÊNG.
     Dữ liệu = vote gốc của nhóm CAO (hv) / nhóm THẤP (lv) / pool ALL = đa số tất cả logic sau bẻ logic (av) đã LƯU trong từng ván đã chấm (cả khi tool đang chạy chế độ khác),
@@ -4340,7 +4388,7 @@ def af_mode_wr(graded, cfg=SUN):
         n, w = len(rows), sum(rows)
         ready = n >= need
         out[mode] = {"n": n, "w": w, "need": need, "wr": (w * 100.0 / n) if ready else None,
-                     "flip": bool(cfg.AF_MODE_FLIP and ready and w * 100 < cfg.AF_MODE_BELOW * n), "chuoi": rows}   # AF_MODE_FLIP tắt -> flip luôn False (không bẻ chế độ)
+                     "flip": bool(af_mode_flip_on(mode, cfg) and ready and w * 100 < cfg.AF_MODE_BELOW * n), "chuoi": rows}   # chế độ này không bật bẻ chế độ (af_mode_flip_on) -> flip luôn False (THEO bình thường)
     return out
 
 
@@ -4480,7 +4528,7 @@ def af_decision(votes, graded, cfg=SUN):
         if base == "SKIP":
             base = all_vote
     mflip, final = False, base
-    if cfg.AF_MODE_FLIP and not tie and mw[mode]["flip"]:    # Bước 3: bẻ theo WR RIÊNG của chế độ đang chạy (CAO / THẤP / ALL — chỉ khi AF_MODE_FLIP bật)
+    if af_mode_flip_on(mode, cfg) and not tie and mw[mode]["flip"]:    # Bước 3: bẻ theo WR RIÊNG của chế độ đang chạy (CAO / THẤP / ALL — chỉ chế độ nào ĐƯỢC BẬT bẻ: AF_MODE_FLIP chung hoặc AF_MODE_FLIP_<CHẾ ĐỘ>)
         mflip, final = True, flip_pred(base)
     pv = [preds[i] for i in pool]
     vpool = list(range(nl)) if tie else list(pool)         # logic THAM GIA vote ván này (nhóm hoà phiếu -> thực tế dùng pool ALL) — panel hiện "logic đang dự đoán"
@@ -4733,7 +4781,7 @@ def build_result(hist, cfg=SUN, persist=None):
     final, af = decide_final(votes, graded, dec, cfg)                       # AF -> cách cũ
     used_af = af is not None
     avg = af["avg"] if used_af else dec["avg"]
-    mwc = af["mw"].get(af["mode"]) if used_af and cfg.AF_MODE_FLIP and af["mode"] in ("CAO", "THAP", "ALL") else None     # WR RIÊNG của CHẾ ĐỘ đang chạy (CAO / THAP / ALL · AF_MODE_FLIP tắt -> None, panel ẩn dòng này)
+    mwc = af["mw"].get(af["mode"]) if used_af and af["mode"] in ("CAO", "THAP", "ALL") and af_mode_flip_on(af["mode"], cfg) else None     # WR RIÊNG của CHẾ ĐỘ đang chạy (CAO / THAP / ALL · AF_MODE_FLIP tắt -> None, panel ẩn dòng này)
     base = {
         "ok": True,
         "phien": latest["phien"] + 1,
@@ -4768,7 +4816,9 @@ def build_result(hist, cfg=SUN, persist=None):
         "af": {                                                    # AF (auto-flip + CAO/THẤP + bẻ theo WR chế độ) — xem khối CONFIG AF
             "bat": cfg.AF_ENABLED,
             "dang_dung": used_af,                                  # True = final ván này do AF chốt
-            "bat_be_che_do": cfg.AF_MODE_FLIP,                         # công tắc bước 3 (bẻ chế độ): False = TẮT (mặc định)
+            "bat_be_che_do": any(af_mode_flip_on(m, cfg) for m in ("ALL", "CAO", "THAP")),   # có ít nhất 1 chế độ được bật bẻ chế độ (bước 3) · False = TẮT hết (mặc định)
+            "be_che_do_moi_che_do": bool(cfg.AF_MODE_FLIP),            # công tắc CHUNG AF_MODE_FLIP: True = bẻ chế độ ở MỌI chế độ
+            "be_che_do_theo_che_do": {m: af_mode_flip_on(m, cfg) for m in ("ALL", "CAO", "THAP")},   # TRẠNG THÁI HIỆU LỰC từng chế độ: True = chế độ đó bị bẻ khi WR chế độ < ngưỡng · False = THEO bình thường
             "che_do": af["mode"] if used_af else None,             # CAO | THAP | ALL
             "be_che_do": af["mflip"] if used_af else False,        # True = đã bẻ theo WR chế độ ở ván này
             "final_truoc_be_che_do": af["base"] if used_af else None,
@@ -14148,7 +14198,7 @@ def health():
              hist_keep=HIST_KEEP, data_win=DATA_WIN, persist_keep=PERSIST_KEEP, bo_logic=SUN_NAMES,
              af=dict(bat=AF_ENABLED, chi_be_vao_nhom=AF_GROUP_FLIPPED_ONLY, can_da_so_nhom=AF_GROUP_NEED_MAJORITY, doi_che_do_de=AF_SWITCH, phieu_doi_che_do=AF_SWITCH_NEED, flip_low=AF_FLIP_LOW, flip_high=AF_FLIP_HIGH, min_games=AF_MIN_GAMES, mode_window=AF_MODE_WINDOW,
                      vung_be=dict(bat=AF_FLIP_BAND, thap=[AF_FLIP_LOW_MIN, AF_FLIP_LOW_MAX], cao=[AF_FLIP_HIGH_MIN, AF_FLIP_HIGH_MAX]),
-                     mode_min=AF_MODE_MIN, mode_below=AF_MODE_BELOW, be_che_do=AF_MODE_FLIP, be_final_af=AF_FLIP_FINAL,
+                     mode_min=AF_MODE_MIN, mode_below=AF_MODE_BELOW, be_che_do=AF_MODE_FLIP, be_che_do_theo_che_do={m: af_mode_flip_on(m) for m in ("ALL", "CAO", "THAP")}, be_final_af=AF_FLIP_FINAL,
                      be_final_cao_thap=AF_FLIP_FINAL_CT, be_final_cao=AF_FLIP_FINAL_CAO, be_final_thap=AF_FLIP_FINAL_THAP, be_final_all=AF_FLIP_FINAL_ALL),
              xoa_lich_su=dict(bat=HIST_CLEAR_ENABLED, sun_an_den_phien=hist_hidden_upto("sun")),
              ips=ip_health(), panel_duyet=panel_health(), off_server={k: v["off"] for k, v in offsrv_state()["tables"].items()}, tu_kiem_tra_bao_mat=_SELFCHECK or "ok",
@@ -18140,7 +18190,7 @@ if __name__ != "__main__":
 
 def main():
     global POLL_SEC, FLIP_FINAL, WR_FLIP_WEIGHT, HIT_ENABLED
-    global AF_ENABLED, AF_FLIP_LOW, AF_FLIP_HIGH, AF_MIN_GAMES, AF_MODE_WINDOW, AF_MODE_BELOW, AF_FLIP_FINAL, AF_FLIP_FINAL_CT, AF_FLIP_FINAL_CAO, AF_FLIP_FINAL_THAP, AF_FLIP_FINAL_ALL, AF_MODE_FLIP
+    global AF_ENABLED, AF_FLIP_LOW, AF_FLIP_HIGH, AF_MIN_GAMES, AF_MODE_WINDOW, AF_MODE_BELOW, AF_FLIP_FINAL, AF_FLIP_FINAL_CT, AF_FLIP_FINAL_CAO, AF_FLIP_FINAL_THAP, AF_FLIP_FINAL_ALL, AF_MODE_FLIP, AF_MODE_FLIP_ALL, AF_MODE_FLIP_CAO, AF_MODE_FLIP_THAP
     global AF_FLIP_BAND, AF_FLIP_LOW_MIN, AF_FLIP_LOW_MAX, AF_FLIP_HIGH_MIN, AF_FLIP_HIGH_MAX
     global AF_GROUP_FLIPPED_ONLY, AF_GROUP_NEED_MAJORITY, AF_SWITCH, AF_SWITCH_NEED, AF_SWITCH_LEAD, AF_SWITCH_PRIO
     try:
@@ -18197,6 +18247,15 @@ def main():
     amg = ap.add_mutually_exclusive_group()
     amg.add_argument("--af-mode-flip", action="store_true", help="BẬT bước 3 của AF: bẻ final theo WR chế độ (mặc định TẮT)")
     amg.add_argument("--af-no-mode-flip", action="store_true", help="TẮT bước 3 của AF: không bẻ final theo WR chế độ")
+    amfa = ap.add_mutually_exclusive_group()
+    amfa.add_argument("--af-mode-flip-all", action="store_true", help="BẺ CHẾ ĐỘ (bước 3) CHỈ khi chế độ ALL (CAO / THẤP theo bình thường)")
+    amfa.add_argument("--af-no-mode-flip-all", action="store_true", help="TẮT bẻ chế độ riêng cho chế độ ALL")
+    amfc = ap.add_mutually_exclusive_group()
+    amfc.add_argument("--af-mode-flip-cao", action="store_true", help="BẺ CHẾ ĐỘ (bước 3) CHỈ khi chế độ CAO (THẤP / ALL theo bình thường)")
+    amfc.add_argument("--af-no-mode-flip-cao", action="store_true", help="TẮT bẻ chế độ riêng cho chế độ CAO")
+    amft = ap.add_mutually_exclusive_group()
+    amft.add_argument("--af-mode-flip-thap", action="store_true", help="BẺ CHẾ ĐỘ (bước 3) CHỈ khi chế độ THẤP (CAO / ALL theo bình thường)")
+    amft.add_argument("--af-no-mode-flip-thap", action="store_true", help="TẮT bẻ chế độ riêng cho chế độ THẤP")
     afg = ap.add_mutually_exclusive_group()
     afg.add_argument("--af-flip", action="store_true", help="BẺ riêng kết quả AF (đảo TÀI<->XỈU)")
     afg.add_argument("--af-no-flip", action="store_true", help="TẮT bẻ riêng kết quả AF")
@@ -18272,6 +18331,18 @@ def main():
         AF_MODE_FLIP = True
     elif a.af_no_mode_flip:
         AF_MODE_FLIP = False
+    if a.af_mode_flip_all:
+        AF_MODE_FLIP_ALL = True
+    elif a.af_no_mode_flip_all:
+        AF_MODE_FLIP_ALL = False
+    if a.af_mode_flip_cao:
+        AF_MODE_FLIP_CAO = True
+    elif a.af_no_mode_flip_cao:
+        AF_MODE_FLIP_CAO = False
+    if a.af_mode_flip_thap:
+        AF_MODE_FLIP_THAP = True
+    elif a.af_no_mode_flip_thap:
+        AF_MODE_FLIP_THAP = False
     if a.af_flip:
         AF_FLIP_FINAL = True
     elif a.af_no_flip:
@@ -18317,7 +18388,8 @@ def main():
     print(f"IP          ->  theo doi {'BAT' if IP_TRACK_ENABLED else 'TAT'} · dang dung = co request trong {IP_ACTIVE_SEC}s · tin proxy {'BAT' if IP_TRUST_PROXY else 'TAT'} · admin key {'CO' if IP_ADMIN_KEY else 'KHONG (ai mo panel cung thay danh sach IP)'} · file {IP_PATH}")
     _be_logic = (f"chi be khi WR trong {AF_FLIP_LOW_MIN:g}-{AF_FLIP_LOW_MAX:g}% hoac {AF_FLIP_HIGH_MIN:g}-{AF_FLIP_HIGH_MAX:g}% (ngoai vung khong be)" if AF_FLIP_BAND
                  else f"be logic WR < {AF_FLIP_LOW:g}% hoac > {AF_FLIP_HIGH:g}%")
-    print(f"AF SUN      ->  {'BAT' if AF_ENABLED else 'TAT'} · {_be_logic} (toi thieu {AF_MIN_GAMES} van) · be che do {('BAT (CAO/THAP khi WR ' + str(AF_MODE_WINDOW) + ' van gan nhat cua che do < ' + format(AF_MODE_BELOW, 'g') + '%, can ' + str(AF_MODE_MIN) + ' van)') if AF_MODE_FLIP else 'TAT'} · be rieng AF {'BAT' if AF_FLIP_FINAL else 'TAT'}")
+    print(f"AF SUN      ->  {'BAT' if AF_ENABLED else 'TAT'} · {_be_logic} (toi thieu {AF_MIN_GAMES} van) · be che do {('BAT (CAO/THAP khi WR ' + str(AF_MODE_WINDOW) + ' van gan nhat cua che do < ' + format(AF_MODE_BELOW, 'g') + '%, can ' + str(AF_MODE_MIN) + ' van)') if any(af_mode_flip_on(_m) for _m in ('ALL', 'CAO', 'THAP')) else 'TAT'} · be rieng AF {'BAT' if AF_FLIP_FINAL else 'TAT'}")
+    print(f"be che do theo che do ->  ALL {'BE' if af_mode_flip_on('ALL') else 'THEO'} · CAO {'BE' if af_mode_flip_on('CAO') else 'THEO'} · THAP {'BE' if af_mode_flip_on('THAP') else 'THEO'}   (BE = bi be khi WR che do < {AF_MODE_BELOW:g}% · THEO = giu final binh thuong)")
     print(f"AF nhom     ->  chi logic bi be vao nhom CAO/THAP {'BAT (logic khong be = ALL)' if AF_GROUP_FLIPPED_ONLY else 'TAT'} · nhom phai >= da so toan bo logic (n//2+1) {'BAT (ít hon -> dung ALL)' if AF_GROUP_NEED_MAJORITY else 'TAT'}")
     print(f"AF doi che do ->  {('BAT · chi can ' + str(AF_SWITCH_NEED) + ' phieu (tren tong so logic) de doi giua ALL / CAO / THAP, thay vi da so toan bo logic (11 logic: 6 · 13 logic: 7) · nho che do van truoc · 2 che do con lai cung du phieu: ' + ('uu tien theo van truoc (ALL->CAO · CAO->ALL · THAP->CAO)' if AF_SWITCH_PRIO else 'lay che do nhieu phieu hon')) if AF_SWITCH else 'TAT (cach goc: nhom dong hon thang, can da so 7/13)'}")
     print(f"be final AF ->  moi che do {'BAT' if AF_FLIP_FINAL else 'TAT'} · CAO+THAP gop {'BAT (ALL giu nguyen)' if AF_FLIP_FINAL_CT else 'TAT'} · chi CAO {'BAT' if AF_FLIP_FINAL_CAO else 'TAT'} · chi THAP {'BAT' if AF_FLIP_FINAL_THAP else 'TAT'} · chi ALL {'BAT (CAO/THAP giu nguyen)' if AF_FLIP_FINAL_ALL else 'TAT'}")
