@@ -50,6 +50,7 @@ Endpoint:
     BOT TELEGRAM (ẨN HOÀN TOÀN, xem khối "BOT TELEGRAM BÁN KEY"): /<slug-bí-mật>/{catalog,buy,mykeys,keycheck,keyreset,seed,bc_claim,bc_done,bc_log,bc_msgs,bc_delclaim,bc_deldone} — slug suy ra từ SUNVIW_BOT_SECRET, mọi request ký HMAC, sai bất kỳ điều gì -> 404. Bot mua key + lấy giá / link game / cấu hình / danh sách admin ở đây.
     GET|POST /api/admin/bot (+ /game · /cfg) -> panel: giá gốc từng gói, link game, bán/ẩn game, cấu hình bot (CSKH, box feedback, nạp tối thiểu..., admin chính + ngân hàng CHỈ admin chính) — quyền botcfg
     GET|POST /api/admin/broadcast (+ /send · /cancel · /delete) -> gửi thông báo tới TOÀN BỘ khách của bot (bot nhận ở lần đồng bộ kế tiếp) · /delete = XÓA thông báo ĐÃ GỬI ở MỌI khách (bot tự deleteMessage từng khung chat) — quyền broadcast
+    POST /api/admin/keys/settings -> CHỈ admin chính: setting KEY CỦA 1 AD PHỤ (bấm key ad phụ ở tab "Key"): {"key","restrict_domains":true,"domains":["phanmemdudoan.lovable.app",...],"format":"SALE2026"} — key ad phụ đó tạo CHỈ dùng được từ các URL (website) đã khai báo (đối chiếu Origin/Referer) + đổi tiền tố key (xem hàm api_admin_keys_settings)
     POST /api/admin/keys/perms   -> CHỈ admin chính: đặt quyền + Chat ID Telegram cho 1 key admin phụ (xem khối "QUYỀN ADMIN PHỤ")
     GET /health                  -> CÔNG KHAI, chỉ {"ok":true} (healthcheck). Health đầy đủ: GET /api/admin/health (admin chính, header X-Admin-Token)
     GET /api/admin               -> trang quản trị: MỘT ô nhập key, server tự nhận diện admin chính / admin phụ / key người dùng / key không tồn tại — tạo / xóa (tích chọn nhiều key) / xem key, MỌI key gắn HWID thiết bị (1 key dùng được N thiết bị), hiện lần dùng gần nhất, KHÔNG hiện ở trang chủ (xem khối "CONFIG KEY / ADMIN")
@@ -8171,9 +8172,42 @@ def _norm_key(s):
     return re.sub(r"[^A-Za-z0-9-]", "", str(s or "")).upper()[:40]
 
 
+KEY_FMT_MAX = 20                                      # tiền tố key tuỳ chỉnh (ad phụ) dài tối đa 20: 20 + "-" + 19 ký tự ngẫu nhiên = 40 = giới hạn của _norm_key
+
+
+def _sub_rec_of(d, owner_name):
+    """Bản ghi key ADMIN PHỤ có username (owner) = `owner_name`. Key người dùng do ad phụ tạo lưu by_name = username này
+    (KHÔNG phải by_name của chính bản ghi ad phụ — cái đó là "admin chính", người đã tạo key ad phụ)."""
+    if not owner_name:
+        return None
+    for x in d["keys"].values():
+        if x.get("type") == "sub" and x.get("owner") and str(x.get("owner")) == str(owner_name):
+            return x
+    return None
+
+
+def _host_of(url):
+    """Hostname (chữ thường, không dấu chấm cuối) của 1 URL / Origin; sai định dạng -> ""."""
+    try:
+        return (urllib.parse.urlsplit(str(url or "").strip()).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _req_source_host():
+    """Website đang gọi API: host của header Origin (trình duyệt luôn gửi khi gọi chéo domain), không có / "null" thì lấy Referer."""
+    return _host_of(request.headers.get("Origin", "")) or _host_of(request.headers.get("Referer", ""))
+
+
+def _domain_allowed(host, domains):
+    """host trùng đúng 1 domain trong danh sách, hoặc là subdomain của nó (a.phanmemdudoan.lovable.app khớp phanmemdudoan.lovable.app)."""
+    return bool(host) and any(host == dm or host.endswith("." + dm) for dm in (domains or ()))
+
+
 def _new_key(prefix, keys):
-    # Keep the server-generated 16-character random payload regardless of custom prefix.
-    prefix = re.sub(r"[^A-Za-z0-9_-]", "", str(prefix or "")).strip("-_")[:32] or "KEY"
+    # Giữ nguyên phần ngẫu nhiên 16 ký tự. Tiền tố tuỳ chỉnh CHỈ gồm chữ/số/dấu "-" và tối đa KEY_FMT_MAX ký tự:
+    # _norm_key bỏ dấu "_" và cắt còn 40 ký tự, nên tiền tố có "_" hoặc dài hơn 20 sẽ tạo ra key KHÔNG BAO GIỜ xác thực được.
+    prefix = re.sub(r"[^A-Za-z0-9-]", "", str(prefix or "")).strip("-")[:KEY_FMT_MAX] or "KEY"
     while True:
         k = prefix + "-" + "-".join("".join(secrets.choice(_KEY_ALPHA) for _ in range(4)) for _ in range(4))
         if k not in keys:
@@ -8825,20 +8859,13 @@ def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, b
             return None, "key khong hop le", False, None
         now = int(time.time())
         kg = _key_game(r)
-        # Browser keys sold by a configured sub-admin can be restricted to source website domains.
+        # KEY CỦA AD PHỤ: nếu admin chính đã tích "giới hạn website" cho ad phụ đó thì key chỉ dùng được khi gọi từ các URL (domain) đã khai báo.
+        # Đọc setting MỖI LẦN dùng key -> đổi / thêm / bớt URL có hiệu lực ngay cả với key đã bán. Bật giới hạn mà danh sách rỗng = chặn hết (không nới lỏng).
         if r.get("by") == "sub":
-            sub_rec = next((x for x in d["keys"].values() if x.get("type") == "sub" and x.get("by_name") == r.get("by_name")), None)
-            settings = (sub_rec or {}).get("key_settings") or {}
-            allowed_domains = settings.get("domains") if settings.get("restrict_domains") else None
-            if allowed_domains:
-                source = request.headers.get("Origin", "").strip() or request.headers.get("Referer", "").strip()
-                try:
-                    source_host = (urllib.parse.urlsplit(source).hostname or "").lower().rstrip(".")
-                except ValueError:
-                    source_host = ""
-                # Match exact domain or its subdomains; reject missing/invalid browser source.
-                if not source_host or not any(source_host == host or source_host.endswith("." + host) for host in allowed_domains):
-                    return None, "Key không được cấp quyền sử dụng từ website này", True, kg
+            settings = (_sub_rec_of(d, r.get("by_name")) or {}).get("key_settings") or {}
+            if settings.get("restrict_domains"):
+                if not _domain_allowed(_req_source_host(), settings.get("domains")):
+                    return None, "Key này không được cấp quyền sử dụng từ website này.", True, kg
         if _is_expired(r, now):
             return None, "key da het han", True, kg
         if not _game_ok(kg, game):
@@ -11591,12 +11618,9 @@ def api_admin_keys_create():
         if len(d["keys"]) + cnt > KEY_MAX_TOTAL:
             return _json({"ok": False, "loi": "day file key, xoa bot key het han"}, 400)
         made = []
-        owner_settings = {}
-        key_prefix = KEY_PREFIX[game]
-        if kind == "user" and s["r"] == "sub":
-            sub_rec = next((r for r in d["keys"].values() if r.get("type") == "sub" and r.get("by_name") == s["n"]), None)
-            owner_settings = (sub_rec or {}).get("key_settings") or {}
-            custom_prefix = str(owner_settings.get("format") or "").strip()
+        key_prefix = KEY_PREFIX.get(game, "KEY")
+        if kind == "user" and s["r"] == "sub":           # ad phụ tạo key -> dùng định dạng (tiền tố) mà admin chính đã đặt cho ad phụ này
+            custom_prefix = str(((_sub_rec_of(d, s["n"]) or {}).get("key_settings") or {}).get("format") or "").strip()
             if custom_prefix:
                 key_prefix = custom_prefix
         for _ in range(cnt):
@@ -12894,7 +12918,11 @@ def api_admin_broadcast_delete():
 
 @app.route("/api/admin/keys/settings", methods=["POST"])
 def api_admin_keys_settings():
-    """Admin chính config giới hạn endpoint và tiền tố key của một admin phụ."""
+    """CHỈ ADMIN CHÍNH — setting KEY CỦA 1 AD PHỤ: {"key": <key ad phụ>, "restrict_domains": bool, "domains": ["phanmemdudoan.lovable.app", ...], "format": "SALE2026"}.
+    · restrict_domains + domains: MỌI key người dùng do ad phụ này tạo chỉ dùng được khi gọi từ các URL (website) trong danh sách (đối chiếu Origin / Referer của trình duyệt; subdomain cũng khớp).
+      Nhập URL hay domain đều được (https://abc.lovable.app/trang-bat-ky -> chỉ lấy phần domain abc.lovable.app); đây là giới hạn THEO WEBSITE, không phải theo endpoint.
+    · format: tiền tố key ad phụ này tạo ra (vd SALE2026 -> SALE2026-XXXX-XXXX-XXXX-XXXX); để trống = tiền tố mặc định theo game. Chỉ áp cho key TẠO MỚI, key cũ giữ nguyên.
+    Đổi / thêm / bớt URL có hiệu lực ngay với cả key đã bán (setting được đọc lại ở mỗi lần dùng key)."""
     s, err = _need_admin()
     if err:
         return err
@@ -12903,27 +12931,25 @@ def api_admin_keys_settings():
     b = request.get_json(silent=True) or {}
     k = _norm_key(b.get("key"))
     domains = b.get("domains", [])
+    if isinstance(domains, str):                         # cho phép gửi 1 chuỗi nhiều dòng / ngăn cách bằng dấu phẩy
+        domains = re.split(r"[\s,;]+", domains)
     if not isinstance(domains, list) or len(domains) > 64:
-        return _json({"ok": False, "loi": "danh sach domain khong hop le (toi da 64)"}, 400)
+        return _json({"ok": False, "loi": "danh sach URL khong hop le (toi da 64)"}, 400)
     clean_domains = []
     for raw in domains:
-        host = str(raw or "").strip().lower().rstrip(".")
-        if not host:
+        raw = str(raw or "").strip()
+        if not raw:
             continue
-        # Accept hostname only (optional https:// prefix), no path, port, credentials, or wildcard.
-        if "://" in host:
-            parsed = urllib.parse.urlsplit(host)
-            if parsed.scheme not in ("http", "https") or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-                return _json({"ok": False, "loi": "chi nhap domain, vd phanmemdudoan.lovable.app"}, 400)
-            host = parsed.hostname or ""
-        if not host or len(host) > 253 or not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+$", host):
-            return _json({"ok": False, "loi": "domain khong hop le, vd phanmemdudoan.lovable.app"}, 400)
+        # Nhận cả URL đầy đủ (có https:// · cổng · đường dẫn · ?query) lẫn domain trần — chỉ giữ lại hostname.
+        host = _host_of(raw if "://" in raw else "//" + raw)
+        if not host or not (host == "localhost" or re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+", host)):
+            return _json({"ok": False, "loi": f"URL khong hop le: {raw[:60]} (vd phanmemdudoan.lovable.app)"}, 400)
         if host not in clean_domains:
             clean_domains.append(host)
     restrict = bool(b.get("restrict_domains"))
     prefix = str(b.get("format") or "").strip().upper()
-    if prefix and not re.fullmatch(r"[A-Z0-9_-]{2,32}", prefix):
-        return _json({"ok": False, "loi": "dinh dang key/prefix chi gom chu, so, _ -, dai 2-32 ky tu"}, 400)
+    if prefix and (not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= KEY_FMT_MAX):
+        return _json({"ok": False, "loi": f"dinh dang key (tien to) chi gom chu, so, dau gach noi (-), dai 2-{KEY_FMT_MAX} ky tu, khong dung dau _"}, 400)
     if restrict and not clean_domains:
         return _json({"ok": False, "loi": "hay them it nhat mot domain hoac tat gioi han website"}, 400)
     with _kv_lock:
@@ -13568,9 +13594,9 @@ async function brAct(b){const a=b.dataset.a;
  if(a==='brdel'){if(!await ask('Xóa thông báo này khỏi TẤT CẢ khách của bot? Bot sẽ tự xóa tin trong từng khung chat, không hoàn tác được.','Xóa hết'))return;b.disabled=true;const j=await api('/api/admin/broadcast/delete',{id:b.dataset.v});b.disabled=false;if(j.ok){BC=j;btShow();toast('Đã xếp hàng xóa — bot sẽ xóa trong vài giây')}else toast(j.loi||'Lỗi',1);return}
  if(a==='brsend'){const t=($('#bcx')||{}).value||'';if(!t.trim())return toast('Chưa nhập nội dung',1);if(!await ask('Gửi thông báo này tới TOÀN BỘ khách của bot?','Gửi ngay'))return;b.disabled=true;const j=await api('/api/admin/broadcast/send',{text:t});b.disabled=false;if(j.ok){BCD='';BC=j;btShow();toast('Đã xếp hàng — bot sẽ gửi trong vài giây')}else toast(j.loi||'Lỗi',1)}}
 document.addEventListener('input',e=>{if(e.target.id==='bcx'){BCD=e.target.value;const c=$('#bcc');if(c)c.textContent=BCD.length+'/'+((BC&&BC.max)||3500)}});
-function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Giới hạn website sử dụng key</h4><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_domains?' checked':''}> Chỉ cho phép key dùng từ các website bên dưới</label><textarea class="in" id="ksdomains" rows="4" placeholder="Mỗi dòng một domain, ví dụ:
+function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Setting key do ad phụ này tạo ra</h4><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_domains?' checked':''}> Key do ad phụ này tạo CHỈ được dùng từ các URL (website) bên dưới</label><textarea class="in" id="ksdomains" rows="4" placeholder="Mỗi dòng một domain, ví dụ:
 phanmemdudoan.lovable.app
-app.example.com" style="width:100%;height:auto;padding:10px">${esc(((r.key_settings||{}).domains||[]).join('\n'))}</textarea><div class="s mu">Nhập domain website (không cần https://). Server đối chiếu Origin/Referer; key gọi từ domain khác hoặc không gửi nguồn trình duyệt hợp lệ sẽ bị từ chối. Client tự viết có thể giả header nên đây không phải khóa domain tuyệt đối.</div><div class="tb" style="margin-top:8px"><input class="in" id="ksformat" maxlength="32" placeholder="Prefix key, ví dụ SALE2026 (trống = mặc định game)" value="${esc((r.key_settings||{}).format||'')}"><button class="pr" data-a="kss" data-k="${esc(r.key)}">Lưu setting key</button></div>`}
+app.example.com" style="width:100%;height:auto;padding:10px">${esc(((r.key_settings||{}).domains||[]).join('\n'))}</textarea><div class="s mu" style="line-height:1.5">Thêm bao nhiêu URL cũng được, mỗi dòng một URL (dán cả https://… hay có đường dẫn cũng được, server chỉ lấy phần domain; subdomain của URL cũng khớp). Đây là giới hạn theo <b>website</b>, không phải theo endpoint. Áp dụng ngay cho cả key đã bán; key gọi từ website khác, hoặc không có nguồn website (tool / curl) sẽ bị từ chối. Server đối chiếu Origin/Referer của trình duyệt nên client tự viết vẫn có thể giả header — không phải khóa tuyệt đối.</div><h4 style="margin-top:12px">Định dạng key</h4><div class="s mu" style="line-height:1.5">Tiền tố key ad phụ này tạo ra (2-20 ký tự: chữ, số, dấu -). Ví dụ SALE2026 → SALE2026-XXXX-XXXX-XXXX-XXXX. Chỉ áp cho key tạo mới, key cũ giữ nguyên.</div><div class="tb" style="margin-top:8px"><input class="in" id="ksformat" maxlength="20" placeholder="Tiền tố key, ví dụ SALE2026 (trống = mặc định theo game)" value="${esc((r.key_settings||{}).format||'')}"><button class="pr" data-a="kss" data-k="${esc(r.key)}">Lưu setting key</button></div>`}
 async function ksAct(b){const k=b.dataset.k,domains=((($('#ksdomains')||{}).value)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),restrict=!!($('#ksrestrict')||{}).checked,format=((($('#ksformat')||{}).value)||'').trim();b.disabled=true;const j=await api('/api/admin/keys/settings',{key:k,domains,restrict_domains:restrict,format});b.disabled=false;if(j.ok){const r=KEYS.find(x=>x.key===k);if(r)r.key_settings=j.key_settings;toast('Đã lưu setting key');openKey(k)}else toast(j.loi||'Lỗi',1)}
 async function pmAct(b){const k=b.dataset.k,perms=[...document.querySelectorAll('#dg [data-pm]')].filter(i=>i.checked).map(i=>i.dataset.pm),tg=(($('#pmtg')||{}).value||'').trim();
  b.disabled=true;const j=await api('/api/admin/keys/perms',{key:k,perms,tg:tg||null});b.disabled=false;
