@@ -7988,7 +7988,8 @@ ADMIN_PASS_HASH_DEFAULT = ""                          # SEC2: đã GỠ hash m�
 KEYS_PATH = os.environ.get("SUNVIW_KEYS_PATH", _data_path("sunviw_keys.json"))
 KEY_GATE_API = _env_bool("SUNVIW_GATE_API", True)
 KEY_START_ON_ACTIVATE = _env_bool("SUNVIW_KEY_START_ON_ACTIVATE", True)   # True (mặc định) = key mới tạo CHƯA tính hạn; hạn chỉ bắt đầu chạy từ lần dùng THÀNH CÔNG đầu tiên (kích hoạt). False = như cũ (tính từ lúc tạo)
-KEY_DAYS = (1, 3, 7, 30, 60, 90)                     # hạn key cho phép khi TẠO (ngày) = 1 ngày · 3 ngày · 1 tuần · 1 tháng · 2 tháng · 3 tháng. Key cũ có hạn khác (2/14/180/365 ngày) vẫn dùng + hiển thị bình thường
+KEY_HOURS = (1, 3, 6, 12)                            # hạn key TÍNH THEO GIỜ chọn được khi TẠO (admin chính + admin phụ): 1 · 3 · 6 · 12 giờ. Key giờ lưu "secs" = số giờ × 3600 và days = 0 (giống key tặng giftcode theo giờ); vẫn chỉ tính hạn từ lần dùng đầu tiên
+KEY_DAYS = (1, 3, 7, 30, 60, 90)                   # hạn key cho phép khi TẠO (ngày) = 1 ngày · 3 ngày · 1 tuần · 1 tháng · 2 tháng · 3 tháng. Key cũ có hạn khác (2/14/180/365 ngày) vẫn dùng + hiển thị bình thường
 # 💰 GIÁ BÁN KEY (VNĐ) theo số ngày của gói — dùng để TỰ TÍNH DOANH THU khi key được KÍCH HOẠT (áp dụng cho cả key Sun · Hit · LC79).
 #    Gói không có trong bảng (60 / 90 ngày, hoặc key cũ 2 / 14 / 180 / 365 ngày) = chưa có giá -> không tính vào doanh thu (chỉ đếm riêng ở "chưa có giá"). Muốn tính thêm gói nào thì thêm vào đây.
 #    Giá được CHỐT vào sổ doanh thu ngay lúc kích hoạt -> sau này đổi bảng giá không làm đổi doanh thu cũ. Doanh thu chỉ ADMIN CHÍNH xem được (GET /api/admin/revenue + khối "Doanh thu" ở /api/admin).
@@ -11555,9 +11556,14 @@ def api_admin_keys():
                      "perms": (_sub_perms(r) if r.get("type") == "sub" else None), "tg": r.get("tg"),
                      "key_settings": (r.get("key_settings") or {}) if r.get("type") == "sub" else None})
     rows.sort(key=lambda x: -(x["tao_luc"] or 0))
-    return _json({"ok": True, "role": s["r"], "name": s["n"], "ngay": list(KEY_DAYS), "so_tb": list(KEY_DEV_OPTIONS),
+    tao_game = (["all"] if _shared_games() else []) + [g for g in BOT_TOOL_GAMES if g not in _shared_games()] + ["autolc"]      # các loại key tạo được: key chung TOOLS- · key riêng game đã bỏ tích · AUTO-
+    if s["r"] == "sub":                                  # admin phụ bị giới hạn loại key -> chỉ thấy (và tạo được) các loại đã được cấp
+        ks = (_sub_rec_of({"keys": keys}, s["n"]) or {}).get("key_settings") or {}
+        if ks.get("restrict_games"):
+            tao_game = [g for g in tao_game if g in (ks.get("games") or ())]
+    return _json({"ok": True, "role": s["r"], "name": s["n"], "ngay": list(KEY_DAYS), "so_gio": list(KEY_HOURS), "so_tb": list(KEY_DEV_OPTIONS),
                   "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in (("all",) + KEY_GAMES)], "unified": KEY_UNIFIED, "keys": rows,
-                  "tao_game": (["all"] if _shared_games() else []) + [g for g in BOT_TOOL_GAMES if g not in _shared_games()] + ["autolc"],     # các loại key tạo được: key chung TOOLS- · key riêng game đã bỏ tích · AUTO-
+                  "tao_game": tao_game,
                   "chia_se": [g for g in BOT_TOOL_GAMES if g in _shared_games()],
                   "my_perms": list(s.get("perms") or []), "perm_catalog": [{"id": p[0], "ten": p[1], "noi": p[2], "mac_dinh": p[3]} for p in PERM_CATALOG]})
 
@@ -11593,11 +11599,21 @@ def api_admin_keys_create():
         if not game:
             return _json({"ok": False, "loi": "chua chon game cho key (hoac chua co game nao dung key chung)"}, 400)
     try:
-        days = int(b.get("days"))
+        hours = int(b.get("hours") or 0)                 # key TÍNH THEO GIỜ: {"hours": 1|3|6|12} (days bỏ qua)
     except (TypeError, ValueError):
+        hours = -1
+    if hours:
+        if hours not in KEY_HOURS:
+            return _json({"ok": False, "loi": "so gio khong hop le"}, 400)
         days = 0
-    if days not in KEY_DAYS:
-        return _json({"ok": False, "loi": "han key khong hop le"}, 400)
+    else:
+        try:
+            days = int(b.get("days"))
+        except (TypeError, ValueError):
+            days = 0
+        if days not in KEY_DAYS:
+            return _json({"ok": False, "loi": "han key khong hop le"}, 400)
+    pkg_sec = hours * 3600 if hours else days * 86400
     try:
         mdev = int(b.get("max_dev", KEY_DEV_DEFAULT))
     except (TypeError, ValueError):
@@ -11619,14 +11635,20 @@ def api_admin_keys_create():
             return _json({"ok": False, "loi": "day file key, xoa bot key het han"}, 400)
         made = []
         key_prefix = KEY_PREFIX.get(game, "KEY")
-        if kind == "user" and s["r"] == "sub":           # ad phụ tạo key -> dùng định dạng (tiền tố) mà admin chính đã đặt cho ad phụ này
-            custom_prefix = str(((_sub_rec_of(d, s["n"]) or {}).get("key_settings") or {}).get("format") or "").strip()
+        if kind == "user" and s["r"] == "sub":           # ad phụ tạo key -> theo setting admin chính đặt cho ad phụ này
+            ks = (_sub_rec_of(d, s["n"]) or {}).get("key_settings") or {}
+            if ks.get("restrict_games") and game not in (ks.get("games") or ()):      # quyền LOẠI KEY: chỉ tạo được các loại đã được cấp (bật giới hạn mà danh sách rỗng = không tạo được loại nào)
+                _audit("perm_denied", role="sub", perm="key_type", game=game, by=s["n"])
+                return _json({"ok": False, "loi": "ban khong duoc cap quyen tao loai key nay"}, 403)
+            custom_prefix = str(ks.get("format") or "").strip()
             if custom_prefix:
                 key_prefix = custom_prefix
         for _ in range(cnt):
             k = _new_key("AD" if kind == "sub" else key_prefix, d["keys"])
-            d["keys"][k] = {"type": kind, "by": s["r"], "by_name": s["n"], "created": now, "exp": (0 if KEY_START_ON_ACTIVATE else now + days * 86400 + bonus),
+            d["keys"][k] = {"type": kind, "by": s["r"], "by_name": s["n"], "created": now, "exp": (0 if KEY_START_ON_ACTIVATE else now + pkg_sec + bonus),
                             "days": days, "note": note, "owner": None, "max_dev": mdev, "devs": {}}
+            if hours:
+                d["keys"][k]["secs"] = hours * 3600      # key theo GIỜ: thời lượng thật nằm ở "secs" (days = 0), y như key giftcode giờ
             if bonus:
                 d["keys"][k]["bonus"] = bonus
             if KEY_START_ON_ACTIVATE:
@@ -11638,7 +11660,7 @@ def api_admin_keys_create():
             _kv_save(d)
         except OSError as e:
             return _json({"ok": False, "loi": f"khong ghi duoc file key: {e}"}, 500)
-    return _json({"ok": True, "keys": made, "het_han": (None if KEY_START_ON_ACTIVATE else now + days * 86400), "tinh_han_tu_kich_hoat": KEY_START_ON_ACTIVATE, "ngay": days, "max_dev": mdev, "game": game if kind == "user" else None})
+    return _json({"ok": True, "keys": made, "het_han": (None if KEY_START_ON_ACTIVATE else now + pkg_sec), "tinh_han_tu_kich_hoat": KEY_START_ON_ACTIVATE, "ngay": days, "gio": hours, "max_dev": mdev, "game": game if kind == "user" else None})
 
 
 @app.route("/api/admin/keys/delete", methods=["POST"])
@@ -12921,6 +12943,7 @@ def api_admin_keys_settings():
     """CHỈ ADMIN CHÍNH — setting KEY CỦA 1 AD PHỤ: {"key": <key ad phụ>, "restrict_domains": bool, "domains": ["phanmemdudoan.lovable.app", ...], "format": "SALE2026"}.
     · restrict_domains + domains: MỌI key người dùng do ad phụ này tạo chỉ dùng được khi gọi từ các URL (website) trong danh sách (đối chiếu Origin / Referer của trình duyệt; subdomain cũng khớp).
       Nhập URL hay domain đều được (https://abc.lovable.app/trang-bat-ky -> chỉ lấy phần domain abc.lovable.app); đây là giới hạn THEO WEBSITE, không phải theo endpoint.
+    · restrict_games + games: QUYỀN LOẠI KEY — ad phụ này CHỈ tạo được các loại key trong "games" (vd ["sun","autolc"]; "all" = key chung TOOLS-); không bật = tạo được mọi loại. Chọn theo loại key thực tế khi tạo (game đang dùng key chung sẽ ra loại "all").
     · format: tiền tố key ad phụ này tạo ra (vd SALE2026 -> SALE2026-XXXX-XXXX-XXXX-XXXX); để trống = tiền tố mặc định theo game. Chỉ áp cho key TẠO MỚI, key cũ giữ nguyên.
     Đổi / thêm / bớt URL có hiệu lực ngay với cả key đã bán (setting được đọc lại ở mỗi lần dùng key)."""
     s, err = _need_admin()
@@ -12947,6 +12970,13 @@ def api_admin_keys_settings():
         if host not in clean_domains:
             clean_domains.append(host)
     restrict = bool(b.get("restrict_domains"))
+    restrict_games = bool(b.get("restrict_games"))       # QUYỀN LOẠI KEY: bật = ad phụ này CHỈ tạo được các loại key trong "games" (tắt = tạo được mọi loại như trước)
+    games = b.get("games", [])
+    if not isinstance(games, list) or any(not isinstance(x, str) or x not in ("all",) + KEY_GAMES for x in games):
+        return _json({"ok": False, "loi": "danh sach loai key khong hop le"}, 400)
+    games = [g for g in ("all",) + KEY_GAMES if g in games]
+    if restrict_games and not games:
+        return _json({"ok": False, "loi": "hay chon it nhat mot loai key ad phu duoc tao hoac tat gioi han loai key"}, 400)
     prefix = str(b.get("format") or "").strip().upper()
     if prefix and (not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", prefix) or not 2 <= len(prefix) <= KEY_FMT_MAX):
         return _json({"ok": False, "loi": f"dinh dang key (tien to) chi gom chu, so, dau gach noi (-), dai 2-{KEY_FMT_MAX} ky tu, khong dung dau _"}, 400)
@@ -12957,12 +12987,15 @@ def api_admin_keys_settings():
         rec = d["keys"].get(k)
         if not rec or rec.get("type") != "sub":
             return _json({"ok": False, "loi": "khong thay key admin phu"}, 404)
-        rec["key_settings"] = {"restrict_domains": restrict, "domains": clean_domains, "format": prefix}
+        old = rec.get("key_settings") or {}
+        if "restrict_games" not in b and "games" not in b:       # client không gửi phần loại key -> giữ nguyên quyền loại key cũ
+            restrict_games, games = bool(old.get("restrict_games")), list(old.get("games") or [])
+        rec["key_settings"] = {"restrict_domains": restrict, "domains": clean_domains, "format": prefix, "restrict_games": restrict_games, "games": games}
         try:
             _kv_save(d)
         except OSError as e:
             return _json({"ok": False, "loi": f"khong ghi duoc file key: {e}"}, 500)
-    _audit("sub_key_settings", by=s["n"], target=k[:8], restrict_domains=restrict, domain_count=len(clean_domains))
+    _audit("sub_key_settings", by=s["n"], target=k[:8], restrict_domains=restrict, domain_count=len(clean_domains), restrict_games=restrict_games, games=games)
     return _json({"ok": True, "key_settings": rec["key_settings"]})
 
 
@@ -13214,7 +13247,7 @@ I.bot=ic('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14
 I.mega=ic('<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a4 4 0 0 1 0 6"/>');
 I.chat=ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
 let S=null;try{S=JSON.parse(sessionStorage.getItem('as')||'null')}catch(e){}
-let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'all'},{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],CG=['all','autolc'],CS=['sun','hit','lc79','betvip','max789'],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'all',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
+let V='ov',KEYS=[],DAYS=[1,3,7,30,60,90],HRS=[1,3,6,12],DEVO=[1,2,3,5,10,20,50],GAMES=[{id:'all'},{id:'sun'},{id:'hit'},{id:'lc79'},{id:'betvip'},{id:'max789'},{id:'autolc'}],CG=['all','autolc'],CS=['sun','hit','lc79','betvip','max789'],NEW=[],FL=new Set(),SEL=new Set(),F={t:'all',s:'new',q:''},CF={type:'user',game:'all',days:30,dev:1,n:1,ba:0,bu:'hour'},PV=[],PF='pending',OS=null,RV=null,AC=null,ACF='all',busy=false,need=false,needTg=false,lastT=0,BT=null,BC=null,PC=[],NT=null,ND={all:false,games:[],text:'',x:50,y:20,size:28,dur:300,cn:5,cu:'m',pos:false,bad:false};
 const isM=()=>S&&S.role==='main',can=p=>!!S&&(S.role==='main'||(S.perms||[]).includes(p)),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function toast(m,bad){const e=document.createElement('div');if(bad)e.className='e';e.textContent=m;$('#ts').appendChild(e);setTimeout(()=>e.remove(),2600)}
 function ask(msg,ok){return new Promise(r=>{const d=$('#dg');d.innerHTML=`<div class="di"><p style="margin:0">${esc(msg)}</p><div class="da"><button class="gh" data-x="no">Hủy</button><button class="pr" data-x="ok">${esc(ok||'Xác nhận')}</button></div></div>`;d.onclose=null;d.dataset.ask=1;d.dataset.k='';d._r=r;d.showModal()})}
@@ -13244,7 +13277,7 @@ async function login(){
   res(j.kind==='user'?'warn':'bad',{user:'Đây là key người dùng',none:'Không tìm thấy key',locked:'Tạm khóa do nhập sai nhiều lần'}[j.kind]||'Không vào được',j.loi||'')}
 /* ── dữ liệu ── */
 async function boot(){shell();await loadKeys();if(can('devices'))loadPv();if(can('offserver'))loadOs();if(can('revenue'))loadRv();if(can('autocuoc'))loadAc();if(can('notice'))loadNt();if(can('botcfg'))loadBt();if(can('broadcast'))loadBc()}
-async function loadKeys(){const j=await api('/api/admin/keys');if(!S)return;if(j.ok){if(j.my_perms&&JSON.stringify(j.my_perms)!==JSON.stringify(S.perms||[])){S.perms=j.my_perms;try{sessionStorage.setItem('as',JSON.stringify(S))}catch(e){}shell()}PC=j.perm_catalog||PC;KEYS=j.keys;lastT=now();DAYS=j.ngay||DAYS;DEVO=j.so_tb||DEVO;GAMES=j.games||GAMES;CG=j.tao_game||CG;CS=j.chia_se||CS;if(!CG.includes(CF.game))CF.game=CG[0];const h=new Set(KEYS.map(r=>r.key));SEL=new Set([...SEL].filter(k=>h.has(k)))}paint()}
+async function loadKeys(){const j=await api('/api/admin/keys');if(!S)return;if(j.ok){if(j.my_perms&&JSON.stringify(j.my_perms)!==JSON.stringify(S.perms||[])){S.perms=j.my_perms;try{sessionStorage.setItem('as',JSON.stringify(S))}catch(e){}shell()}PC=j.perm_catalog||PC;KEYS=j.keys;lastT=now();DAYS=j.ngay||DAYS;HRS=j.so_gio||HRS;DEVO=j.so_tb||DEVO;GAMES=j.games||GAMES;CG=j.tao_game||CG;CS=j.chia_se||CS;if(!CG.includes(CF.game))CF.game=CG[0];const h=new Set(KEYS.map(r=>r.key));SEL=new Set([...SEL].filter(k=>h.has(k)))}paint()}
 async function loadPv(){const j=await api('/api/admin/panel');if(S&&j.ok){PV=j.devices;paint()}}
 async function loadOs(){const j=await api('/api/admin/offserver');if(S&&j.ok){OS=j;paint()}}
 async function loadRv(){const j=await api('/api/admin/revenue');if(S&&j.ok){RV=j;RV._t=now();paint()}}
@@ -13288,7 +13321,7 @@ function vOv(){const live=KEYS.filter(r=>stt(r)[0]!=='ex').length,soon=KEYS.filt
 function vMk(){const m=isM(),pb=(id,arr,cur,lab)=>`<div class="pl" id="${id}">${arr.map(v=>`<button data-c="${id}" data-v="${esc(v)}" class="${v==cur?'on':''}">${esc(lab(v))}</button>`).join('')}</div>`;
  return `<div class="cd"><h2>Tạo key mới</h2>${m?`<div class="lb">Loại key</div>${pb('type',['user','sub'],CF.type,v=>v==='user'?'Key người dùng':'Key admin phụ')}`:''}
  ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” (đầu <b>TOOLS-</b>) dùng chung ${CS.length?CS.map(x=>esc(GL[x]||x)).join(' · '):'(chưa game nào tích “Dùng key chung”)'} · Auto cược LC là key riêng (đầu <b>AUTO-</b>)${CG.some(x=>x!=='all'&&x!=='autolc')?' · game đã bỏ tích dùng key chung có key riêng (đầu tên game)':''}</span></div>${pb('game',CG,CF.game,v=>v==='all'?'Mọi game':(GL[v]||v))}`:''}
- <div class="lb">Thời hạn <span class="mu s">— tính từ lần dùng đầu tiên</span></div>${pb('days',DAYS,CF.days,v=>DL[v]||v+' ngày')}
+ <div class="lb">Thời hạn <span class="mu s">— tính từ lần dùng đầu tiên</span></div>${pb('days',HRS.map(h=>'h'+h).concat(DAYS),CF.days,v=>String(v)[0]==='h'?String(v).slice(1)+' giờ':(DL[v]||v+' ngày'))}
  <div class="lb">Tặng thêm thời gian <span class="mu s">— cộng vào hạn khi key được kích hoạt</span></div><div class="tb" style="margin:0"><input class="in" id="cba" type="number" min="0" max="99999" value="${CF.ba}" style="width:110px"><select class="in" id="cbu">${Object.keys(UL).map(u=>`<option value="${u}"${CF.bu===u?' selected':''}>${UL[u]}</option>`).join('')}</select><span class="s mu" id="cbp" style="align-self:center">${CF.ba>0?'= '+norm(CF.ba*UN[CF.bu]):'Không tặng thêm'}</span></div>
  <div class="lb">Số thiết bị tối đa</div>${pb('dev',DEVO,CF.dev,v=>v+' máy')}
  <div class="tb" style="margin-top:16px"><div class="pl" style="align-items:center"><button class="ib" data-a="n" data-v="-1">−</button><b id="cn" style="min-width:28px;text-align:center">${CF.n}</b><button class="ib" data-a="n" data-v="1">+</button></div><input class="in q" id="cnote" maxlength="40" placeholder="Ghi chú (vd: khách A)"><button class="pr" data-a="mk">Tạo ${CF.n} key</button></div>
@@ -13594,10 +13627,10 @@ async function brAct(b){const a=b.dataset.a;
  if(a==='brdel'){if(!await ask('Xóa thông báo này khỏi TẤT CẢ khách của bot? Bot sẽ tự xóa tin trong từng khung chat, không hoàn tác được.','Xóa hết'))return;b.disabled=true;const j=await api('/api/admin/broadcast/delete',{id:b.dataset.v});b.disabled=false;if(j.ok){BC=j;btShow();toast('Đã xếp hàng xóa — bot sẽ xóa trong vài giây')}else toast(j.loi||'Lỗi',1);return}
  if(a==='brsend'){const t=($('#bcx')||{}).value||'';if(!t.trim())return toast('Chưa nhập nội dung',1);if(!await ask('Gửi thông báo này tới TOÀN BỘ khách của bot?','Gửi ngay'))return;b.disabled=true;const j=await api('/api/admin/broadcast/send',{text:t});b.disabled=false;if(j.ok){BCD='';BC=j;btShow();toast('Đã xếp hàng — bot sẽ gửi trong vài giây')}else toast(j.loi||'Lỗi',1)}}
 document.addEventListener('input',e=>{if(e.target.id==='bcx'){BCD=e.target.value;const c=$('#bcc');if(c)c.textContent=BCD.length+'/'+((BC&&BC.max)||3500)}});
-function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Setting key do ad phụ này tạo ra</h4><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_domains?' checked':''}> Key do ad phụ này tạo CHỈ được dùng từ các URL (website) bên dưới</label><textarea class="in" id="ksdomains" rows="4" placeholder="Mỗi dòng một domain, ví dụ:
+function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Setting key do ad phụ này tạo ra</h4><div class="s mu" style="line-height:1.5">Quyền loại key: mặc định ad phụ tạo được mọi loại key. Tích ô dưới rồi chọn loại nào thì ad phụ này CHỈ tạo được loại đó.</div><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksgr"${(r.key_settings||{}).restrict_games?' checked':''}> Ad phụ này CHỈ được tạo các loại key được tích bên dưới</label><div id="ksgl" style="display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 10px">${CG.map(g=>`<label class="s" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-ksg="${esc(g)}"${((r.key_settings||{}).games||[]).includes(g)?' checked':''}> ${esc(g==='all'?'Mọi game (TOOLS-)':(GL[g]||g))}</label>`).join('')}</div><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_domains?' checked':''}> Key do ad phụ này tạo CHỈ được dùng từ các URL (website) bên dưới</label><textarea class="in" id="ksdomains" rows="4" placeholder="Mỗi dòng một domain, ví dụ:
 phanmemdudoan.lovable.app
 app.example.com" style="width:100%;height:auto;padding:10px">${esc(((r.key_settings||{}).domains||[]).join('\n'))}</textarea><div class="s mu" style="line-height:1.5">Thêm bao nhiêu URL cũng được, mỗi dòng một URL (dán cả https://… hay có đường dẫn cũng được, server chỉ lấy phần domain; subdomain của URL cũng khớp). Đây là giới hạn theo <b>website</b>, không phải theo endpoint. Áp dụng ngay cho cả key đã bán; key gọi từ website khác, hoặc không có nguồn website (tool / curl) sẽ bị từ chối. Server đối chiếu Origin/Referer của trình duyệt nên client tự viết vẫn có thể giả header — không phải khóa tuyệt đối.</div><h4 style="margin-top:12px">Định dạng key</h4><div class="s mu" style="line-height:1.5">Tiền tố key ad phụ này tạo ra (2-20 ký tự: chữ, số, dấu -). Ví dụ SALE2026 → SALE2026-XXXX-XXXX-XXXX-XXXX. Chỉ áp cho key tạo mới, key cũ giữ nguyên.</div><div class="tb" style="margin-top:8px"><input class="in" id="ksformat" maxlength="20" placeholder="Tiền tố key, ví dụ SALE2026 (trống = mặc định theo game)" value="${esc((r.key_settings||{}).format||'')}"><button class="pr" data-a="kss" data-k="${esc(r.key)}">Lưu setting key</button></div>`}
-async function ksAct(b){const k=b.dataset.k,domains=((($('#ksdomains')||{}).value)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),restrict=!!($('#ksrestrict')||{}).checked,format=((($('#ksformat')||{}).value)||'').trim();b.disabled=true;const j=await api('/api/admin/keys/settings',{key:k,domains,restrict_domains:restrict,format});b.disabled=false;if(j.ok){const r=KEYS.find(x=>x.key===k);if(r)r.key_settings=j.key_settings;toast('Đã lưu setting key');openKey(k)}else toast(j.loi||'Lỗi',1)}
+async function ksAct(b){const k=b.dataset.k,domains=((($('#ksdomains')||{}).value)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),restrict=!!($('#ksrestrict')||{}).checked,format=((($('#ksformat')||{}).value)||'').trim(),games=[...document.querySelectorAll('#dg [data-ksg]')].filter(i=>i.checked).map(i=>i.dataset.ksg),rg=!!($('#ksgr')||{}).checked;b.disabled=true;const j=await api('/api/admin/keys/settings',{key:k,domains,restrict_domains:restrict,format,restrict_games:rg,games});b.disabled=false;if(j.ok){const r=KEYS.find(x=>x.key===k);if(r)r.key_settings=j.key_settings;toast('Đã lưu setting key');openKey(k)}else toast(j.loi||'Lỗi',1)}
 async function pmAct(b){const k=b.dataset.k,perms=[...document.querySelectorAll('#dg [data-pm]')].filter(i=>i.checked).map(i=>i.dataset.pm),tg=(($('#pmtg')||{}).value||'').trim();
  b.disabled=true;const j=await api('/api/admin/keys/perms',{key:k,perms,tg:tg||null});b.disabled=false;
  if(j.ok){const r=KEYS.find(x=>x.key===k);if(r){r.perms=j.perms;r.tg=j.tg}toast('Đã lưu quyền');openKey(k)}else toast(j.loi||'Lỗi',1)}
@@ -13631,7 +13664,7 @@ async function act(b){const d=b.dataset,a=d.a,k=d.k,w=d.w,v=d.v,tb=d.t;
  if(a==='rf'){await loadKeys();return toast('Đã làm mới')}
  if(a==='csv'){const rows=[['key','loai','game','trang_thai','het_han','so_thiet_bi','ghi_chu']].concat(vis().map(r=>[r.key,r.loai,r.game||'',stt(r)[1],r.het_han?new Date(r.het_han*1000).toISOString():'',r.so_dev+'/'+r.max_dev,r.ghi_chu||'']));const u=URL.createObjectURL(new Blob(['\ufeff'+rows.map(x=>x.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='keys.csv';l.click();return}
  if(a==='n'){CF.n=Math.max(1,Math.min(20,CF.n+(+v)));paint();return}
- if(a==='mk'){const j=await api('/api/admin/keys/create',{type:isM()?CF.type:'user',game:CF.game,days:CF.days,count:CF.n,max_dev:CF.dev,bonus_amount:CF.ba,bonus_unit:CF.bu,note:($('#cnote')||{}).value||''});if(j.ok){NEW=j.keys;await loadKeys();toast('Đã tạo '+j.keys.length+' key')}else toast(j.loi||'Lỗi',1);return}
+ if(a==='mk'){const j=await api('/api/admin/keys/create',{type:isM()?CF.type:'user',game:CF.game,days:(String(CF.days)[0]==='h'?0:CF.days),hours:(String(CF.days)[0]==='h'?+String(CF.days).slice(1):0),count:CF.n,max_dev:CF.dev,bonus_amount:CF.ba,bonus_unit:CF.bu,note:($('#cnote')||{}).value||''});if(j.ok){NEW=j.keys;await loadKeys();toast('Đã tạo '+j.keys.length+' key')}else toast(j.loi||'Lỗi',1);return}
  if(a==='del'){if(!await ask('Xóa key '+k+'? Người đang dùng sẽ bị đăng xuất ngay.','Xóa key'))return;const j=await api('/api/admin/keys/delete',{key:k});if(j.ok){$('#dg').close();NEW=NEW.filter(x=>x!==k);await loadKeys();toast('Đã xóa key')}else toast(j.loi||'Lỗi',1);return}
  if(a==='bdel'){const ks=[...SEL];if(!await ask('Xóa '+ks.length+' key đã chọn?','Xóa '+ks.length+' key'))return;const j=await api('/api/admin/keys/delete',{keys:ks});if(j.ok){SEL.clear();await loadKeys();toast('Đã xóa '+j.da_xoa+' key')}else toast(j.loi||'Lỗi',1);return}
  if(a==='clean'){if(!await ask('Xóa toàn bộ key đã hết hạn?','Xóa hết'))return;const j=await api('/api/admin/keys/delete',{expired:true});if(j.ok){await loadKeys();toast('Đã xóa '+j.da_xoa+' key')}else toast(j.loi||'Lỗi',1);return}
