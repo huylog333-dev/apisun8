@@ -798,9 +798,9 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (WR 9 ván của chế độ < 45%, tối thiểu 6 ván -> đảo final)
-    "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 6, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 7, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 40,
     # AF: bẻ final riêng — THEO FINAL cả ALL (54.4%), CAO (60.6%) và THẤP (60.4%)
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 })))
@@ -935,7 +935,7 @@ BV_MD5_CFG = TableCfg("betvipmd5", _hit_env("BVMD5_", {
     "WR_WINDOW": 16, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     "FLIP_FINAL": False,
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 10, "AF_FLIP_HIGH_MIN": 90, "AF_FLIP_HIGH_MAX": 100,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 60, "AF_FLIP_HIGH_MAX": 100,
     "AF_MIN_GAMES": 10,
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
@@ -957,7 +957,7 @@ BV_HU_CFG = TableCfg("betviphu", _hit_env("BVHU_", {
     "AF_GROUP_FLIPPED_ONLY": False, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     "AF_MODE_FLIP": True, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 6, "AF_MODE_BELOW": 45,
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
 
