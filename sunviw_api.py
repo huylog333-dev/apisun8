@@ -8172,6 +8172,8 @@ def _norm_key(s):
 
 
 def _new_key(prefix, keys):
+    # Keep the server-generated 16-character random payload regardless of custom prefix.
+    prefix = re.sub(r"[^A-Za-z0-9_-]", "", str(prefix or "")).strip("-_")[:32] or "KEY"
     while True:
         k = prefix + "-" + "-".join("".join(secrets.choice(_KEY_ALPHA) for _ in range(4)) for _ in range(4))
         if k not in keys:
@@ -8823,6 +8825,13 @@ def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, b
             return None, "key khong hop le", False, None
         now = int(time.time())
         kg = _key_game(r)
+        # Keys sold by a configured sub-admin can be pinned to a whitelist of API endpoint paths.
+        if r.get("by") == "sub":
+            sub_rec = next((x for x in d["keys"].values() if x.get("type") == "sub" and x.get("by_name") == r.get("by_name")), None)
+            settings = (sub_rec or {}).get("key_settings") or {}
+            allowed_paths = settings.get("urls") if settings.get("restrict_urls") else None
+            if allowed_paths and request.path not in allowed_paths:
+                return None, "key nay khong duoc cap quyen cho endpoint nay", True, kg
         if _is_expired(r, now):
             return None, "key da het han", True, kg
         if not _game_ok(kg, game):
@@ -11509,7 +11518,8 @@ def api_admin_keys():
                      "max_dev": _max_dev(r), "so_dev": len(devs), "dung_luc": r.get("last"), "ip_cuoi": r.get("last_ip"), "thiet_bi": tb,
                      "game": _key_game(r) if r.get("type") == "user" else None,                                   # sun | hit | all (key cũ chưa gán game)
                      "game_cu": r.get("type") == "user" and str(r.get("game") or "").lower() not in KEY_GAMES + _KEY_DEAD_GAMES + ("all",),   # True = key tạo trước khi có chia game
-                     "perms": (_sub_perms(r) if r.get("type") == "sub" else None), "tg": r.get("tg")})
+                     "perms": (_sub_perms(r) if r.get("type") == "sub" else None), "tg": r.get("tg"),
+                     "key_settings": (r.get("key_settings") or {}) if r.get("type") == "sub" else None})
     rows.sort(key=lambda x: -(x["tao_luc"] or 0))
     return _json({"ok": True, "role": s["r"], "name": s["n"], "ngay": list(KEY_DAYS), "so_tb": list(KEY_DEV_OPTIONS),
                   "games": [{"id": g, "ten": KEY_GAME_LABEL[g]} for g in (("all",) + KEY_GAMES)], "unified": KEY_UNIFIED, "keys": rows,
@@ -11574,8 +11584,16 @@ def api_admin_keys_create():
         if len(d["keys"]) + cnt > KEY_MAX_TOTAL:
             return _json({"ok": False, "loi": "day file key, xoa bot key het han"}, 400)
         made = []
+        owner_settings = {}
+        key_prefix = KEY_PREFIX[game]
+        if kind == "user" and s["r"] == "sub":
+            sub_rec = next((r for r in d["keys"].values() if r.get("type") == "sub" and r.get("by_name") == s["n"]), None)
+            owner_settings = (sub_rec or {}).get("key_settings") or {}
+            custom_prefix = str(owner_settings.get("format") or "").strip()
+            if custom_prefix:
+                key_prefix = custom_prefix
         for _ in range(cnt):
-            k = _new_key("AD" if kind == "sub" else KEY_PREFIX[game], d["keys"])
+            k = _new_key("AD" if kind == "sub" else key_prefix, d["keys"])
             d["keys"][k] = {"type": kind, "by": s["r"], "by_name": s["n"], "created": now, "exp": (0 if KEY_START_ON_ACTIVATE else now + days * 86400 + bonus),
                             "days": days, "note": note, "owner": None, "max_dev": mdev, "devs": {}}
             if bonus:
@@ -12867,6 +12885,49 @@ def api_admin_broadcast_delete():
     return _json(_bc_view())
 
 
+@app.route("/api/admin/keys/settings", methods=["POST"])
+def api_admin_keys_settings():
+    """Admin chính config giới hạn endpoint và tiền tố key của một admin phụ."""
+    s, err = _need_admin()
+    if err:
+        return err
+    if s["r"] != "main":
+        return _json({"ok": False, "loi": "chi admin chinh moi doi setting key admin phu"}, 403)
+    b = request.get_json(silent=True) or {}
+    k = _norm_key(b.get("key"))
+    urls = b.get("urls", [])
+    if not isinstance(urls, list) or len(urls) > 64:
+        return _json({"ok": False, "loi": "danh sach URL khong hop le (toi da 64)"}, 400)
+    clean_urls = []
+    for raw in urls:
+        path = str(raw or "").strip()
+        if not path:
+            continue
+        parsed = urllib.parse.urlsplit(path)
+        if parsed.scheme or parsed.netloc or not path.startswith("/") or "?" in path or "#" in path or ".." in path or not re.fullmatch(r"/[A-Za-z0-9_./-]{1,120}", path):
+            return _json({"ok": False, "loi": "URL chi duoc la endpoint path dang /api/predictsun (khong nhap domain/query)"}, 400)
+        if path not in clean_urls:
+            clean_urls.append(path)
+    restrict = bool(b.get("restrict_urls"))
+    prefix = str(b.get("format") or "").strip().upper()
+    if prefix and not re.fullmatch(r"[A-Z0-9_-]{2,32}", prefix):
+        return _json({"ok": False, "loi": "dinh dang key/prefix chi gom chu, so, _ -, dai 2-32 ky tu"}, 400)
+    if restrict and not clean_urls:
+        return _json({"ok": False, "loi": "hay them it nhat mot endpoint hoac tat gioi han URL"}, 400)
+    with _kv_lock:
+        d = _kv_load()
+        rec = d["keys"].get(k)
+        if not rec or rec.get("type") != "sub":
+            return _json({"ok": False, "loi": "khong thay key admin phu"}, 404)
+        rec["key_settings"] = {"restrict_urls": restrict, "urls": clean_urls, "format": prefix}
+        try:
+            _kv_save(d)
+        except OSError as e:
+            return _json({"ok": False, "loi": f"khong ghi duoc file key: {e}"}, 500)
+    _audit("sub_key_settings", by=s["n"], target=k[:8], restrict_urls=restrict, url_count=len(clean_urls))
+    return _json({"ok": True, "key_settings": rec["key_settings"]})
+
+
 @app.route("/api/admin/keys/perms", methods=["POST"])
 def api_admin_keys_perms():
     """CHỈ ADMIN CHÍNH: đặt quyền + Chat ID Telegram cho 1 key admin phụ: {"key": "...", "perms": ["deposit", ...], "tg": 123456789 | null}."""
@@ -13495,7 +13556,10 @@ async function brAct(b){const a=b.dataset.a;
  if(a==='brdel'){if(!await ask('Xóa thông báo này khỏi TẤT CẢ khách của bot? Bot sẽ tự xóa tin trong từng khung chat, không hoàn tác được.','Xóa hết'))return;b.disabled=true;const j=await api('/api/admin/broadcast/delete',{id:b.dataset.v});b.disabled=false;if(j.ok){BC=j;btShow();toast('Đã xếp hàng xóa — bot sẽ xóa trong vài giây')}else toast(j.loi||'Lỗi',1);return}
  if(a==='brsend'){const t=($('#bcx')||{}).value||'';if(!t.trim())return toast('Chưa nhập nội dung',1);if(!await ask('Gửi thông báo này tới TOÀN BỘ khách của bot?','Gửi ngay'))return;b.disabled=true;const j=await api('/api/admin/broadcast/send',{text:t});b.disabled=false;if(j.ok){BCD='';BC=j;btShow();toast('Đã xếp hàng — bot sẽ gửi trong vài giây')}else toast(j.loi||'Lỗi',1)}}
 document.addEventListener('input',e=>{if(e.target.id==='bcx'){BCD=e.target.value;const c=$('#bcc');if(c)c.textContent=BCD.length+'/'+((BC&&BC.max)||3500)}});
-function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div>`}
+function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Giới hạn key bán ra</h4><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_urls?' checked':''}> Chỉ cho phép key dùng các endpoint bên dưới</label><textarea class="in" id="ksurls" rows="4" placeholder="Mỗi dòng một endpoint, ví dụ:
+/api/predictsun
+/api/predicthittxthuong" style="width:100%;height:auto;padding:10px">${esc(((r.key_settings||{}).urls||[]).join('\n'))}</textarea><div class="s mu">Nhập path API, không phải domain; chỉ các endpoint được liệt kê mới chấp nhận key do admin phụ này tạo.</div><div class="tb" style="margin-top:8px"><input class="in" id="ksformat" maxlength="32" placeholder="Prefix key, ví dụ SALE2026 (trống = mặc định game)" value="${esc((r.key_settings||{}).format||'')}"><button class="pr" data-a="kss" data-k="${esc(r.key)}">Lưu setting key</button></div>`}
+async function ksAct(b){const k=b.dataset.k,urls=((($('#ksurls')||{}).value)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),restrict=!!($('#ksrestrict')||{}).checked,format=((($('#ksformat')||{}).value)||'').trim();b.disabled=true;const j=await api('/api/admin/keys/settings',{key:k,urls,restrict_urls:restrict,format});b.disabled=false;if(j.ok){const r=KEYS.find(x=>x.key===k);if(r)r.key_settings=j.key_settings;toast('Đã lưu setting key');openKey(k)}else toast(j.loi||'Lỗi',1)}
 async function pmAct(b){const k=b.dataset.k,perms=[...document.querySelectorAll('#dg [data-pm]')].filter(i=>i.checked).map(i=>i.dataset.pm),tg=(($('#pmtg')||{}).value||'').trim();
  b.disabled=true;const j=await api('/api/admin/keys/perms',{key:k,perms,tg:tg||null});b.disabled=false;
  if(j.ok){const r=KEYS.find(x=>x.key===k);if(r){r.perms=j.perms;r.tg=j.tg}toast('Đã lưu quyền');openKey(k)}else toast(j.loi||'Lỗi',1)}
@@ -13517,7 +13581,7 @@ async function addT(keys,amount,unit){const j=await api('/api/admin/keys/add-tim
  if(j.ok){for(const k in j.ket_qua){const r=KEYS.find(x=>x.key===k);if(r)Object.assign(r,j.ket_qua[k])}FL=new Set(Object.keys(j.ket_qua));paint();toast('Đã cộng '+norm(j.giay)+' cho '+j.da_cong+' key'+(j.bo_qua?' (bỏ qua '+j.bo_qua+')':''));return true}toast(j.loi||'Lỗi',1);return false}
 async function act(b){const d=b.dataset,a=d.a,k=d.k,w=d.w,v=d.v,tb=d.t;
   if(a&&a.slice(0,2)==='nt')return ntAct(b);if(a&&a.slice(0,2)==='cx')return cxAct(b);if(a&&a.slice(0,3)==='adg')return agAct(b);
-  if(a&&a.slice(0,2)==='tb')return btAct(b);if(a&&a.slice(0,2)==='br')return brAct(b);if(a==='pms')return pmAct(b);
+  if(a&&a.slice(0,2)==='tb')return btAct(b);if(a&&a.slice(0,2)==='br')return brAct(b);if(a==='kss')return ksAct(b);if(a==='pms')return pmAct(b);
  if(a==='add'){const ok=await addT([k],+d.h,d.u||'hour'),dl=$('#dg');if(ok&&dl.open&&dl.dataset.k===k)openKey(k);return}
  if(a==='badd')return addT([...SEL],1,'hour');
  if(a==='addc')return openAdd([k]);if(a==='baddc')return openAdd([...SEL]);
