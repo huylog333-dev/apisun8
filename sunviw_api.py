@@ -8825,13 +8825,20 @@ def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, b
             return None, "key khong hop le", False, None
         now = int(time.time())
         kg = _key_game(r)
-        # Keys sold by a configured sub-admin can be pinned to a whitelist of API endpoint paths.
+        # Browser keys sold by a configured sub-admin can be restricted to source website domains.
         if r.get("by") == "sub":
             sub_rec = next((x for x in d["keys"].values() if x.get("type") == "sub" and x.get("by_name") == r.get("by_name")), None)
             settings = (sub_rec or {}).get("key_settings") or {}
-            allowed_paths = settings.get("urls") if settings.get("restrict_urls") else None
-            if allowed_paths and request.path not in allowed_paths:
-                return None, "key nay khong duoc cap quyen cho endpoint nay", True, kg
+            allowed_domains = settings.get("domains") if settings.get("restrict_domains") else None
+            if allowed_domains:
+                source = request.headers.get("Origin", "").strip() or request.headers.get("Referer", "").strip()
+                try:
+                    source_host = (urllib.parse.urlsplit(source).hostname or "").lower().rstrip(".")
+                except ValueError:
+                    source_host = ""
+                # Match exact domain or its subdomains; reject missing/invalid browser source.
+                if not source_host or not any(source_host == host or source_host.endswith("." + host) for host in allowed_domains):
+                    return None, "Key không được cấp quyền sử dụng từ website này", True, kg
         if _is_expired(r, now):
             return None, "key da het han", True, kg
         if not _game_ok(kg, game):
@@ -12895,36 +12902,41 @@ def api_admin_keys_settings():
         return _json({"ok": False, "loi": "chi admin chinh moi doi setting key admin phu"}, 403)
     b = request.get_json(silent=True) or {}
     k = _norm_key(b.get("key"))
-    urls = b.get("urls", [])
-    if not isinstance(urls, list) or len(urls) > 64:
-        return _json({"ok": False, "loi": "danh sach URL khong hop le (toi da 64)"}, 400)
-    clean_urls = []
-    for raw in urls:
-        path = str(raw or "").strip()
-        if not path:
+    domains = b.get("domains", [])
+    if not isinstance(domains, list) or len(domains) > 64:
+        return _json({"ok": False, "loi": "danh sach domain khong hop le (toi da 64)"}, 400)
+    clean_domains = []
+    for raw in domains:
+        host = str(raw or "").strip().lower().rstrip(".")
+        if not host:
             continue
-        parsed = urllib.parse.urlsplit(path)
-        if parsed.scheme or parsed.netloc or not path.startswith("/") or "?" in path or "#" in path or ".." in path or not re.fullmatch(r"/[A-Za-z0-9_./-]{1,120}", path):
-            return _json({"ok": False, "loi": "URL chi duoc la endpoint path dang /api/predictsun (khong nhap domain/query)"}, 400)
-        if path not in clean_urls:
-            clean_urls.append(path)
-    restrict = bool(b.get("restrict_urls"))
+        # Accept hostname only (optional https:// prefix), no path, port, credentials, or wildcard.
+        if "://" in host:
+            parsed = urllib.parse.urlsplit(host)
+            if parsed.scheme not in ("http", "https") or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+                return _json({"ok": False, "loi": "chi nhap domain, vd phanmemdudoan.lovable.app"}, 400)
+            host = parsed.hostname or ""
+        if not host or len(host) > 253 or not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+$", host):
+            return _json({"ok": False, "loi": "domain khong hop le, vd phanmemdudoan.lovable.app"}, 400)
+        if host not in clean_domains:
+            clean_domains.append(host)
+    restrict = bool(b.get("restrict_domains"))
     prefix = str(b.get("format") or "").strip().upper()
     if prefix and not re.fullmatch(r"[A-Z0-9_-]{2,32}", prefix):
         return _json({"ok": False, "loi": "dinh dang key/prefix chi gom chu, so, _ -, dai 2-32 ky tu"}, 400)
-    if restrict and not clean_urls:
-        return _json({"ok": False, "loi": "hay them it nhat mot endpoint hoac tat gioi han URL"}, 400)
+    if restrict and not clean_domains:
+        return _json({"ok": False, "loi": "hay them it nhat mot domain hoac tat gioi han website"}, 400)
     with _kv_lock:
         d = _kv_load()
         rec = d["keys"].get(k)
         if not rec or rec.get("type") != "sub":
             return _json({"ok": False, "loi": "khong thay key admin phu"}, 404)
-        rec["key_settings"] = {"restrict_urls": restrict, "urls": clean_urls, "format": prefix}
+        rec["key_settings"] = {"restrict_domains": restrict, "domains": clean_domains, "format": prefix}
         try:
             _kv_save(d)
         except OSError as e:
             return _json({"ok": False, "loi": f"khong ghi duoc file key: {e}"}, 500)
-    _audit("sub_key_settings", by=s["n"], target=k[:8], restrict_urls=restrict, url_count=len(clean_urls))
+    _audit("sub_key_settings", by=s["n"], target=k[:8], restrict_domains=restrict, domain_count=len(clean_domains))
     return _json({"ok": True, "key_settings": rec["key_settings"]})
 
 
@@ -13556,10 +13568,10 @@ async function brAct(b){const a=b.dataset.a;
  if(a==='brdel'){if(!await ask('Xóa thông báo này khỏi TẤT CẢ khách của bot? Bot sẽ tự xóa tin trong từng khung chat, không hoàn tác được.','Xóa hết'))return;b.disabled=true;const j=await api('/api/admin/broadcast/delete',{id:b.dataset.v});b.disabled=false;if(j.ok){BC=j;btShow();toast('Đã xếp hàng xóa — bot sẽ xóa trong vài giây')}else toast(j.loi||'Lỗi',1);return}
  if(a==='brsend'){const t=($('#bcx')||{}).value||'';if(!t.trim())return toast('Chưa nhập nội dung',1);if(!await ask('Gửi thông báo này tới TOÀN BỘ khách của bot?','Gửi ngay'))return;b.disabled=true;const j=await api('/api/admin/broadcast/send',{text:t});b.disabled=false;if(j.ok){BCD='';BC=j;btShow();toast('Đã xếp hàng — bot sẽ gửi trong vài giây')}else toast(j.loi||'Lỗi',1)}}
 document.addEventListener('input',e=>{if(e.target.id==='bcx'){BCD=e.target.value;const c=$('#bcc');if(c)c.textContent=BCD.length+'/'+((BC&&BC.max)||3500)}});
-function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Giới hạn key bán ra</h4><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_urls?' checked':''}> Chỉ cho phép key dùng các endpoint bên dưới</label><textarea class="in" id="ksurls" rows="4" placeholder="Mỗi dòng một endpoint, ví dụ:
-/api/predictsun
-/api/predicthittxthuong" style="width:100%;height:auto;padding:10px">${esc(((r.key_settings||{}).urls||[]).join('\n'))}</textarea><div class="s mu">Nhập path API, không phải domain; chỉ các endpoint được liệt kê mới chấp nhận key do admin phụ này tạo.</div><div class="tb" style="margin-top:8px"><input class="in" id="ksformat" maxlength="32" placeholder="Prefix key, ví dụ SALE2026 (trống = mặc định game)" value="${esc((r.key_settings||{}).format||'')}"><button class="pr" data-a="kss" data-k="${esc(r.key)}">Lưu setting key</button></div>`}
-async function ksAct(b){const k=b.dataset.k,urls=((($('#ksurls')||{}).value)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),restrict=!!($('#ksrestrict')||{}).checked,format=((($('#ksformat')||{}).value)||'').trim();b.disabled=true;const j=await api('/api/admin/keys/settings',{key:k,urls,restrict_urls:restrict,format});b.disabled=false;if(j.ok){const r=KEYS.find(x=>x.key===k);if(r)r.key_settings=j.key_settings;toast('Đã lưu setting key');openKey(k)}else toast(j.loi||'Lỗi',1)}
+function pmBox(r){const cur=new Set(r.perms||[]);return `<h4>Quyền admin phụ${r.dung_boi?' · '+esc(r.dung_boi):''}</h4><div class="s mu" style="line-height:1.5">Tích quyền nào thì admin phụ này dùng được quyền đó ở <b>panel</b> và <b>bot</b> (áp dụng ngay, không cần đăng nhập lại). Mặc định: duyệt nạp · duyệt feedback · broadcast.</div><div id="pml" style="margin:8px 0">${PC.map(p=>`<label class="s" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pm="${esc(p.id)}"${cur.has(p.id)?' checked':''}><span>${esc(p.ten)} <span class="mu">· ${esc(p.noi)}${p.mac_dinh?' · mặc định':''}</span></span></label>`).join('')}</div><div class="tb"><input class="in" id="pmtg" inputmode="numeric" maxlength="15" placeholder="Chat ID Telegram" value="${esc(r.tg||'')}"><button class="pr" data-a="pms" data-k="${esc(r.key)}">Lưu quyền</button></div><h4>Giới hạn website sử dụng key</h4><label class="s" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="ksrestrict"${(r.key_settings||{}).restrict_domains?' checked':''}> Chỉ cho phép key dùng từ các website bên dưới</label><textarea class="in" id="ksdomains" rows="4" placeholder="Mỗi dòng một domain, ví dụ:
+phanmemdudoan.lovable.app
+app.example.com" style="width:100%;height:auto;padding:10px">${esc(((r.key_settings||{}).domains||[]).join('\n'))}</textarea><div class="s mu">Nhập domain website (không cần https://). Server đối chiếu Origin/Referer; key gọi từ domain khác hoặc không gửi nguồn trình duyệt hợp lệ sẽ bị từ chối. Client tự viết có thể giả header nên đây không phải khóa domain tuyệt đối.</div><div class="tb" style="margin-top:8px"><input class="in" id="ksformat" maxlength="32" placeholder="Prefix key, ví dụ SALE2026 (trống = mặc định game)" value="${esc((r.key_settings||{}).format||'')}"><button class="pr" data-a="kss" data-k="${esc(r.key)}">Lưu setting key</button></div>`}
+async function ksAct(b){const k=b.dataset.k,domains=((($('#ksdomains')||{}).value)||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean),restrict=!!($('#ksrestrict')||{}).checked,format=((($('#ksformat')||{}).value)||'').trim();b.disabled=true;const j=await api('/api/admin/keys/settings',{key:k,domains,restrict_domains:restrict,format});b.disabled=false;if(j.ok){const r=KEYS.find(x=>x.key===k);if(r)r.key_settings=j.key_settings;toast('Đã lưu setting key');openKey(k)}else toast(j.loi||'Lỗi',1)}
 async function pmAct(b){const k=b.dataset.k,perms=[...document.querySelectorAll('#dg [data-pm]')].filter(i=>i.checked).map(i=>i.dataset.pm),tg=(($('#pmtg')||{}).value||'').trim();
  b.disabled=true;const j=await api('/api/admin/keys/perms',{key:k,perms,tg:tg||null});b.disabled=false;
  if(j.ok){const r=KEYS.find(x=>x.key===k);if(r){r.perms=j.perms;r.tg=j.tg}toast('Đã lưu quyền');openKey(k)}else toast(j.loi||'Lỗi',1)}
