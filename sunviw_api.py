@@ -812,19 +812,19 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "TIE_LOGIC": "LC_PARITY_MR",
     "CONSEC_CHECK": True,
     # WR có trọng số (xét 16 ván gần nhất, ván mới nhất nặng x2.4 — plateau 14..18 đều đạt 54.0%..55.0%)
-    "WR_WINDOW": 16, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 13, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic (bẻ khi WR <= 25% hoặc >= 75%, tối thiểu 8 ván · plateau 6..10 phẳng 54.97%)
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 25, "AF_FLIP_HIGH_MIN": 75, "AF_FLIP_HIGH_MAX": 100,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 65, "AF_FLIP_HIGH_MAX": 100,
     "AF_MIN_GAMES": 8,
     # AF: bước 2 nhóm CAO/THẤP (3 chế độ ALL/CAO/THẤP · chỉ logic bị bẻ vào CAO/THẤP · đổi chế độ cần >= 2/11 phiếu · plateau SW 2..6 ổn định 54.3%..55.0%)
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
     "AF_SWITCH": True, "AF_SWITCH_NEED": 2, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (TẮT trên cả 3 chế độ để tránh dao động cửa sổ ngắn)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): False = THEO bình thường
+    "AF_MODE_FLIP_ALL": True, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": True,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): False = THEO bình thường
     # AF: bẻ final riêng — THEO FINAL cả 3 chế độ: ALL (54.6% · post 55.1%), CAO (55.3% · post 54.8%) và THẤP (58.8% · post 60.2%)
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
     # đánh giá đúng/sai + số ván lưu
