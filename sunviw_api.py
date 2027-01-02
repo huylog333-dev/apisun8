@@ -808,11 +808,11 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "GID": "lc_md5",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 350,    # 350 ván gần nhất cho mọi logic (cửa sổ ổn định nhất & cân bằng TÀI/XỈU trên cầu MD5)
+    "DATA_WIN": 2000,    # 350 ván gần nhất cho mọi logic (cửa sổ ổn định nhất & cân bằng TÀI/XỈU trên cầu MD5)
     "TIE_LOGIC": "LC_PARITY_MR",
     "CONSEC_CHECK": True,
     # WR có trọng số (xét 16 ván gần nhất, ván mới nhất nặng x2.4 — plateau 14..18 đều đạt 54.0%..55.0%)
-    "WR_WINDOW": 13, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    "WR_WINDOW": 16, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic (bẻ khi WR <= 25% hoặc >= 75%, tối thiểu 8 ván · plateau 6..10 phẳng 54.97%)
@@ -826,7 +826,7 @@ LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
     "AF_MODE_FLIP_ALL": True, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": True,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): False = THEO bình thường
     # AF: bẻ final riêng — THEO FINAL cả 3 chế độ: ALL (54.6% · post 55.1%), CAO (55.3% · post 54.8%) và THẤP (58.8% · post 60.2%)
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 })))
@@ -847,7 +847,7 @@ LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
     "FLIP_FINAL": False,
     # AF: bước 1 bẻ logic (bẻ khi WR <= 15% hoặc >= 85%, tối thiểu 8 ván · plateau 6..10 phẳng 55.43%)
     "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 15, "AF_FLIP_HIGH_MIN": 85, "AF_FLIP_HIGH_MAX": 100,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 60, "AF_FLIP_HIGH_MAX": 100,
     "AF_MIN_GAMES": 8,
     # AF: bước 2 nhóm CAO/THẤP (3 chế độ ALL/CAO/THẤP · AF_SWITCH=False & AF_GROUP_NEED_MAJORITY=False -> vào nhóm ngay khi logic đạt ngưỡng cực 0..15 / 85..100)
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": False,
