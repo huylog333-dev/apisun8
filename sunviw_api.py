@@ -496,7 +496,7 @@ SUN_WS_TOKEN_MODE = os.environ.get("SUNWIN_WS_TOKEN_MODE", "auto")
 #   Dưới 40 bị nâng lên 40 (các logic cần ~30-40 ván mới đủ bằng chứng).
 #   ► Ở ĐÂU: SUN = dòng DATA_WIN ngay bên dưới. Các bàn khác = khoá "DATA_WIN" nằm ngay dưới "HIST_KEEP" trong khối config của CHÍNH bàn đó
 #     (HIT_TXTHUONG_CFG · HIT_TXMD5_CFG · LC_MD5_CFG · LC_HU_CFG · BV_MD5_CFG · BV_HU_CFG · MX_MD5_CFG · MX_HU_CFG) — sửa bàn nào CHỈ ảnh hưởng bàn đó.
-#   ► Giá trị trong file này: SUN = 0 (env SUNVIW_DATA_WIN) · LC MD5 = 700 · LC Hũ = 240 · BetVip MD5 = 120 · các bàn còn lại = 0. Bàn nào ≠ 0 thì NAY mọi logic đọc ĐÚNG số ván đó (trước đây logic nhỏ hơn giữ cửa sổ riêng).
+#   ► Giá trị trong file này: SUN = 300 (env SUNVIW_DATA_WIN) · LC MD5 = 350 · LC Hũ = 0 · BetVip MD5 = 120 · các bàn còn lại = 0. Bàn nào ≠ 0 thì NAY mọi logic đọc ĐÚNG số ván đó (trước đây logic nhỏ hơn giữ cửa sổ riêng).
 #   ⚠ Đổi số xong phải bấm nút "🔄 Tính lại theo config" ở panel /api/html: tool chạy lại 13 logic cho các ván đã lưu theo số ván data mới (ván nào đã tính bằng đúng số hiện tại thì bỏ qua -> bấm lần 2 gần như tức thì).
 #   Đổi mà không sửa file (env): SUNVIW_DATA_WIN (SUN) · <TIỀN TỐ BÀN>DATA_WIN cho từng bàn: HITTXTHUONG_ · HITTXMD5_ · LCMD5_ · LCHU_ · BVMD5_ · BVHU_ · MXMD5_ · MXHU_  (vd. LCMD5_DATA_WIN=300)
 
@@ -789,7 +789,7 @@ HIT_TXMD5_CFG = TableCfg("hittxmd5", _hit_env("HITTXMD5_", {
 #       · Tài/Xỉu tính theo TỔNG xúc xắc (>= 11 = Tài), không đọc resultTruyenThong.
 #   Panel /api/html có 2 tab "LC MD5" · "LC Hũ" (mỗi tab có nút Xóa lịch sử / Tính lại theo config / Xóa data riêng).
 #   Ý nghĩa thông số: giống các khối "CONFIG HITCLUB" / "CONFIG AF" / "CONFIG WR CÓ TRỌNG SỐ" phía trên. Sửa khối bàn nào CHỈ ảnh hưởng bàn đó.
-#   ► Khối LC HŨ đang là BẢN SAO config của LC MD5 (chưa backtest riêng cho Hũ) — chỉnh riêng khi đã có số liệu.
+#   ► Cả LC MD5 & LC Hũ đã được backtest & walk-forward riêng (so sánh 1 chế độ, 2 chế độ CT/AC/AT và 3 chế độ ALL/CAO/THẤP -> 3 chế độ đạt OOS cao nhất trên cả 2 bàn).
 #   Đổi mà không sửa file (env):
 #       LC_ENABLED=0 (tắt cả 2 bàn; tên cũ TELE68_ENABLED vẫn nhận) · LC_MD5_API_URL (tên cũ TELE68_API_URL) · LC_HU_API_URL — dùng khi token `at=` đổi
 #       LC_REFERER (tên cũ TELE68_REFERER; thêm header Referer/Origin nếu server đòi) · LC_MD5_PATH (tên cũ TELE68_TXMD5_PATH) · LC_HU_PATH đổi file lưu
@@ -801,62 +801,62 @@ LC_REFERER = (os.environ.get("LC_REFERER") or os.environ.get("TELE68_REFERER") o
 LC_MD5_PATH = os.environ.get("LC_MD5_PATH") or os.environ.get("TELE68_TXMD5_PATH") or _data_path("tele68_txmd5.json")
 LC_HU_PATH = os.environ.get("LC_HU_PATH") or _data_path("lc_hu.json")
 
-# ─ BÀN 1: LC MD5 (tên cũ Tele68 MD5) — bộ 11 logic RIÊNG ("lcmd5" · SEQ11_LCMD5) + AF/WR tối ưu trên data lcmd5 ─
+# ─ BÀN 1: LC MD5 (tên cũ Tele68 MD5) — bộ 11 logic RIÊNG ("lcmd5" · SEQ11_LCMD5 · DATA_WIN=350) + AF/WR tối ưu trên data lcmd5 (n=1951 · ALL 54.97% · OOS 55.41%) ─
 LC_MD5_CFG = TableCfg("lcmd5", _hit_env("LCMD5_", _hit_env("TELE68TXMD5_", {
-    "LOGICSET": "lcmd5",   # ◄◄ bộ 11 logic RIÊNG cho LC MD5 (DICEFLOW · FAST_BOCPD · TRANSBOUND · TOTZONE · DICEGAP · DICESHAPE · FAST_AFM · SOFTKNN · DIRMC · REGIMEADAPT · ENTROPYGATE)
+    "LOGICSET": "lcmd5",   # ◄◄ bộ 11 logic RIÊNG cho LC MD5 (TOTZONE · FAST_BOCPD · LC_PARITY_MR · DICEGAP · BAL · CHOPSTEP · PAIRRHYTHM · TOTAR_ADAPT · DICESHAPE · CUSUMREG · SPARSE)
     "ENABLED": True,
     "GID": "lc_md5",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 0,      # 0 = mỗi logic đọc đúng cửa sổ tối ưu riêng (300..450 ván), không kéo data cũ 3000 ván làm loãng cầu hiện tại
-    "TIE_LOGIC": "FAST_AFM",
+    "DATA_WIN": 350,    # 350 ván gần nhất cho mọi logic (cửa sổ ổn định nhất & cân bằng TÀI/XỈU trên cầu MD5)
+    "TIE_LOGIC": "LC_PARITY_MR",
     "CONSEC_CHECK": True,
-    # WR có trọng số (xét 11 ván gần nhất, ván mới nhất nặng x2.5 — plateau 9..13 đều đạt 54.6%..57.7%)
-    "WR_WINDOW": 11, "WR_DECAY": 0.75, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.5, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    # WR có trọng số (xét 16 ván gần nhất, ván mới nhất nặng x2.4 — plateau 14..18 đều đạt 54.0%..55.0%)
+    "WR_WINDOW": 16, "WR_DECAY": 0.78, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.4, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
-    # AF: bước 1 bẻ logic (bẻ khi WR <= 40% hoặc >= 60%, tối thiểu 7 ván)
-    "AF_ENABLED": True, "AF_FLIP_LOW": 40, "AF_FLIP_HIGH": 60,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 60, "AF_FLIP_HIGH_MAX": 100,
-    "AF_MIN_GAMES": 7,
-    # AF: bước 2 nhóm CAO/THẤP (chỉ logic bị bẻ vào CAO/THẤP · đổi chế độ cần >= 3/11 phiếu)
+    # AF: bước 1 bẻ logic (bẻ khi WR <= 25% hoặc >= 75%, tối thiểu 8 ván · plateau 6..10 phẳng 54.97%)
+    "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 25, "AF_FLIP_HIGH_MIN": 75, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 8,
+    # AF: bước 2 nhóm CAO/THẤP (3 chế độ ALL/CAO/THẤP · chỉ logic bị bẻ vào CAO/THẤP · đổi chế độ cần >= 2/11 phiếu · plateau SW 2..6 ổn định 54.3%..55.0%)
     "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 3, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
-    # AF: bước 3 bẻ theo WR chế độ (WR 9 ván của chế độ < 45%, tối thiểu 6 ván -> đảo final)
-    "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 7, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 40,
-    "AF_MODE_FLIP_ALL": True, "AF_MODE_FLIP_CAO": True, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC): hiện AF_MODE_FLIP=True = bẻ MỌI chế độ. Muốn vd chỉ ALL bẻ còn CAO/THẤP theo: đặt AF_MODE_FLIP=False, ALL=True, CAO=False, THAP=False
-    # AF: bẻ final riêng — THEO FINAL cả ALL (54.4%), CAO (60.6%) và THẤP (60.4%)
+    "AF_SWITCH": True, "AF_SWITCH_NEED": 2, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    # AF: bước 3 bẻ theo WR chế độ (TẮT trên cả 3 chế độ để tránh dao động cửa sổ ngắn)
+    "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): False = THEO bình thường
+    # AF: bẻ final riêng — THEO FINAL cả 3 chế độ: ALL (54.6% · post 55.1%), CAO (55.3% · post 54.8%) và THẤP (58.8% · post 60.2%)
     "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": True,
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 })))
 
-# ─ BÀN 2: LC HŨ — bộ 11 logic RIÊNG ("lchu" · SEQ11_LCHU) + AF/WR tối ưu trên data lchu ─
+# ─ BÀN 2: LC HŨ — bộ 11 logic RIÊNG ("lchu" · SEQ11_LCHU · DATA_WIN=0) + AF/WR tối ưu trên data lchu (n=1455 · ALL 55.43% · OOS 55.79%) ─
 LC_HU_CFG = TableCfg("lchu", _hit_env("LCHU_", {
-    "LOGICSET": "lchu",    # ◄◄ bộ 11 logic RIÊNG cho LC Hũ (REGIMEADAPT · FAST_AFM · RLS · RUNDYN · HYBRID_AR · STREAKASYM · KNNH · DICEGAP · CPSEG · HEDGE · TRANSBOUND)
+    "LOGICSET": "lchu",    # ◄◄ bộ 11 logic RIÊNG không trùng cặp cho LC Hũ (AFM · REGIME · RUNDYN · REV5_CHOP35 · CUSUMREG · DICE_PAR_SPEC · REGIMEADAPT · STREAKASYM · RUNCTX · BANDIT_MULTI · RLS)
     "ENABLED": True,
     "GID": "lc_hu",
     "POLL_SEC": 3.0,
     "HIST_KEEP": HIST_KEEP,
-    "DATA_WIN": 250,    # 250 ván gần nhất — bắt nhịp đảo pha bệt <-> 1-1 nhanh hơn của bàn Hũ (plateau ổn định)
-    "TIE_LOGIC": "FAST_AFM",
+    "DATA_WIN": 0,      # 0 = mỗi logic đọc đúng cửa sổ tối ưu riêng (200..450 ván) trên bàn Hũ
+    "TIE_LOGIC": "AFM",
     "CONSEC_CHECK": True,
-    # WR có trọng số (xét 15 ván gần nhất, ván mới nhất nặng x2.5 — plateau 13..17 cực phẳng 54.3%..55.7%)
-    "WR_WINDOW": 15, "WR_DECAY": 0.75, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.5, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
+    # WR có trọng số (xét 13 ván gần nhất, ván mới nhất nặng x2.8 — plateau 11..15 đều đạt 54.8%..55.4%)
+    "WR_WINDOW": 13, "WR_DECAY": 0.70, "WR_FLOOR": 0.45, "WR_WEIGHT_NEWEST": 2.8, "WR_FLIP_WEIGHT": False, "WR_MIN_GAMES": 1,
     # bẻ final (dùng khi AF tắt)
     "FLIP_FINAL": False,
-    # AF: bước 1 bẻ logic (bẻ khi WR <= 40% hoặc >= 60%, tối thiểu 7 ván)
-    "AF_ENABLED": True, "AF_FLIP_LOW": 40, "AF_FLIP_HIGH": 60,
-    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 40, "AF_FLIP_HIGH_MIN": 60, "AF_FLIP_HIGH_MAX": 100,
-    "AF_MIN_GAMES": 7,
-    # AF: bước 2 nhóm CAO/THẤP (chỉ logic bị bẻ vào CAO/THẤP · đổi chế độ cần >= 4/11 phiếu)
-    "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": True,
-    "AF_SWITCH": True, "AF_SWITCH_NEED": 4, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
+    # AF: bước 1 bẻ logic (bẻ khi WR <= 15% hoặc >= 85%, tối thiểu 8 ván · plateau 6..10 phẳng 55.43%)
+    "AF_ENABLED": True, "AF_FLIP_LOW": 37, "AF_FLIP_HIGH": 63,
+    "AF_FLIP_BAND": True, "AF_FLIP_LOW_MIN": 0, "AF_FLIP_LOW_MAX": 15, "AF_FLIP_HIGH_MIN": 85, "AF_FLIP_HIGH_MAX": 100,
+    "AF_MIN_GAMES": 8,
+    # AF: bước 2 nhóm CAO/THẤP (3 chế độ ALL/CAO/THẤP · AF_SWITCH=False & AF_GROUP_NEED_MAJORITY=False -> vào nhóm ngay khi logic đạt ngưỡng cực 0..15 / 85..100)
+    "AF_GROUP_FLIPPED_ONLY": True, "AF_GROUP_NEED_MAJORITY": False,
+    "AF_SWITCH": False, "AF_SWITCH_NEED": 5, "AF_SWITCH_LEAD": False, "AF_SWITCH_PRIO": True,
     # AF: bước 3 bẻ theo WR chế độ (TẮT cho LC Hũ để tránh dao động ở cửa sổ ngắn)
     "AF_MODE_FLIP": False, "AF_MODE_WINDOW": 9, "AF_MODE_MIN": 7, "AF_MODE_BELOW": 45,
-    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): True = chế độ đó bị bẻ khi WR chế độ < AF_MODE_BELOW · False = THEO bình thường — vd ALL=True · CAO=False · THAP=False
-    # AF: bẻ final riêng — THEO FINAL cả ALL (55.0%), CAO (58.9%) và THẤP (54.6%)
-    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": False, "AF_FLIP_FINAL_THAP": False, "AF_FLIP_FINAL_ALL": False,
+    "AF_MODE_FLIP_ALL": False, "AF_MODE_FLIP_CAO": False, "AF_MODE_FLIP_THAP": False,   # BẺ CHẾ ĐỘ RIÊNG TỪNG CHẾ ĐỘ (phép HOẶC với AF_MODE_FLIP): False = THEO bình thường
+    # AF: bẻ final riêng — THEO FINAL cả 3 chế độ: ALL (55.2% · post 55.3%), CAO (55.0% · post 54.6%) và THẤP (57.6% · post 61.3%)
+    "AF_FLIP_FINAL": False, "AF_FLIP_FINAL_CT": False, "AF_FLIP_FINAL_CAO": True, "AF_FLIP_FINAL_THAP": True, "AF_FLIP_FINAL_ALL": False,
     # đánh giá đúng/sai + số ván lưu
     "EVAL_WINDOW": 500, "PERSIST_KEEP": 500,
 }))
@@ -3929,44 +3929,170 @@ def lg_klmarkov(S, W=400, orders=(1, 2, 3, 4)):
     return _vote_sgn(score, y[-1])
 
 
-# ── lcmd5 · SEQ11_LCMD5 · 11 logic CHUYÊN BIỆT cho LC MD5 ──
+# LC-specific validated candidate logic implementations (strictly causal; backtested on lcmd5 & lchu).
+def lg_totar_adapt(S, W=400, p=6, lam=0.992):
+    """TOTAR_ADAPT: Adaptive RLS AR(6) trên chuỗi tổng xúc xắc chuẩn hoá."""
+    t, y = S["t"][-W:], S["y"][-W:]
+    n = len(t)
+    if n < 60:
+        return None
+    x = [(v - 10.5) / 3.0 for v in t]
+    d = p + 1
+    w = [0.0] * d
+    P = [[25.0 if i == j else 0.0 for j in range(d)] for i in range(d)]
+    for i in range(p, n):
+        u = [1.0] + [x[i - 1 - k] for k in range(p)]
+        Pu = [sum(P[a][b] * u[b] for b in range(d)) for a in range(d)]
+        den = lam + sum(u[a] * Pu[a] for a in range(d))
+        kk = [v / den for v in Pu]
+        e = x[i] - sum(w[a] * u[a] for a in range(d))
+        w = [w[a] + kk[a] * e for a in range(d)]
+        P = [[(P[a][b] - kk[a] * Pu[b]) / lam for b in range(d)] for a in range(d)]
+    u = [1.0] + [x[n - 1 - k] for k in range(p)]
+    f = sum(w[a] * u[a] for a in range(d))
+    return _vote_sgn(f, y[-1])
+
+
+def lg_lc_parity_mr(S, W=400, lr=0.16, l2=0.06):
+    """LC_PARITY_MR: Exponential-forgetting AdaGrad Logistic over parity, boundary bounce, chop-step & lag-10."""
+    y, t, _d = S["y"][-W:], S["t"][-W:], S["d"][-W:]
+    n = len(y)
+    if n < 80:
+        return None
+    py = [0]
+    for v in y:
+        py.append(py[-1] + v)
+
+    def feats(j):
+        t1 = t[j - 1]
+        y1 = y[j - 1]
+        r = 1
+        while r < 6 and j - 1 - r >= 0 and y[j - 1 - r] == y1:
+            r += 1
+        last_s = 2.0 * y1 - 1.0
+        par = 1.0 if (t1 % 2 == 1) else -1.0
+        bnd = 1.0 if t1 in (8, 9, 11) else (-1.0 if t1 in (10, 12, 13) else 0.0)
+        b10 = (py[j] - py[j - 10]) / 10.0 - 0.5
+        b24 = (py[j] - py[j - 24]) / 24.0 - 0.5
+        l3 = 2.0 * y[j - 3] - 1.0
+        l10 = 2.0 * y[j - 10] - 1.0
+        r2_ind = 1.0 if r == 2 else 0.0
+        r3_ind = 1.0 if r >= 3 else 0.0
+        return [
+            1.0,
+            last_s,
+            last_s * r2_ind,
+            last_s * r3_ind,
+            par,
+            bnd,
+            b10 * 2.5,
+            b24 * 3.0,
+            l3 * 0.7,
+            l10 * 0.7,
+        ]
+
+    D = 10
+    w = [0.0] * D
+    g2 = [1.0] * D
+    for j in range(25, n):
+        x = feats(j)
+        z = max(-20.0, min(20.0, sum(wi * xi for wi, xi in zip(w, x))))
+        p = 1.0 / (1.0 + math.exp(-z))
+        err = p - y[j]
+        for k in range(D):
+            gk = err * x[k] + (l2 * w[k] if k > 0 else 0.0)
+            g2[k] += gk * gk
+            w[k] -= lr * gk / math.sqrt(g2[k])
+    z = sum(wi * xi for wi, xi in zip(w, feats(n)))
+    return _vote_sgn(z, y[-1])
+
+
+def lg_dice_par_spec(S, W=350, lam=0.992, damp=0.42):
+    """DICE_PAR_SPEC: Exponentially decayed Naive Bayes on Dice Parity + Spread + TotalZone + RunBucket."""
+    y, t, d = S["y"][-W:], S["t"][-W:], S["d"][-W:]
+    n = len(y)
+    if n < 60:
+        return None
+    runs = [1] * n
+    for j in range(1, n):
+        runs[j] = runs[j - 1] + 1 if y[j] == y[j - 1] else 1
+
+    def feats(j):
+        a, b, c = sorted(d[j - 1])
+        sp = c - a
+        par = t[j - 1] & 1
+        zone = _tb6(t[j - 1])
+        mid_hi = 1 if b >= 4 else 0
+        rb = min(runs[j - 1], 4)
+        hi_dice = (1 if a >= 4 else 0) + (1 if b >= 4 else 0) + (1 if c >= 4 else 0)
+        return (par, zone, 0 if sp <= 1 else (1 if sp <= 3 else 2), mid_hi, rb, hi_dice)
+
+    cnt = defaultdict(lambda: [0.0, 0.0, 0])
+    p0_0 = p0_1 = 0.0
+    for j in range(2, n):
+        yy = y[j]
+        p0_0 = p0_0 * lam + (1.0 - yy)
+        p0_1 = p0_1 * lam + yy
+        for fi, fv in enumerate(feats(j)):
+            c = cnt[(fi, fv)]
+            if c[2] != j:
+                f = lam ** (j - c[2])
+                c[0] *= f
+                c[1] *= f
+                c[2] = j
+            c[yy] += 1.0
+    base = (p0_1 + 1.0) / (p0_0 + p0_1 + 2.0)
+    lp = math.log(base / (1.0 - base))
+    sc = lp
+    for fi, fv in enumerate(feats(n)):
+        c = cnt.get((fi, fv))
+        if c is None:
+            continue
+        f = lam ** (n - c[2])
+        c0, c1 = c[0] * f, c[1] * f
+        p = (c1 + 8.0 * base) / (c0 + c1 + 8.0)
+        sc += damp * (math.log(p / (1.0 - p)) - lp)
+    return _vote_sgn(sc, y[-1])
+
+
+# ── lcmd5 · SEQ11_LCMD5 · 11 logic CHUYÊN BIỆT cho LC MD5 (DW350#10 · max pairwise agr 78.8%, avg 57.3%) ──
 LOGIC_WIN_DEFAULT_LCMD5 = (
-    ("DICEFLOW", 350), ("FAST_BOCPD", 300), ("TRANSBOUND", 400), ("TOTZONE", 450), ("DICEGAP", 350),
-    ("DICESHAPE", 400), ("FAST_AFM", 400), ("SOFTKNN", 300), ("DIRMC", 350), ("REGIMEADAPT", 350), ("ENTROPYGATE", 400),
+    ("TOTZONE", 450), ("FAST_BOCPD", 300), ("LC_PARITY_MR", 400), ("DICEGAP", 350), ("BAL", 300),
+    ("CHOPSTEP", 400), ("PAIRRHYTHM", 450), ("TOTAR_ADAPT", 400), ("DICESHAPE", 400), ("CUSUMREG", 350), ("SPARSE", 500),
 )
-# ── lchu · SEQ11_LCHU · 11 logic CHUYÊN BIỆT cho LC Hũ ──
+# ── lchu · SEQ11_LCHU · 11 logic CHUYÊN BIỆT cho LC Hũ (không trùng cặp · max pairwise agr 75.8%, avg 60.9%) ──
 LOGIC_WIN_DEFAULT_LCHU = (
-    ("REGIMEADAPT", 350), ("FAST_AFM", 400), ("RLS", 400), ("RUNDYN", 400), ("HYBRID_AR", 400),
-    ("STREAKASYM", 250), ("KNNH", 200), ("DICEGAP", 350), ("CPSEG", 300), ("HEDGE", 300), ("TRANSBOUND", 400),
+    ("AFM", 450), ("REGIME", 250), ("RUNDYN", 400), ("REV5_CHOP35", 400), ("CUSUMREG", 350),
+    ("DICE_PAR_SPEC", 350), ("REGIMEADAPT", 350), ("STREAKASYM", 250), ("RUNCTX", 350), ("BANDIT_MULTI", 320), ("RLS", 400),
 )
 LOGIC_WIN_LCMD5 = {_nm: max(40, _env_num("LCMD5_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_LCMD5}
 LOGIC_WIN_LCHU = {_nm: max(40, _env_num("LCHU_WIN_" + _nm, _w, int)) for _nm, _w in LOGIC_WIN_DEFAULT_LCHU}
 
 SUN_LOGICS_LCMD5 = [
-    ("DICEFLOW", lambda S: lg_diceflow(S)),
-    ("FAST_BOCPD", lambda S: lg_fast_bocpd(S)),
-    ("TRANSBOUND", lambda S: lg_transbound(S)),
     ("TOTZONE", lambda S: lg_totzone(S)),
+    ("FAST_BOCPD", lambda S: lg_fast_bocpd(S)),
+    ("LC_PARITY_MR", lambda S: lg_lc_parity_mr(S)),
     ("DICEGAP", lambda S: lg_dicegap(S)),
+    ("BAL", lambda S: lg_bal(S)),
+    ("CHOPSTEP", lambda S: lg_chopstep(S)),
+    ("PAIRRHYTHM", lambda S: lg_pairrhythm(S)),
+    ("TOTAR_ADAPT", lambda S: lg_totar_adapt(S)),
     ("DICESHAPE", lambda S: lg_diceshape(S)),
-    ("FAST_AFM", lambda S: lg_fast_afm(S)),
-    ("SOFTKNN", lambda S: lg_softknn(S)),
-    ("DIRMC", lambda S: lg_dirmc(S)),
-    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
-    ("ENTROPYGATE", lambda S: lg_entropygate(S)),
+    ("CUSUMREG", lambda S: lg_cusumreg(S)),
+    ("SPARSE", lambda S: lg_sparse(S)),
 ]
 SUN_LOGICS_LCHU = [
-    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
-    ("FAST_AFM", lambda S: lg_fast_afm(S)),
-    ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
+    ("AFM", lambda S: lg_afm(S)),
+    ("REGIME", lambda S: lg_regime(S, 20, 250)),
     ("RUNDYN", lambda S: lg_rundyn(S)),
-    ("HYBRID_AR", lambda S: lg_hybrid_ar(S)),
+    ("REV5_CHOP35", lambda S: lg_rev5_chop35(S)),
+    ("CUSUMREG", lambda S: lg_cusumreg(S)),
+    ("DICE_PAR_SPEC", lambda S: lg_dice_par_spec(S)),
+    ("REGIMEADAPT", lambda S: lg_regimeadapt(S)),
     ("STREAKASYM", lambda S: lg_streakasym(S)),
-    ("KNNH", lambda S: lg_knnh(S)),
-    ("DICEGAP", lambda S: lg_dicegap(S)),
-    ("CPSEG", lambda S: lg_cpseg(S)),
-    ("HEDGE", lambda S: lg_hedge(S)),
-    ("TRANSBOUND", lambda S: lg_transbound(S)),
+    ("RUNCTX", lambda S: lg_runctx(S)),
+    ("BANDIT_MULTI", lambda S: lg_bandit_multi(S)),
+    ("RLS", lambda S: lg_rlsar(S, 6, 0.99)),
 ]
 
 
@@ -4262,8 +4388,8 @@ class _LogicSet:
 LSETS = {
     "v6": _LogicSet("v6", "SEQ13v6", SUN_LOGICS_V6, LOGIC_WIN_V6),
     "v7": _LogicSet("v7", "SEQ11v7", SUN_LOGICS_V7, LOGIC_WIN_V7),
-    "lcmd5": _LogicSet("lcmd5", "SEQ11_LCMD5", SUN_LOGICS_LCMD5, LOGIC_WIN_LCMD5, default_tie="FAST_AFM"),
-    "lchu": _LogicSet("lchu", "SEQ11_LCHU", SUN_LOGICS_LCHU, LOGIC_WIN_LCHU, default_tie="FAST_AFM"),
+    "lcmd5": _LogicSet("lcmd5", "SEQ11_LCMD5", SUN_LOGICS_LCMD5, LOGIC_WIN_LCMD5, default_tie="LC_PARITY_MR"),
+    "lchu": _LogicSet("lchu", "SEQ11_LCHU", SUN_LOGICS_LCHU, LOGIC_WIN_LCHU, default_tie="AFM"),
     "betvipmd5": _LogicSet("betvipmd5", "SEQ11_BVMD5", SUN_LOGICS_BVMD5, LOGIC_WIN_BVMD5, default_tie="EXP3RULES"),
     "betviphu": _LogicSet("betviphu", "SEQ11_BVHU", SUN_LOGICS_BVHU, LOGIC_WIN_BVHU, default_tie="LOCALDIFF"),
 }
@@ -6376,7 +6502,7 @@ PANEL_HTML = r"""<!doctype html>
 <title>SUNVIW · Radar Tài Xỉu</title>
 <meta name="theme-color" content="#090b10">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{
   --bg:#090b10;
@@ -6417,7 +6543,7 @@ body.ft .amb .t{opacity:1}
 body.fx .amb .x{opacity:1}
 
 /* ── Main Shell ── */
-.shell{max-width:1320px;margin:0 auto;padding:18px 22px 56px;display:flex;flex-direction:column;gap:16px}
+.shell{width:100%;max-width:1320px;margin:0 auto;padding:18px 22px 56px;display:flex;flex-direction:column;gap:16px}
 
 /* ── Top Command Header ── */
 .topbar{position:sticky;top:10px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;
@@ -6426,6 +6552,7 @@ body.fx .amb .x{opacity:1}
 .brand{display:flex;align-items:center;gap:11px}
 .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--s2);border:1px solid var(--ln2);flex:none}
 .logo svg{width:24px;height:24px;display:block}
+.logo svg[hidden]{display:none!important}
 .bn b{display:block;font:800 17px/1.1 var(--f);letter-spacing:.03em;color:var(--tx)}
 .bn span{display:block;font-size:11px;color:var(--mu);font-weight:500}
 
@@ -6437,9 +6564,10 @@ body.fx .amb .x{opacity:1}
 .live.bad{border-color:rgba(244,63,94,.35);color:#fda4af}.live.bad i{background:var(--no);box-shadow:none}
 .live.idle{border-color:rgba(245,158,11,.35);color:#fcd34d}.live.idle i{background:var(--warn);box-shadow:none}
 .live em{font-style:normal;font-weight:700;color:#fff;font-size:10px;letter-spacing:.06em;padding:2px 7px;border-radius:6px;background:var(--no)}
-.ip-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;border:1px solid var(--ln2);background:var(--s2);font-size:12px;font-weight:600;color:var(--tx);transition:background .15s,border-color .15s}
-.ip-btn:hover{background:var(--s3);border-color:rgba(255,255,255,.26)}
-.ip-btn.on{background:var(--tx);color:#090b10;border-color:transparent}
+.ip-btn,.ui-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;border:1px solid var(--ln2);background:var(--s2);font-size:12px;font-weight:600;color:var(--tx);transition:background .15s,border-color .15s,transform .12s;white-space:nowrap}
+.ip-btn:hover,.ui-btn:hover{background:var(--s3);border-color:rgba(255,255,255,.26)}
+.ip-btn.on,.ui-btn.on{background:var(--tx);color:#090b10;border-color:transparent}
+.ui-btn{border-color:rgba(56,189,248,.35)}
 .dev-tag{padding:6px 10px;border-radius:10px;background:var(--s2);border:1px solid var(--ln);font:500 11px var(--mono);color:var(--mu2)}
 
 /* ── Clean Table Selector Strip ── */
@@ -6726,12 +6854,14 @@ body.fx .amb .x{opacity:1}
   #toasts{right:12px;left:12px;bottom:98px;align-items:stretch}.toast{max-width:none}
 }
 @media(max-width:700px){
-  .stage{grid-template-columns:1fr;justify-items:center;text-align:center;padding:22px 16px;gap:20px}
+  .topbar{gap:9px}.top-right{width:100%;justify-content:flex-start;gap:6px}
+  .stage{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;padding:20px 14px;gap:18px}
   .stage .chips,.eyebrow{justify-content:center}
-  .stage>div:nth-child(2){width:100%}
-  .orb{width:176px;height:176px}
-  .prev{width:100%}
-  .skel{grid-template-columns:1fr;justify-items:center}
+  .stage>div:nth-child(2){width:100%;min-width:0}
+  .orb{width:170px;height:170px}
+  .prev{width:100%;min-width:0;flex-direction:column!important;text-align:center!important;gap:10px!important;padding:14px}
+  .stage .prev>div{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+  .skel{grid-template-columns:minmax(0,1fr);justify-items:center}
   .ipstat{grid-template-columns:1fr}
   .hh{display:none}
   .hh,.hr{grid-template-columns:84px minmax(0,1fr) minmax(0,1fr) 34px;gap:8px}
@@ -6742,28 +6872,267 @@ body.fx .amb .x{opacity:1}
   .tl{grid-template-columns:44px minmax(0,1fr);gap:12px}.tl .ti{width:44px;height:44px;font-size:19px}.tl .btn{grid-column:1/-1;width:100%}
 }
 @media(max-width:420px){.kpi{padding:13px 12px;gap:10px}.kpi .v{font-size:24px}.ring{width:52px;height:52px}.ring:before{inset:5px}.kpi .ic{width:38px;height:38px;font-size:17px}}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UI 2 ("Lumina Analytics") — Bố cục, màu sắc, thẻ kết quả hoàn toàn khác biệt
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.ui2{
+  --bg:#eef2f7;--s1:#ffffff;--s2:#f8fafc;--s3:#e2e8f0;
+  --ln:rgba(15,23,42,.09);--ln2:rgba(15,23,42,.17);
+  --tx:#0f172a;--mu:#475569;--mu2:#64748b;
+  --tai:#e11d48;--tai2:#be123c;--tai-bg:#fff1f2;--tai-bd:#fecdd3;
+  --xiu:#2563eb;--xiu2:#1d4ed8;--xiu-bg:#eff6ff;--xiu-bd:#bfdbfe;
+  --ok:#059669;--no:#dc2626;--warn:#d97706;
+  --cao:#7c3aed;--thap:#b45309;--ac:#2563eb;
+  --r:16px;
+  --f:"Be Vietnam Pro","Inter",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+body.ui2 .tai{color:#e11d48}body.ui2 .xiu{color:#2563eb}
+body.ui2 .amb .n{background:radial-gradient(920px 440px at 14% -8%,rgba(37,99,235,.09),transparent 62%),radial-gradient(800px 380px at 90% 0%,rgba(225,29,72,.06),transparent 55%)}
+body.ui2 .amb .t{background:radial-gradient(820px 420px at 22% -8%,rgba(225,29,72,.10),transparent 62%)}
+body.ui2 .amb .x{background:radial-gradient(820px 420px at 22% -8%,rgba(37,99,235,.10),transparent 62%)}
+body.ui2 .topbar{background:rgba(255,255,255,.92);border-color:#dbe2ec;box-shadow:0 8px 28px -12px rgba(15,23,42,.12);border-radius:14px}
+body.ui2 .logo{background:#eff6ff;border-color:#bfdbfe}
+body.ui2 .bn b{color:#0f172a;letter-spacing:.01em}
+body.ui2 .radar-sum{background:#f8fafc;border-color:#e2e8f0;color:#334155}
+body.ui2 .radar-sum .st-t{color:#e11d48}body.ui2 .radar-sum .st-x{color:#2563eb}
+body.ui2 .live{background:#f8fafc;border-color:#e2e8f0;color:#334155}
+body.ui2 .live.bad{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+body.ui2 .live.idle{background:#fffbeb;border-color:#fde68a;color:#b45309}
+body.ui2 .ip-btn,body.ui2 .ui-btn{background:#f8fafc;border-color:#cbd5e1;color:#0f172a}
+body.ui2 .ip-btn:hover,body.ui2 .ui-btn:hover{background:#e2e8f0;border-color:#94a3b8}
+body.ui2 .ip-btn.on{background:#2563eb;color:#fff;border-color:transparent}
+body.ui2 .ui-btn{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
+body.ui2 .dev-tag{background:#f8fafc;border-color:#e2e8f0;color:#64748b}
+body.ui2 .card{background:#ffffff;border-color:#dde4ee;box-shadow:0 4px 18px -6px rgba(15,23,42,.08),0 1px 2px rgba(15,23,42,.04)}
+body.ui2 .pill.tai{color:#be123c;background:#fff1f2;border-color:#fda4af}
+body.ui2 .pill.xiu{color:#1d4ed8;background:#eff6ff;border-color:#93c5fd}
+body.ui2 .bd{background:#f1f5f9;color:#475569;border-color:#e2e8f0}
+body.ui2 .bd.ALL{color:#334155}
+body.ui2 .bd.CAO{color:#6d28d9;background:#f5f3ff;border-color:#ddd6fe}
+body.ui2 .bd.THAP{color:#b45309;background:#fffbeb;border-color:#fde68a}
+body.ui2 .bd.flip{color:#be123c;background:#fff1f2;border-color:#fecdd3}
+body.ui2 .bd.live2{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+
+/* UI 2: Horizontal Game Tab Strip */
+.deck.u2-deck{display:flex;flex-wrap:wrap;gap:7px;background:#ffffff;padding:8px;border-radius:14px;border:1px solid #dde4ee;box-shadow:0 2px 10px -4px rgba(15,23,42,.06)}
+.u2-tab{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;border:1px solid transparent;background:#f8fafc;color:#475569;font-size:12.5px;font-weight:600;transition:all .15s;white-space:nowrap}
+.u2-tab:hover{background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}
+.u2-tab.on{background:#0f172a;color:#ffffff;border-color:#0f172a;box-shadow:0 4px 12px -4px rgba(15,23,42,.35)}
+.u2-tab .u2-dot{width:8px;height:8px;border-radius:50%;background:var(--gc);flex:none}
+.u2-tab .u2-p{font:700 10.5px var(--f);padding:1px 7px;border-radius:6px;letter-spacing:.03em}
+.u2-tab .u2-p.tai{background:#ffe4e6;color:#be123c}.u2-tab.on .u2-p.tai{background:#e11d48;color:#fff}
+.u2-tab .u2-p.xiu{background:#dbeafe;color:#1d4ed8}.u2-tab.on .u2-p.xiu{background:#3b82f6;color:#fff}
+.u2-tab .u2-p.no{background:#e2e8f0;color:#64748b}.u2-tab.on .u2-p.no{background:rgba(255,255,255,.15);color:#cbd5e1}
+.u2-tab small{font:500 11px var(--mono);opacity:.72}
+
+/* UI 2: Split Signal Scoreboard Hero (NO Orb) */
+.u2-stage{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:18px;padding:20px 22px;align-items:stretch;position:relative;overflow:hidden}
+.u2-stage:before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:linear-gradient(90deg,var(--gc,#2563eb),var(--c2,#0f172a))}
+.u2-stage.t{--c2:#e11d48}.u2-stage.x{--c2:#2563eb}
+.u2-sig{display:flex;flex-direction:column;gap:12px;min-width:0}
+.u2-sig-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.u2-gbadge{display:inline-flex;align-items:center;gap:7px;font:700 12.5px var(--f);color:#0f172a;padding:4px 11px;border-radius:8px;background:#f1f5f9;border:1px solid #e2e8f0}
+.u2-gbadge i{width:8px;height:8px;border-radius:3px;background:var(--gc)}
+.u2-phien{font:600 12.5px var(--mono);color:#475569;padding:4px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0}
+.u2-phien b{color:#0f172a;font-weight:800}
+.u2-pick-box{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;padding:16px 18px;border-radius:14px;border:1px solid #e2e8f0;background:#f8fafc}
+.u2-pick-box.tai{background:linear-gradient(135deg,#fff1f2 0%,#ffffff 75%);border-color:#fecdd3}
+.u2-pick-box.xiu{background:linear-gradient(135deg,#eff6ff 0%,#ffffff 75%);border-color:#bfdbfe}
+.u2-pick-lbl{display:flex;flex-direction:column;gap:2px;padding-right:18px;border-right:1px solid rgba(15,23,42,.1)}
+.u2-pick-lbl small{font:700 10px var(--f);letter-spacing:.14em;text-transform:uppercase;color:#64748b}
+.u2-pick-lbl b{font:800 clamp(34px,4.5vw,44px)/1.02 var(--f);letter-spacing:-.01em}
+.u2-pick-box.tai .u2-pick-lbl b{color:#e11d48}
+.u2-pick-box.xiu .u2-pick-lbl b{color:#2563eb}
+.u2-meter{display:flex;flex-direction:column;gap:7px;min-width:0}
+.u2-meter-h{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:#475569}
+.u2-meter-h b{font:800 22px/1 var(--f);color:#0f172a}
+.u2-segs{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;height:10px}
+.u2-segs i{border-radius:3px;background:#e2e8f0;display:block}
+.u2-pick-box.tai .u2-segs i.on{background:linear-gradient(180deg,#f43f5e,#e11d48)}
+.u2-pick-box.xiu .u2-segs i.on{background:linear-gradient(180deg,#3b82f6,#2563eb)}
+.u2-meter small{font-size:11.5px;color:#64748b}
+
+.u2-prev{padding:15px 16px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.u2-prev-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 11px var(--f);letter-spacing:.08em;text-transform:uppercase;color:#64748b}
+.u2-prev-h b{font:700 12px var(--mono);color:#0f172a;text-transform:none;letter-spacing:0}
+.u2-dice{display:flex;justify-content:center;gap:10px;padding:4px 0}
+.u2-die{width:44px;height:44px;filter:drop-shadow(0 5px 10px rgba(15,23,42,.18))}
+.u2-prev-f{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px dashed #cbd5e1}
+.u2-prev-f .sum{font:800 22px/1 var(--f);color:#0f172a}.u2-prev-f .sum small{font-size:11.5px;font-weight:600;color:#64748b;margin-right:4px}
+
+/* UI 2: Unified 4-Cell Metric Strip */
+.kpis.u2-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#ffffff;border:1px solid #dde4ee;border-radius:16px;box-shadow:0 4px 18px -6px rgba(15,23,42,.08);overflow:hidden}
+.u2-kpi{padding:14px 16px;display:flex;flex-direction:column;gap:5px;border-right:1px solid #e2e8f0;min-width:0}
+.u2-kpi:last-child{border-right:0}
+.u2-kpi small{font:700 10.5px var(--f);letter-spacing:.08em;text-transform:uppercase;color:#64748b}
+.u2-kpi-v{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.u2-kpi-v b{font:800 26px/1.1 var(--f);letter-spacing:-.02em;color:#0f172a}
+.u2-kpi-v b.okc{color:#059669}.u2-kpi-v b.noc{color:#dc2626}.u2-kpi-v b.acc{color:#2563eb}
+.u2-kpi-v span{font-size:11.5px;font-weight:600;color:#64748b}
+.u2-kbar{height:5px;border-radius:99px;background:#e2e8f0;overflow:hidden;margin-top:2px}
+.u2-kbar i{display:block;height:100%;border-radius:99px}
+
+/* UI 2: Square Matrix Road & Bar Chart */
+body.ui2 .road{background:#ffffff;border-color:#dde4ee}
+body.ui2 .road h3,body.ui2 .sec h3{color:#475569}
+body.ui2 .spk-s{color:#475569}body.ui2 .spk-s b{color:#0f172a}
+.u2-mat{display:flex;flex-wrap:wrap;gap:5px}
+.u2-sq{position:relative;width:25px;height:25px;border-radius:6px;display:grid;place-items:center;font:800 11px var(--f);border:1px solid transparent;transition:transform .12s}
+.u2-sq:hover{transform:translateY(-2px)}
+.u2-sq.ok{background:#ecfdf5;color:#047857;border-color:#6ee7b7}
+.u2-sq.no{background:#fef2f2;color:#b91c1c;border-color:#fca5a5}
+.u2-sq.m-CAO:after,.u2-sq.m-THAP:after{content:"";position:absolute;right:2px;bottom:2px;width:5px;height:5px;border-radius:50%}
+.u2-sq.m-CAO:after{background:#7c3aed}.u2-sq.m-THAP:after{background:#d97706}
+.u2-bars{width:100%;height:92px;display:block;overflow:visible}
+
+/* UI 2: Underline Tabs & Controls */
+body.ui2 .seg.u2-seg{background:transparent;border:0;border-bottom:2px solid #dbe2ec;border-radius:0;padding:0;gap:18px}
+body.ui2 .seg.u2-seg button{border-radius:0;padding:9px 4px 10px;background:none;color:#64748b;font-weight:600;position:relative;margin-bottom:-2px;border-bottom:2px solid transparent}
+body.ui2 .seg.u2-seg button:hover{color:#0f172a}
+body.ui2 .seg.u2-seg button.on{background:none;color:#2563eb;font-weight:700;border-bottom-color:#2563eb}
+body.ui2 .cx{background:#ffffff;border-color:#cbd5e1;color:#475569}
+body.ui2 .cx:hover{color:#0f172a;border-color:#94a3b8}
+body.ui2 .cx.on{background:#0f172a;border-color:#0f172a;color:#ffffff}
+body.ui2 .cx.CAO b{color:#7c3aed}body.ui2 .cx.THAP b{color:#d97706}
+body.ui2 .cx.on.CAO b,body.ui2 .cx.on.THAP b{color:#fff}
+body.ui2 .mtog{background:#ffffff;border-color:#cbd5e1;color:#475569}
+body.ui2 .mtog.on{color:#5b21b6;border-color:#c4b5fd;background:#f5f3ff}
+body.ui2 .hbar input{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
+body.ui2 .btn{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
+body.ui2 .btn:hover{background:#f1f5f9;border-color:#94a3b8}
+body.ui2 .btn.pri{background:#2563eb;color:#ffffff;border-color:transparent}
+body.ui2 .btn.dng{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
+body.ui2 .btn.dng.solid{background:#dc2626;color:#fff}
+
+/* UI 2: Horizontal Prediction Ledger (distinct from UI 1 rows) */
+.u2-hwrap{background:#ffffff;border:1px solid #d7e0ec;border-radius:16px;overflow:hidden;box-shadow:0 6px 22px -10px rgba(15,23,42,.12)}
+.u2-htop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 16px;background:linear-gradient(90deg,#f8fafc 0%,#ffffff 65%);border-bottom:1px solid #e5ecf5}
+.u2-htop-l{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:700;color:#0f172a}
+.u2-htop-l b{font:800 11.5px var(--mono);padding:2px 8px;border-radius:6px;background:#0f172a;color:#ffffff}
+.u2-htop-bar{flex:1;min-width:110px;max-width:240px;height:7px;border-radius:99px;background:#e2e8f0;overflow:hidden}
+.u2-htop-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#059669,#10b981);transition:width .3s ease}
+.u2-hsum-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.u2-hs{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:7px;font-weight:700;font-size:11.5px;background:#f1f5f9;color:#0f172a;border:1px solid transparent}
+.u2-hs.ok{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+.u2-hs.no{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+.u2-hs.wr{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+
+.u2-hhead,.u2-hrow{display:grid;grid-template-columns:124px 104px 22px 104px 56px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:0 16px}
+.u2-hhead{padding-top:8px;padding-bottom:8px;background:#f8fafc;border-bottom:1px solid #e5ecf5;font:700 10px var(--f);letter-spacing:.1em;text-transform:uppercase;color:#64748b}
+.u2-hrow{padding-top:9px;padding-bottom:9px;border-bottom:1px solid #edf2f7;background:#ffffff;transition:background .12s}
+.u2-hrow:last-child{border-bottom:0}
+.u2-hrow.ok{background:linear-gradient(90deg,rgba(5,150,105,.075) 0%,rgba(255,255,255,0) 42%)}
+.u2-hrow.no{background:linear-gradient(90deg,rgba(220,38,38,.07) 0%,rgba(255,255,255,0) 42%)}
+.u2-hrow:hover{background:#f1f5f9}
+.u2-hid{display:flex;align-items:center;gap:7px;font:700 12.5px var(--mono);color:#0f172a;white-space:nowrap;min-width:0}
+.u2-hdot{width:8px;height:8px;border-radius:2px;flex:none;background:#059669}
+.u2-hrow.no .u2-hdot{background:#dc2626}
+.u2-htag{display:inline-flex;align-items:center;justify-content:center;padding:3px 9px;border-radius:6px;font:800 11.5px/1.1 var(--f);letter-spacing:.03em;border:1px solid transparent;white-space:nowrap;justify-self:start}
+.u2-htag.t{color:#be123c;background:#fff1f2;border-color:#fecdd3}
+.u2-htag.x{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}
+.u2-harr{color:#94a3b8;font-weight:800;font-size:12px;text-align:center}
+.u2-hsumc{display:inline-flex;align-items:center;justify-content:center;padding:3px 7px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;font:700 11.5px var(--mono);color:#334155;justify-self:start;min-width:34px}
+.u2-hsumc.ta{color:#be123c;background:#fff1f2;border-color:#fecdd3}
+.u2-hsumc.xi{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}
+.u2-hsumc.none{color:#94a3b8;background:transparent;border-color:transparent}
+.u2-htags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.u2-htags .bd{font-size:10px;padding:1px 6px}
+.u2-st{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 9px;border-radius:7px;font:800 10.5px var(--f);letter-spacing:.04em;white-space:nowrap;justify-self:end}
+.u2-st.ok{background:#059669;color:#ffffff;border:1px solid #059669;box-shadow:0 2px 8px -3px rgba(5,150,105,.45)}
+.u2-st.no{background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5}
+
+/* UI 2: Logic, Tools, IP, Modals, Gate, Dock */
+body.ui2 .vs .a{background:linear-gradient(90deg,#e11d48,#fb7185)}
+body.ui2 .vs .b{background:linear-gradient(90deg,#1d4ed8,#3b82f6)}
+body.ui2 .callout,body.ui2 .lc,body.ui2 .ipr,body.ui2 .lock,body.ui2 .state,body.ui2 .empty{background:#ffffff;border-color:#dde4ee}
+body.ui2 .bar{background:#e2e8f0}body.ui2 .bar:after{background:rgba(15,23,42,.22)}
+body.ui2 .lc-wr .bar{background:#e2e8f0}body.ui2 .lc-wr em{color:#be123c}
+body.ui2 .tl .ti{background:#f1f5f9;border-color:#e2e8f0}
+body.ui2 .tl.danger{border-color:#fecaca}body.ui2 .tl-zone.dz{color:#dc2626}
+body.ui2 .ip-search,body.ui2 .lock input,body.ui2 .mbox input.mi{background:#f8fafc;border-color:#cbd5e1;color:#0f172a}
+body.ui2 .kb{background:#f1f5f9;border-color:#e2e8f0;color:#0f172a}
+body.ui2 .kb.sun{color:#b45309;border-color:#fde68a;background:#fffbeb}
+body.ui2 .kb.hit{color:#be185d;border-color:#fbcfe8;background:#fdf2f8}
+body.ui2 .kb.lc{color:#0f766e;border-color:#99f6e4;background:#f0fdfa}
+body.ui2 .kb.betvip{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}
+body.ui2 .kb.max789{color:#c2410c;border-color:#fed7aa;background:#fff7ed}
+body.ui2 .kb.autolc{color:#6d28d9;border-color:#ddd6fe;background:#f5f3ff}
+body.ui2 .kb.src-key{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+body.ui2 .kb.src-panel{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}
+body.ui2 .kb.src-old{color:#b45309;background:#fffbeb;border-color:#fde68a}
+body.ui2 .bnr{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
+body.ui2 .bnr.bad{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+body.ui2 .bnr.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}
+body.ui2 .state code{background:#f8fafc;border-color:#e2e8f0;color:#be123c}
+body.ui2 .sk{background:linear-gradient(100deg,#e2e8f0 30%,#f1f5f9 50%,#e2e8f0 70%);background-size:220% 100%}
+body.ui2 .gate{background:rgba(241,245,249,.86)}
+body.ui2 .gbox,body.ui2 .mbox{background:#ffffff;border-color:#cbd5e1;box-shadow:0 24px 60px -20px rgba(15,23,42,.2)}
+body.ui2 .gic,body.ui2 .gcode{background:#f8fafc;border-color:#e2e8f0}
+body.ui2 .modal{background:rgba(15,23,42,.42)}
+body.ui2 .toast{background:#ffffff;border-color:#cbd5e1;color:#0f172a;box-shadow:0 14px 34px -10px rgba(15,23,42,.18)}
+body.ui2 .dock{background:rgba(255,255,255,.95);border-color:#cbd5e1;box-shadow:0 12px 32px -8px rgba(15,23,42,.18)}
+body.ui2 .dk{color:#475569}body.ui2 .dk span{background:#f1f5f9}
+body.ui2 .dk.on{background:#eff6ff;color:#1d4ed8}body.ui2 .dk.on span{background:#2563eb;color:#fff}
+body.ui2 .dk i{border-color:#ffffff}
+body.ui2 .spin{border-color:rgba(15,23,42,.12);border-top-color:#2563eb}
+
+@media(max-width:1080px){
+  .u2-stage{grid-template-columns:minmax(0,1fr)}
+  .kpis.u2-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .u2-kpi:nth-child(2){border-right:0}
+  .u2-kpi:nth-child(1),.u2-kpi:nth-child(2){border-bottom:1px solid #e2e8f0}
+}
+@media(max-width:900px){
+  .deck.u2-deck{display:none}
+}
+@media(max-width:700px){
+  .u2-stage{padding:14px 13px;gap:12px;min-width:0}
+  .u2-sig,.u2-pick-box,.u2-prev,.u2-meter{min-width:0;max-width:100%}
+  .u2-sig-top,.u2-prev-h,.u2-prev-f{flex-wrap:wrap}
+  .u2-pick-box{grid-template-columns:minmax(0,1fr);gap:11px;padding:12px 13px}
+  .u2-pick-lbl{border-right:0;border-bottom:1px solid rgba(15,23,42,.08);padding-right:0;padding-bottom:9px;flex-direction:row;align-items:center;justify-content:space-between;width:100%}
+  .u2-htop{padding:10px 11px;gap:8px}
+  .u2-hhead{display:none}
+  .u2-hrow{grid-template-columns:70px 36px 12px 36px 26px minmax(0,1fr) 52px;gap:4px;padding:8px 9px}
+  .u2-hid{font-size:11px;gap:4px}
+  .u2-hdot{width:6px;height:6px}
+  .u2-htag{padding:2px 4px;font-size:10px;border-radius:5px}
+  .u2-harr{font-size:10px}
+  .u2-hsumc{min-width:22px;padding:2px 4px;font-size:10px;border-radius:5px}
+  .u2-htags .bd{font-size:9px;padding:1px 4px}
+  .u2-st{padding:3px 4px;font-size:9px;border-radius:5px}
+}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#dfe4f0"/></linearGradient>
+  <linearGradient id="dg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#334155"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
 </defs></svg>
 <div class="amb"><i class="n"></i><i class="t"></i><i class="x"></i></div>
 
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <div class="logo">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <div class="logo" id="brandlogo">
+        <svg id="logo-u1" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="#94a3b8" stroke-width="1.6"/>
           <circle cx="8" cy="8" r="1.8" fill="#fb923c"/><circle cx="16" cy="8" r="1.8" fill="#38bdf8"/>
           <circle cx="12" cy="12" r="2" fill="#f1f5f9"/><circle cx="8" cy="16" r="1.8" fill="#38bdf8"/><circle cx="16" cy="16" r="1.8" fill="#fb923c"/>
         </svg>
+        <svg id="logo-u2" viewBox="0 0 24 24" fill="none" aria-hidden="true" hidden>
+          <rect x="3" y="13" width="4" height="8" rx="1.2" fill="#2563eb"/>
+          <rect x="10" y="8" width="4" height="13" rx="1.2" fill="#059669"/>
+          <rect x="17" y="4" width="4" height="17" rx="1.2" fill="#e11d48"/>
+        </svg>
       </div>
-      <div class="bn"><b>SUNVIW</b><span>Radar Tài Xỉu Live</span></div>
+      <div class="bn"><b id="brandname">SUNVIW</b><span id="brandsub">Radar Tài Xỉu Live</span></div>
     </div>
     <div class="top-right">
       <div class="radar-sum" id="rsum"></div>
       <div class="live idle" id="live"><i></i><span>Đang khởi động…</span></div>
+      <button class="ui-btn" id="uibtn" data-ui="toggle" type="button" title="Chuyển đổi giữa 2 giao diện hoàn toàn khác nhau">❖ UI 1</button>
       <button class="ip-btn" id="ipbtn" data-g="ip" type="button">🌐 IP</button>
       <div class="dev-tag" id="sfoot"></div>
     </div>
@@ -6835,6 +7204,23 @@ let showMode=ls.g('smode')!=='0';
 let pane=['hist','logic','tools'].includes(ls.g('pane'))?ls.g('pane'):'hist';
 let shell='';
 let TS=ls.g('ts')==='all'?'all':'one',ACTB='',TRES=null;
+const _qUi=(()=>{try{return new URLSearchParams(location.search).get('ui')}catch(e){return null}})();
+let uiMode=(_qUi==='1'||_qUi==='2')?_qUi:(ls.g('sv_ui')==='2'?'2':'1');
+if(_qUi==='1'||_qUi==='2')ls.s('sv_ui',uiMode);
+function applyUi(){
+  const u2=uiMode==='2';
+  document.body.classList.toggle('ui2',u2);
+  const b=$('#uibtn');if(b){b.textContent=u2?'❖ UI 2':'❖ UI 1';b.classList.toggle('on',u2)}
+  const l1=$('#logo-u1'),l2=$('#logo-u2');if(l1)l1.toggleAttribute('hidden',u2);if(l2)l2.toggleAttribute('hidden',!u2);
+  const bn=$('#brandname'),bs=$('#brandsub');
+  if(bn)bn.textContent=u2?'LIVE ANALYTICS':'SUNVIW';
+  if(bs)bs.textContent=u2?'Bảng Soi Cầu & Phiên':'Radar Tài Xỉu Live';
+  const tc=$('meta[name="theme-color"]');if(tc)tc.setAttribute('content',u2?'#eef2f7':'#090b10');
+}
+function setUi(m){
+  uiMode=(m==='2'?'2':'1');ls.s('sv_ui',uiMode);applyUi();
+  shell='';LAST=new WeakMap();paint();
+}
 
 async function api(url,o){
   o=o||{};
@@ -6849,7 +7235,7 @@ async function api(url,o){
   }finally{clearTimeout(to)}
 }
 
-const LAST=new WeakMap();
+let LAST=new WeakMap();
 function put(sel,html){
   const el=typeof sel==='string'?$(sel):sel;if(!el)return false;
   if(LAST.get(el)===html)return false;
@@ -6876,6 +7262,7 @@ const modeAcc=(h,m)=>{const r=h.filter(x=>x.che_do===m),k=r.filter(x=>x.dung).le
 function streak(h){if(!h||!h.length)return null;const f=!!h[0].dung;let n=0;for(const x of h){if(!!x.dung===f)n++;else break}return{ok:f,n}}
 const P={1:[[20,20]],2:[[11,11],[29,29]],3:[[11,11],[20,20],[29,29]],4:[[11,11],[29,11],[11,29],[29,29]],5:[[11,11],[29,11],[20,20],[11,29],[29,29]],6:[[11,10],[29,10],[11,20],[29,20],[11,30],[29,30]]};
 const die=n=>`<svg class="die" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#dg)"/><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="none" stroke="rgba(0,0,0,.18)"/>${(P[n]||[]).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${n===1?6:3.7}" fill="${n===1?'#e11d48':'#0f172a'}"/>`).join('')}</svg>`;
+const die2=n=>`<svg class="u2-die" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#dg2)"/><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="none" stroke="rgba(255,255,255,.16)"/>${(P[n]||[]).map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${n===1?6:3.7}" fill="${n===1?'#fb7185':'#f8fafc'}"/>`).join('')}</svg>`;
 const bd=(c,t,tip)=>`<span class="bd ${c}"${tip?` title="${esc(tip)}"`:''}>${t}</span>`;
 
 /* ── Navigation Deck & Mobile Dock ── */
@@ -6892,6 +7279,7 @@ function navHtml(dock){
     sub=d?(a.p===null?'Đang chờ…':`${a.p}% · ${a.t} ván`):(st.err?'Chưa có data':'Đang tải…');
     pred=d?d.du_doan:'';
     if(dock)return `<button class="dk${on?' on':''}" data-g="${g.k}" style="--gc:${g.c}" aria-label="${esc(g.n)}"><span>${g.s}</span>${esc(g.sn)}${cls?`<i class="${cls}"></i>`:''}</button>`;
+    if(uiMode==='2')return `<button class="u2-tab${on?' on':''}" data-g="${g.k}" style="--gc:${g.c}"><span class="u2-dot"></span><span>${esc(g.n)}</span><span class="u2-p ${cls||'no'}">${pred?(pred==='TÀI'?'TÀI':'XỈU'):'···'}</span><small>${a.p===null?'–':a.p+'%'}</small></button>`;
     return `<button class="gcard${on?' on':''}" data-g="${g.k}" style="--gc:${g.c}">
       <div class="gc-top"><span class="gc-ic">${g.s}</span><span class="gc-pp ${cls||'no'}">${pred?(pred==='TÀI'?'TÀI':'XỈU'):'···'}</span></div>
       <div class="gc-mid"><b>${esc(g.n)}</b><small>${esc(sub)}</small></div>
@@ -6913,12 +7301,36 @@ function modeInfo(d){
   return `<div class="chips">${parts.join('')}</div>${ex}${ch}`;
 }
 function prevHtml(d){
+  if(uiMode==='2'){
+    if(d.phien_truoc==null)return `<div class="u2-prev"><div class="u2-prev-h"><span>Phiên trước</span></div><div class="note">Chưa có kết quả phiên trước</div></div>`;
+    const dc=Array.isArray(d.xuc_xac)?`<div class="u2-dice">${d.xuc_xac.map(die2).join('')}</div>`:'';
+    return `<div class="u2-prev"><div class="u2-prev-h"><span>Kết quả vừa ra</span><b>#${esc(d.phien_truoc)}</b></div>${dc}<div class="u2-prev-f">${d.tong==null?'<span></span>':`<span class="sum"><small>Tổng</small>${esc(d.tong)}</span>`}<span class="pill ${cl(d.ket_qua_truoc)}">${esc(d.ket_qua_truoc)}</span></div></div>`;
+  }
   if(d.phien_truoc==null)return `<div class="prev"><small>Phiên trước</small><div class="note" style="margin-top:12px">Chưa có kết quả phiên trước</div></div>`;
   const dc=Array.isArray(d.xuc_xac)?`<div class="dice">${d.xuc_xac.map(die).join('')}</div>`:'';
   return `<div class="prev"><small>Phiên trước · #${esc(d.phien_truoc)}</small>${dc}<div>${d.tong==null?'':`<span class="sum"><small>Tổng</small>${esc(d.tong)}</span>`}</div><span class="pill ${cl(d.ket_qua_truoc)}">${esc(d.ket_qua_truoc)}</span></div>`;
 }
 function stageHtml(g,d){
   const c=cl(d.du_doan),sd=c==='tai'?'t':c==='xiu'?'x':'',conf=d.do_tin_cay;
+  if(uiMode==='2'){
+    const filled=Math.round(pc(conf)/10);
+    const segs=Array.from({length:10},(_,i)=>`<i class="${i<filled?'on':''}"></i>`).join('');
+    return `<section class="card u2-stage ${sd}" style="--gc:${g.c}">
+      <div class="u2-sig">
+        <div class="u2-sig-top"><span class="u2-gbadge"><i></i>${esc(g.n)}</span><span class="u2-phien">Phiên chờ <b>#${esc(d.phien)}</b></span></div>
+        <div class="u2-pick-box ${c}">
+          <div class="u2-pick-lbl"><small>Chốt dự đoán</small><b>${esc(d.du_doan)}</b></div>
+          <div class="u2-meter">
+            <div class="u2-meter-h"><span>Độ tin cậy</span><b>${conf==null?'–':conf+'%'}</b></div>
+            <div class="u2-segs">${segs}</div>
+            <small>Trung bình WR có trọng số · xét ${esc(d.so_van_wr==null?'?':d.so_van_wr)} ván gần nhất</small>
+          </div>
+        </div>
+        ${modeInfo(d)}
+      </div>
+      ${prevHtml(d)}
+    </section>`;
+  }
   return `<section class="card stage ${sd}" style="--gc:${g.c}">
     <div class="orb"><div class="orb-core"><small>Dự đoán</small><b>${esc(d.du_doan)}</b><span>#${esc(d.phien)}</span></div></div>
     <div>
@@ -6936,6 +7348,13 @@ function stageHtml(g,d){
 function kpiHtml(d){
   const a=acc(d),st=streak(d.lich_su);
   const rc=a.p==null?'#64748b':a.p>=55?'var(--ok)':a.p>=45?'var(--warn)':'var(--no)';
+  if(uiMode==='2'){
+    const wrCol=a.p==null?'':a.p>=55?'okc':a.p>=45?'':'noc';
+    return `<div class="u2-kpi"><small>Tỉ lệ chính xác</small><div class="u2-kpi-v"><b class="${wrCol}">${a.p==null?'–':a.p+'%'}</b><span>${a.t} ván</span></div><div class="u2-kbar"><i style="width:${a.p||0}%;background:${rc}"></i></div></div>
+    <div class="u2-kpi"><small>Ván dự đoán đúng</small><div class="u2-kpi-v"><b class="okc">+${a.k}</b><span>thắng</span></div></div>
+    <div class="u2-kpi"><small>Ván dự đoán sai</small><div class="u2-kpi-v"><b class="noc">${a.t-a.k}</b><span>trật</span></div></div>
+    <div class="u2-kpi"><small>Chuỗi phong độ</small><div class="u2-kpi-v"><b class="${st?(st.ok?'okc':'noc'):''}">${st?st.n:'–'}</b><span>${st?(st.ok?'đúng liên tiếp':'sai liên tiếp'):'chưa có'}</span></div></div>`;
+  }
   return `<div class="card kpi"><div class="ring" style="--p:${a.p||0};--rc:${rc}"><b>${a.p==null?'–':a.p+'%'}</b></div><div><div class="v">${a.p==null?'–':a.p+'%'}</div><small>Tỉ lệ đúng<br>${a.t} ván</small></div></div>
   <div class="card kpi"><div class="ic g">✓</div><div><div class="v okc">${a.k}</div><small>Ván đúng</small></div></div>
   <div class="card kpi"><div class="ic r">✕</div><div><div class="v noc">${a.t-a.k}</div><small>Ván sai</small></div></div>
@@ -6946,8 +7365,18 @@ function sparkHtml(h){
   if(rows.length<w+2)return '';
   const pts=[];for(let i=w-1;i<rows.length;i++){let k=0;for(let j=i-w+1;j<=i;j++)if(rows[j].dung)k++;pts.push(k*100/w)}
   const W=600,H=92,sx=W/Math.max(1,pts.length-1),y=v=>H-6-(v/100)*(H-12);
-  const line=pts.map((v,i)=>(i?'L':'M')+(i*sx).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
   const mn=Math.min(...pts),mx=Math.max(...pts),last=pts[pts.length-1];
+  if(uiMode==='2'){
+    const slot=W/pts.length,bw=Math.max(3,Math.min(18,slot*0.66));
+    const bars=pts.map((v,i)=>{const bh=Math.max(4,H-6-y(v));const bx=(i*slot+(slot-bw)/2).toFixed(1);const by=y(v).toFixed(1);return `<rect x="${bx}" y="${by}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2.5" fill="${v>=50?'#059669':'#dc2626'}" opacity="0.86"/>`}).join('');
+    return `<div><h3>Biểu đồ hiệu suất trượt 10 ván<span>cũ → mới</span></h3>
+    <svg class="u2-bars" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <line x1="0" x2="${W}" y1="${y(50)}" y2="${y(50)}" stroke="rgba(15,23,42,.2)" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"/>
+      ${bars}
+    </svg>
+    <div class="spk-s"><span>Thấp nhất <b>${Math.round(mn)}%</b></span><span>Hiện tại <b class="${last>=50?'okc':'noc'}">${Math.round(last)}%</b></span><span>Cao nhất <b>${Math.round(mx)}%</b></span></div></div>`;
+  }
+  const line=pts.map((v,i)=>(i?'L':'M')+(i*sx).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
   return `<div><h3>Tỉ lệ đúng trượt 10 ván<span>cũ → mới</span></h3>
   <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>
     <linearGradient id="spf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity=".22"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></linearGradient>
@@ -6960,8 +7389,12 @@ function roadHtml(d){
   const h=d.lich_su;
   if(!Array.isArray(h))return `<div class="card road"><div class="sk" style="height:70px"></div><div class="sk" style="height:70px"></div></div>`;
   if(!h.length)return '';
-  const cap=84,beads=h.slice(0,cap).map(x=>`<span class="bead ${x.dung?'ok':'no'}${showMode&&x.che_do?' m-'+x.che_do:''}" title="#${x.phien}${showMode&&x.che_do?' · '+MN[x.che_do]:''}${showMode&&x.be_final?' · bẻ final':''}">${x.dung?'✓':'✕'}</span>`).join('');
-  const sp=sparkHtml(h);
+  const cap=84,sp=sparkHtml(h);
+  if(uiMode==='2'){
+    const sqs=h.slice(0,cap).map(x=>`<span class="u2-sq ${x.dung?'ok':'no'}${showMode&&x.che_do?' m-'+x.che_do:''}" title="#${x.phien} · ${x.dung?'Đúng':'Sai'}${showMode&&x.che_do?' · '+MN[x.che_do]:''}${showMode&&x.be_final?' · bẻ final':''}">${x.dung?'Đ':'S'}</span>`).join('');
+    return `<div class="card road" style="${sp?'':'grid-template-columns:1fr'}"><div><h3>Bảng cầu Đúng / Sai<span>mới nhất ở đầu${h.length>cap?` · ${cap}/${h.length}`:''}</span></h3><div class="u2-mat">${sqs}</div></div>${sp}</div>`;
+  }
+  const beads=h.slice(0,cap).map(x=>`<span class="bead ${x.dung?'ok':'no'}${showMode&&x.che_do?' m-'+x.che_do:''}" title="#${x.phien}${showMode&&x.che_do?' · '+MN[x.che_do]:''}${showMode&&x.be_final?' · bẻ final':''}">${x.dung?'✓':'✕'}</span>`).join('');
   return `<div class="card road" style="${sp?'':'grid-template-columns:1fr'}"><div><h3>Dòng ván gần đây<span>mới nhất ở đầu${h.length>cap?` · ${cap}/${h.length}`:''}</span></h3><div class="beads">${beads}</div></div>${sp}</div>`;
 }
 
@@ -6983,6 +7416,32 @@ function histHtml(d){
   if(!Array.isArray(h))return `<div class="hl">${'<div class="sk" style="height:50px"></div>'.repeat(6)}</div>`;
   const hm=h.some(x=>x.che_do),hv=(showMode&&MF&&hm)?h.filter(x=>x.che_do===MF):h;
   if(!hv.length)return h.length?`<div class="empty">Không có ván nào ở chế độ ${MN[MF]||''} trong ${h.length} ván đang hiển thị — tăng số ván hoặc bấm “Tất cả”.</div>`:`<div class="empty">Chưa có ván nào được chấm.<br><span class="mu" style="font-size:12px">Tool lưu dự đoán rồi chờ kết quả phiên đó — kết quả lấy từ API của bàn.</span></div>`;
+  if(uiMode==='2'){
+    const okN=hv.filter(x=>x.dung).length,noN=hv.length-okN,pct=Math.round(okN*100/hv.length);
+    const rows=hv.map(x=>{
+      const pCls=x.du_doan==='TÀI'?'t':(x.du_doan==='XỈU'?'x':'');
+      const rCls=x.ket_qua==='TÀI'?'t':(x.ket_qua==='XỈU'?'x':'');
+      const sCls=x.tong==null?'none':(x.ket_qua==='TÀI'?'ta':'xi');
+      const tags=(showMode&&x.che_do)?`<div class="u2-htags">${bd(x.che_do,MN[x.che_do],MTIP[x.che_do])}${x.be_final?bd('flip','BẺ','Final bị bẻ theo cấu hình hiện tại'):''}${x.be_che_do?bd('flip','BẺ CĐ','Bẻ theo WR chế độ'):''}</div>`:'<div class="u2-htags"></div>';
+      return `<div class="u2-hrow ${x.dung?'ok':'no'}">
+        <div class="u2-hid"><i class="u2-hdot" aria-hidden="true"></i>#${esc(x.phien)}</div>
+        <span class="u2-htag ${pCls}">${esc(x.du_doan)}</span>
+        <span class="u2-harr" aria-hidden="true">→</span>
+        <span class="u2-htag ${rCls}">${esc(x.ket_qua)}</span>
+        <span class="u2-hsumc ${sCls}" title="Tổng điểm 3 xúc xắc">${x.tong==null?'–':esc(x.tong)}</span>
+        ${tags}
+        <span class="u2-st ${x.dung?'ok':'no'}">${x.dung?'✓ ĐÚNG':'✕ SAI'}</span>
+      </div>`}).join('');
+    return `<div class="u2-hwrap">
+      <div class="u2-htop">
+        <div class="u2-htop-l"><span>Lịch sử dự đoán</span><b>${hv.length} ván</b></div>
+        <div class="u2-htop-bar" title="Tỉ lệ chuẩn ${pct}%"><i style="width:${pct}%"></i></div>
+        <div class="u2-hsum-pills"><span class="u2-hs ok">✓ Đúng ${okN}</span><span class="u2-hs no">✕ Sai ${noN}</span><span class="u2-hs wr">Chuẩn ${pct}%</span></div>
+      </div>
+      <div class="u2-hhead"><span>#Phiên</span><span>Dự đoán</span><span></span><span>Kết quả</span><span>Tổng</span><span>Chế độ</span><span style="text-align:right">Chấm</span></div>
+      <div class="u2-hlist">${rows}</div>
+    </div>${(hm&&showMode)?'<div class="legend">BẺ = final bị bẻ theo cấu hình hiện tại · BẺ CĐ = bẻ theo WR chế độ · ô vuông tím/vàng ở “Bảng cầu” = chế độ của ván.</div>':''}`;
+  }
   const rows=hv.map(x=>{
     const tags=(showMode&&x.che_do)?`<span>${bd(x.che_do,MN[x.che_do],MTIP[x.che_do])}${x.be_final?bd('flip','BẺ','Final bị bẻ theo cấu hình hiện tại'):''}${x.be_che_do?bd('flip','BẺ CĐ','Bẻ theo WR chế độ'):''}</span>`:'';
     return `<div class="hr ${x.dung?'ok':'no'}"><div class="hr-id">#${esc(x.phien)}${tags}</div><div class="hr-r"><span class="pill ${cl(x.du_doan)}">${esc(x.du_doan)}</span></div><div class="hr-r"><span class="pill ${cl(x.ket_qua)}">${esc(x.ket_qua)}</span>${x.tong==null?'':`<small>tổng ${esc(x.tong)}</small>`}</div><div class="hr-k" title="${x.dung?'Đúng':'Sai'}">${x.dung?'✓':'✕'}</div></div>`}).join('');
@@ -7019,7 +7478,9 @@ function toolsHtml(g){
   const totalG=G.length,all=TS==='all',who=all?`cả ${totalG} bàn`:g.n,B=ACTB;
   const btn=(k,cls,label)=>`<button class="btn ${cls}" data-act="${k}"${B?' disabled':''}>${B===k?'⏳ Đang chạy…':label}</button>`;
   const res=TRES?`<div class="card tl-res${TRES.bad?' bad':''}"><b>${TRES.bad?'⚠ ':'✓ '}${esc(TRES.title)}<small>lúc ${esc(TRES.time)}</small></b>${TRES.lines.length?`<ul>${TRES.lines.map(l=>`<li>${l}</li>`).join('')}</ul>`:''}</div>`:'';
-  return `<div class="card tl-head"><div><h4>Công cụ áp dụng cho: ${esc(who)}</h4><p>${all?`Mỗi thao tác bên dưới sẽ chạy cho <b>tất cả ${totalG} bàn</b> cùng lúc.`:'Chỉ tác động tới bàn <b>'+esc(g.n)+'</b>. Muốn làm cho mọi bàn, chọn “Cả '+totalG+' bàn”.'}</p></div>
+  return `<div class="card tl-head"><div><h4>Giao diện hiển thị (2 bố cục khác nhau)</h4><p>Đổi hoàn toàn bố cục, màu sắc và cách trình bày phần dự đoán / lịch sử đúng sai để chụp ảnh cho 2 người khác nhau.</p></div>
+      <div class="seg" role="tablist"><button class="${uiMode==='1'?'on':''}" data-ui="1">Mẫu 1 · Radar Tối</button><button class="${uiMode==='2'?'on':''}" data-ui="2">Mẫu 2 · Bảng Sáng</button></div></div>
+    <div class="card tl-head"><div><h4>Công cụ áp dụng cho: ${esc(who)}</h4><p>${all?`Mỗi thao tác bên dưới sẽ chạy cho <b>tất cả ${totalG} bàn</b> cùng lúc.`:'Chỉ tác động tới bàn <b>'+esc(g.n)+'</b>. Muốn làm cho mọi bàn, chọn “Cả '+totalG+' bàn”.'}</p></div>
       <div class="seg" role="tablist"><button class="${all?'':'on'}" data-ts="one">Bàn ${esc(g.sn)}</button><button class="${all?'on':''}" data-ts="all">Cả ${totalG} bàn</button></div></div>
     ${res}
     <div class="tl-zone">An toàn — dùng thoải mái</div>
@@ -7040,22 +7501,22 @@ function ensureShell(name,html){
   if(shell!==name){shell=name;v.innerHTML=html;pop(v)}
 }
 function drawGame(){
-  const g=GM[cur],st=S[cur],d=st.d;
-  ensureShell('game:'+cur,`<div id="v-stage"></div><div class="kpis" id="v-kpi"></div><div id="v-road"></div><div class="pbar" id="v-pbar"></div><div id="v-pbar2"></div><div id="v-body"></div>`);
+  const g=GM[cur],st=S[cur],d=st.d,u2=uiMode==='2';
+  ensureShell('game:'+cur+':u'+uiMode,`<div id="v-stage"></div><div class="${u2?'kpis u2-kpis':'kpis'}" id="v-kpi"></div><div id="v-road"></div><div class="pbar" id="v-pbar"></div><div id="v-pbar2"></div><div id="v-body"></div>`);
   if(!d){
     if(st.err){
       put('#v-stage',`<div class="card state"><div class="em">📡</div><h3>Chưa có dữ liệu dự đoán</h3><p>Panel chưa nhận được kết quả từ bàn <b>${esc(g.n)}</b>. Nếu tool vừa khởi động, server cần vài giây để quét phiên đầu tiên — panel sẽ tự thử lại mỗi ${POLL/1000}s.</p><code>${esc(st.err)}</code><button class="btn pri" data-retry="1" style="margin-top:8px">Thử lại ngay</button></div>`);
     }else{
       put('#v-stage',`<div class="card skel"><div class="sk o"></div><div style="display:flex;flex-direction:column;gap:14px;width:100%"><div class="sk" style="height:20px;width:46%"></div><div class="sk" style="height:34px"></div><div class="sk" style="height:12px"></div><div class="sk" style="height:26px;width:62%"></div></div><div class="sk" style="height:170px;width:100%"></div></div>`);
     }
-    put('#v-kpi',`${'<div class="card kpi"><div class="sk" style="height:44px;width:100%"></div></div>'.repeat(4)}`);put('#v-road','');put('#v-pbar','');put('#v-pbar2','');put('#v-body','');
+    put('#v-kpi',u2?`${'<div class="u2-kpi"><div class="sk" style="height:44px;width:100%"></div></div>'.repeat(4)}`:`${'<div class="card kpi"><div class="sk" style="height:44px;width:100%"></div></div>'.repeat(4)}`);put('#v-road','');put('#v-pbar','');put('#v-pbar2','');put('#v-body','');
     return;
   }
   put('#v-stage',safe(()=>stageHtml(g,d),'dự đoán'));
   put('#v-kpi',safe(()=>kpiHtml(d),'thống kê'));
   put('#v-road',safe(()=>roadHtml(d),'dòng ván'));
   const nh=Array.isArray(d.lich_su)?d.lich_su.length:null,nl=d.chi_tiet&&d.chi_tiet.logic?d.chi_tiet.logic.length:null;
-  put('#v-pbar',`<div class="seg" role="tablist"><button class="${pane==='hist'?'on':''}" data-pane="hist">Lịch sử${nh==null?'':`<em>${nh}</em>`}</button><button class="${pane==='logic'?'on':''}" data-pane="logic">Logic${nl==null?'':`<em>${nl}</em>`}</button><button class="${pane==='tools'?'on':''}" data-pane="tools">Công cụ</button></div><button class="btn sm" data-retry="1" title="Tải lại ngay">⟳ Làm mới</button>`);
+  put('#v-pbar',`<div class="seg${u2?' u2-seg':''}" role="tablist"><button class="${pane==='hist'?'on':''}" data-pane="hist">Lịch sử${nh==null?'':`<em>${nh}</em>`}</button><button class="${pane==='logic'?'on':''}" data-pane="logic">Logic${nl==null?'':`<em>${nl}</em>`}</button><button class="${pane==='tools'?'on':''}" data-pane="tools">Công cụ</button></div><button class="btn sm" data-retry="1" title="Tải lại ngay">⟳ Làm mới</button>`);
   if(pane==='hist'){put('#v-pbar2',safe(()=>histBar(d),'thanh lịch sử'));put('#v-body',safe(()=>histHtml(d),'lịch sử'))}
   else if(pane==='logic'){put('#v-pbar2','');put('#v-body',safe(()=>logicHtml(d),'logic'))}
   else{put('#v-pbar2','');put('#v-body',safe(()=>toolsHtml(g),'công cụ'))}
@@ -7156,10 +7617,11 @@ function draw(){
     if(ipb.textContent!==lbl)ipb.textContent=lbl;
   }
 
+  const navEl=$('#nav');if(navEl)navEl.className=uiMode==='2'?'deck u2-deck':'deck';
   put('#nav',safe(()=>navHtml(false),'menu'));
   {const dk=$('#dock'),sx=dk?dk.scrollLeft:0;put('#dock',safe(()=>navHtml(true),'menu'));if(dk){dk.scrollLeft=sx;safe(()=>{const o=dk.querySelector('.dk.on');if(o)o.scrollIntoView({inline:'nearest',block:'nearest'})},'dock')}}
   if(cur==='ip')safe(drawIp,'IP');else safe(drawGame,'bàn');
-  const t=d?`${d.du_doan} · #${d.phien} · ${g.n} — SUNVIW`:'SUNVIW · Radar Tài Xỉu';if(document.title!==t)document.title=t;
+  const t=d?(uiMode==='2'?`${d.du_doan} #${d.phien} · ${g.n} — Live Analytics`:`${d.du_doan} · #${d.phien} · ${g.n} — SUNVIW`):(uiMode==='2'?'Live Analytics · Bảng Kết Quả':'SUNVIW · Radar Tài Xỉu');if(document.title!==t)document.title=t;
   put('#sfoot',`${esc(DEVID.slice(0,6))}…${esc(DEVID.slice(-4))}${d&&d.cap_nhat?` · ${esc(d.cap_nhat)}`:''}`);
   liveTick();
 }
@@ -7376,6 +7838,7 @@ function go(k){if(k===cur)return;cur=k;ls.s('g',k);shell='';paint();if(k==='ip')
 function setN(v){N=clampN(v);ls.s('n',N);const a=document.activeElement;if(a&&a.id==='n')a.blur();paint();pull(cur,true,true)}
 document.addEventListener('click',e=>{
   const t=e.target;if(!t||!t.closest)return;let b;
+  if((b=t.closest('[data-ui]'))){const v=b.dataset.ui;setUi(v==='toggle'?(uiMode==='1'?'2':'1'):v);return}
   if((b=t.closest('[data-g]'))){go(b.dataset.g);return}
   if((b=t.closest('[data-pane]'))){pane=b.dataset.pane;ls.s('pane',pane);pop($('#v-body'));paint();return}
   if((b=t.closest('[data-smode]'))){showMode=!showMode;ls.s('smode',showMode?'1':'0');if(!showMode){MF='';ls.s('mf','')}paint();return}
@@ -7394,6 +7857,7 @@ document.addEventListener('change',e=>{if(e.target&&e.target.id==='n')setN(e.tar
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target){if(e.target.id==='n')setN(e.target.value);else if(e.target.id==='ak'){const v=e.target.value.trim();ls.s('ak',v);pullIp()}}});
 
 /* ── Boot ── */
+applyUi();
 draw();
 access();setInterval(access,3000);setInterval(liveTick,1000);
 [cur,...G.map(x=>x.k).filter(k=>k!==cur&&k!=='ip')].filter(k=>GM[k]).forEach((k,i)=>setTimeout(()=>loop(k),600+i*350));
@@ -7860,6 +8324,27 @@ for _c in _TRUSTED_PROXIES_RAW.split(","):
         except ValueError:
             print(f"[SEC] SUNVIW_TRUSTED_PROXIES: bo qua CIDR sai '{_c}'", file=sys.stderr)
 
+# Dải IP proxy phổ biến của Cloudflare: khi 1 API URL đi qua Cloudflare và 1 URL đi thẳng Railway,
+# X-Forwarded-For có thêm 1 hop Cloudflare ở cuối -> lột hop Cloudflare (CHỈ khi peer trực tiếp thuộc _TRUSTED_NETS)
+_CF_NETS = tuple(ipaddress.ip_network(c) for c in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+    "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+))
+
+
+def _is_proxy_hop(ip_str):
+    try:
+        a = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    return any(a in n for n in _TRUSTED_NETS) or any(a in n for n in _CF_NETS)
+
 
 def _proxy_trusted():
     if _TRUST_ANY_PROXY:
@@ -7880,6 +8365,7 @@ def _proxy_trusted():
 
 def client_ip():
     """IP của client. Sau proxy: lấy phần tử thứ IP_PROXY_HOPS TÍNH TỪ CUỐI của X-Forwarded-For (proxy tin cậy là bên THÊM vào cuối; phần đầu client tự điền được -> không tin).
+    Khi IP_PROXY_HOPS=1 mà hop cuối là proxy nội bộ / Cloudflare đã biết -> tự lột tới hop client thật (tối đa 4 hop).
     SUNVIW_IP_HEADER đặt thì dùng header đó (proxy phải ghi đè). Không hợp lệ -> IP kết nối trực tiếp (remote_addr)."""
     if IP_TRUST_PROXY and _proxy_trusted():
         if IP_HEADER:
@@ -7889,7 +8375,17 @@ def client_ip():
         else:
             parts = [x.strip() for x in request.headers.get("X-Forwarded-For", "").split(",") if x.strip()]
             if len(parts) >= IP_PROXY_HOPS:
-                v = _ip_parse(parts[-IP_PROXY_HOPS])
+                idx = len(parts) - IP_PROXY_HOPS
+                if IP_PROXY_HOPS == 1:
+                    peeled = 0
+                    while idx > 0 and peeled < 4:
+                        cur_ip = _ip_parse(parts[idx])
+                        if cur_ip and _is_proxy_hop(cur_ip):
+                            idx -= 1
+                            peeled += 1
+                        else:
+                            break
+                v = _ip_parse(parts[idx])
                 if v:
                     return v
     return _ip_parse(request.remote_addr or "") or "unknown"
@@ -8280,7 +8776,7 @@ def _norm_hwid(s):
     return s.lower() if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", s) else ""
 
 
-DEV_ALIAS_MAX = 16                                    # số mã phụ tối đa nhớ cho 1 thiết bị (mã cũ nhất bị bỏ khi đầy)
+DEV_ALIAS_MAX = 64                                    # số mã phụ tối đa nhớ cho 1 thiết bị (đủ cho nhiều URL / trình duyệt trên cùng máy)
 
 
 def req_hw_ids(body=None):
@@ -8418,10 +8914,20 @@ def _ua_sig(ua):
     return "other"
 
 
-def _dev_find(devs, hw, alts=(), fresh=False, ip=""):
+def _ua_compat(ua1, ua2):
+    """Hai User-Agent có cùng loại thiết bị không (hỗ trợ iPad Safari 'Macintosh' <-> WebView 'iPad', Android Desktop Mode 'Linux' <-> 'Android')."""
+    s1, s2 = _ua_sig(ua1), _ua_sig(ua2)
+    if s1 == s2:
+        return True
+    pair = {s1, s2}
+    return pair == {"ios-ipad", "macos"} or pair == {"android", "linux"}
+
+
+def _dev_find(devs, hw, alts=(), fresh=False, ip="", ua=""):
     """Khoá của thiết bị ĐÃ GẮN ứng với request, không có -> None. KHÔNG chặn theo IP.
        1) mã chính hw trùng khoá thiết bị, hoặc trùng 1 mã phụ máy đó đã được học  -> đúng máy.
-       2) khi client báo fresh (chưa có mã đã xác thực) HOẶC cùng IP đang gắn thiết bị đó: mã dự phòng alts trùng khoá / mã phụ -> nhận lại máy cũ."""
+       2) khi client báo fresh (chưa có mã đã xác thực) HOẶC cùng dải IP đang gắn thiết bị đó: mã dự phòng alts trùng khoá / mã phụ -> nhận lại máy cũ.
+       3) khi alts có từ 2 neo phần cứng khớp cùng lúc VÀ cùng loại HĐH -> nhận lại máy cũ kể cả khi đổi IP và đổi URL."""
     if hw in devs:
         return hw
     for k, v in devs.items():
@@ -8435,14 +8941,22 @@ def _dev_find(devs, hw, alts=(), fresh=False, ip=""):
             al = v.get("alt") or ()
             if any(a in al for a in alts):
                 return k
-    elif alts and ip and ip != "unknown":
-        for a in alts:
-            v = devs.get(a)
-            if v and v.get("ip") == ip:
-                return a
-        for k, v in devs.items():
-            if v.get("ip") == ip and any(a in (v.get("alt") or ()) for a in alts):
-                return k
+    elif alts:
+        if ip and ip != "unknown":
+            for a in alts:
+                v = devs.get(a)
+                if v and _ip_same(v.get("ip"), ip):
+                    return a
+            for k, v in devs.items():
+                if _ip_same(v.get("ip"), ip) and any(a in (v.get("alt") or ()) for a in alts):
+                    return k
+        if len(alts) >= 2:
+            for k, v in devs.items():
+                if not _ua_compat(v.get("ua"), ua):
+                    continue
+                known = {k} | set(v.get("alt") or ())
+                if sum(1 for a in alts if a in known) >= 2:
+                    return k
     return None
 
 
@@ -8466,13 +8980,13 @@ def _dev_use(rec, hw, ip, ua, now, alts=(), fresh=False, bind=True, allow_rebind
     """Dùng key trên thiết bị hw: đã gắn -> cập nhật "lần dùng gần nhất" (tối đa 1 lần / HWID_TOUCH_SEC) + học mã phụ;
     chưa gắn -> gắn thêm nếu key còn chỗ (số thiết bị < max_dev) và bind=True. Gọi trong _kv_lock với rec lấy từ _kv_load().
     IP chỉ được GHI LẠI cho admin xem, KHÔNG bao giờ dùng để chặn -> đổi mạng / đổi IP không ảnh hưởng.
-    Khi allow_rebind=True (ở /api/key/check) và key đã đầy máy: nếu trùng CHÍNH XÁC IP + nhóm HĐH với 1 máy đã gắn
-    (trường hợp đổi trình duyệt / file HTML cũ dùng HWID ngẫu nhiên / xóa cache), tự nối mã mới vào chính slot máy đó (có giới hạn chống chia sẻ).
+    Khi allow_rebind=True và key đã đầy máy: nếu trùng dải IP (_ip_same: IPv4 giống hoặc cùng /64 IPv6) + loại HĐH (_ua_compat) với 1 máy đã gắn
+    (trường hợp đổi URL game / tách API 2 URL khác origin khiến localStorage tạo HWID mới), tự nối mã mới vào chính slot máy đó.
     Trả (ok, lỗi, changed): changed=True -> nơi gọi phải _kv_save."""
     devs = rec.get("devs")
     if not isinstance(devs, dict):
         devs = rec["devs"] = {}
-    k = _dev_find(devs, hw, alts, fresh, ip=ip)
+    k = _dev_find(devs, hw, alts, fresh, ip=ip, ua=ua)
     if k is not None:
         dv = devs[k]
         ch = _dev_learn(dv, k, [hw, *alts])
@@ -8487,14 +9001,13 @@ def _dev_use(rec, hw, ip, ua, now, alts=(), fresh=False, bind=True, allow_rebind
         return False, "thiet bi chua gan vao key", False
     cap = _max_dev(rec)
     if len(devs) >= cap and allow_rebind and ip and ip != "unknown":
-        sig = _ua_sig(ua)
-        cands = [(dk, dv) for dk, dv in devs.items() if dv.get("ip") == ip and _ua_sig(dv.get("ua")) == sig]
+        cands = [(dk, dv) for dk, dv in devs.items() if _ip_same(dv.get("ip"), ip) and _ua_compat(dv.get("ua"), ua)]
         if cands:
             dk, dv = max(cands, key=lambda kv: int(kv[1].get("last") or 0))
             rb = [int(t) for t in (dv.get("rb") or []) if now - int(t) < 86400]
-            if len(rb) < 2 or (len(rb) < 5 and now - max(rb) >= 600):
+            if len(rb) < 15 or (len(rb) < 40 and now - max(rb) >= 60):
                 rb.append(now)
-                dv["rb"] = rb[-5:]
+                dv["rb"] = rb[-40:]
                 _dev_learn(dv, dk, [hw, *alts])
                 dv["last"], dv["ip"], dv["ua"] = now, ip, str(ua or "")[:80]
                 rec["last"], rec["last_ip"] = now, ip
@@ -8526,18 +9039,34 @@ def _shared_games(bd=None):
     return out
 
 
+_API_GAME_ALIAS = {
+    "sun": "sun", "sunwin": "sun", "predictsun": "sun",
+    "hit": "hit", "hitclub": "hit", "hittxthuong": "hit", "hittxmd5": "hit",
+    "lc79": "lc79", "lc": "lc79", "tele68": "lc79", "lcmd5": "lc79", "lchu": "lc79", "tele68txmd5": "lc79",
+    "betvip": "betvip", "bv": "betvip", "betvipmd5": "betvip", "betviphu": "betvip",
+    "max789": "max789", "mx": "max789", "max": "max789", "max789md5": "max789", "max789hu": "max789",
+    "autolc": "autolc", "autocuoc": "autolc", "auto": "autolc",
+}
+
+
+def _norm_api_game(raw):
+    """Chuẩn hoá tên game / tên bàn từ client -> game trong KEY_GAMES, hoặc None nếu rỗng / 'all' / lạ."""
+    g = str(raw or "").strip().lower()
+    return _API_GAME_ALIAS.get(g)
+
+
 def _resolve_key_game(game, bd=None):
-    """Game admin / bot chọn -> game THẬT của key được cấp: autolc -> "autolc" (key riêng) · game đang dùng key chung -> "all" (đầu TOOLS-) ·
-    game đã bỏ tích dùng key chung -> chính game đó (đầu SUN- / HIT- / LC79-…) · "all" -> "all" nhưng chỉ khi có ít nhất 1 game dùng key chung. Không hợp lệ -> None."""
+    """Game admin / bot chọn -> game THẬT của key được cấp: autolc -> "autolc" (key riêng) · "all" -> luôn là "all" (Mọi game, đầu TOOLS-) ·
+    game đang dùng key chung -> "all" · game đã bỏ tích dùng key chung -> chính game đó (đầu SUN- / HIT- / LC79-…). Không hợp lệ -> None."""
     g = str(game or "").strip().lower()
     g = "lc79" if g == "tele68" else g
-    sh = _shared_games(bd)
     if g == "autolc":
         return "autolc"
+    if g == "all":
+        return "all"
+    sh = _shared_games(bd)
     if g in BOT_TOOL_GAMES:
         return "all" if g in sh else g
-    if g == "all":
-        return "all" if sh else None
     return "all" if (KEY_UNIFIED and sh) else None          # bot / panel cũ gửi tên game lạ -> như trước: 1 key chung
 
 
@@ -8555,24 +9084,28 @@ def _key_game(rec):
     return g if g in KEY_GAMES else KEY_LEGACY_GAME
 
 
-def _game_ok(kg, game):
-    """Key thuộc game `kg` có được dùng cho `game` không (game None = endpoint không gắn game cụ thể -> mọi key hợp lệ)."""
+def _game_ok(kg, game, scope=None):
+    """Key thuộc game `kg` có được dùng cho `game` không (game None = endpoint không gắn game cụ thể -> mọi key hợp lệ).
+    Key "all" ("Mọi game") mặc định mở TẤT CẢ game tool (Sun · Hit · LC79 · BetVip · Max789); chỉ khi key có scope="shared" mới giới hạn theo _shared_games()."""
     if kg == "autolc" or game == "autolc":                # key AUTO CƯỢC LC chỉ dùng cho /tool/autocuoc; key "mọi game" (all) KHÔNG vào được auto cược
         return kg == game
-    if kg == "all":                                       # key CHUNG (TOOLS-…): chỉ các game đang tích "dùng key chung" (panel -> Bot Tele); bỏ tích game nào là game đó phải dùng key riêng
+    if kg == "all":
         if game is None:
             return True
         if not KEY_ALL_FULL and game in ("betvip", "max789"):    # SUNVIW_KEY_ALL_FULL=0: key chung lại KHÔNG mở BetVip · Max789
             return False
-        return game in _shared_games()
+        if scope == "shared":
+            return game in _shared_games()
+        return game in BOT_TOOL_GAMES
     return game is None or kg == game                      # key riêng của 1 game: chỉ đúng game đó
 
 
-def _key_tables(kg):
-    """Các khoá lịch sử (hist_clear) mà key thuộc game `kg` được thao tác (key chung: chỉ bàn của các game đang dùng key chung; panel admin: tất cả)."""
+def _key_tables(kg, scope=None):
+    """Các khoá lịch sử (hist_clear) mà key thuộc game `kg` được thao tác."""
     out = set()
-    sh = _shared_games() if (kg == "all" and getattr(flask_g, "key_ok", False)) else None
-    allg = kg == "all" and sh is None                      # panel admin / không đòi key -> toàn bộ
+    use_shared = (kg == "all" and getattr(flask_g, "key_ok", False) and scope == "shared")
+    sh = _shared_games() if use_shared else None
+    allg = kg == "all" and not use_shared
     if allg or kg == "sun" or (sh is not None and "sun" in sh):
         out.add("sun")
     for k, tb in HIT_TABLES.items():                   # mỗi bàn thuộc 1 game của key (Hit: 2 bàn · LC79: 2 bàn LC)
@@ -8863,7 +9396,16 @@ def _ip_bucket(ip):
         a = ipaddress.ip_address(ip)
     except ValueError:
         return str(ip)
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
     return str(ipaddress.ip_network(f"{a}/64", strict=False)) if a.version == 6 else str(a)
+
+
+def _ip_same(ip1, ip2):
+    """Hai IP thuộc cùng máy/mạng (IPv4 trùng hoặc cùng dải /64 IPv6 — tránh IPv6 privacy address làm lệch khi mở 2 URL)."""
+    if not ip1 or not ip2 or ip1 == "unknown" or ip2 == "unknown":
+        return False
+    return _ip_bucket(ip1) == _ip_bucket(ip2)
 
 
 def _share_exceeded(k, rec, ip, now):
@@ -8919,7 +9461,7 @@ def _check_user_key(k, hw=None, ip="", ua="", alts=(), fresh=False, game=None, b
                     return None, "Key này không được cấp quyền sử dụng từ website này.", True, kg
         if _is_expired(r, now):
             return None, "key da het han", True, kg
-        if not _game_ok(kg, game):
+        if not _game_ok(kg, game, r.get("scope")):
             target_lbl = KEY_GAME_LABEL.get(game, game) if game else "tool dự đoán"
             return None, (f"{WRONG_GAME_MSG} {KEY_GAME_LABEL.get(kg, kg)} — không dùng được cho {('game ' + target_lbl) if game else target_lbl}. "
                           f"Hãy dùng key {('game ' + target_lbl) if game else 'TOOLS- hoặc key theo game'}."), True, kg
@@ -9397,7 +9939,8 @@ def _view_guard(tk):
     if not panel and not getattr(flask_g, "key_ok", False):
         return _json({"ok": False, "can_key": True, "loi": "thieu key"}, 401)
     kg = getattr(flask_g, "key_game", "")
-    if tk not in _key_tables(kg) or (not panel and tk in BV_TABLE_KEYS and not _game_ok(kg, "betvip")) or (not panel and tk in MX_TABLE_KEYS and not _game_ok(kg, "max789")):
+    ks = getattr(flask_g, "key_scope", None)
+    if tk not in _key_tables(kg, ks) or (not panel and tk in BV_TABLE_KEYS and not _game_ok(kg, "betvip", ks)) or (not panel and tk in MX_TABLE_KEYS and not _game_ok(kg, "max789", ks)):
         return _json({"ok": False, "sai_game": True, "loi": "key khong thuoc game nay"}, 403)
     if offsrv_table_off(tk) and not getattr(flask_g, "off_ok", False):
         return _offsrv_block(tk)
@@ -11120,9 +11663,10 @@ def _gate_key():
     nk = _norm_key(k)
     if nk and not _rate_ok(f"key:{nk}", RATE_TOOL_KEY):
         return _too_many()
-    rec, err, _, kg = _check_user_key(k, hw, ip, ua, alts, hfresh, _path_game(p))
+    rec, err, _, kg = _check_user_key(k, hw, ip, ua, alts, hfresh, _path_game(p), allow_rebind=True)
     if rec:
         flask_g.key_game = kg                           # game của key
+        flask_g.key_scope = rec.get("scope")
         flask_g.key_ok = True                           # _view_guard trong view đọc cờ này (key đã được xác thực)
         return None
     if err.startswith(WRONG_GAME_MSG):                 # key hợp lệ nhưng thuộc game khác
@@ -11146,9 +11690,7 @@ def api_key_check():
     b = b if isinstance(b, dict) else {}                  # [VÁ P6] body "abc" / 123 không còn gây 500
     k = b.get("key") or request.headers.get("X-User-Key") or request.args.get("key", "")
     hw, alts, hfresh = req_hw_ids(b)
-    gm = str(b.get("game") or request.args.get("game") or "").strip().lower()    # (tuỳ chọn) kiểm tra key có đúng game này không
-    gm = "lc79" if gm == "tele68" else gm
-    gm = gm if gm in KEY_GAMES else None
+    gm = _norm_api_game(b.get("game") or request.args.get("game") or "")
     rec, err, exists, kg = _check_user_key(k, hw, ip, request.headers.get("User-Agent", ""), alts, hfresh, gm, allow_rebind=True)
     if not rec:
         if not exists:
@@ -11157,7 +11699,7 @@ def api_key_check():
             return _json({"ok": False, "sai_game": True, "game_can": kg, "loi": err}, 403)
         return _json({"ok": False, "dev_locked": err.startswith("Key đã đủ"), "loi": err}, 401)
     _rl_reset(ip)
-    games_ok = [g for g in BOT_TOOL_GAMES if _game_ok(kg, g)]
+    games_ok = [g for g in BOT_TOOL_GAMES if _game_ok(kg, g, rec.get("scope"))]
     return _json({"ok": True, "het_han": rec["exp"], "con_lai_giay": _left_sec(rec, time.time()), "kich_hoat": rec.get("act") or None,
                   "game": kg, "game_ten": KEY_GAME_LABEL.get(kg, "Mọi game"), "games_ok": games_ok,
                   "so_dev": len(rec.get("devs") or {}), "max_dev": _max_dev(rec)})
@@ -11606,7 +12148,8 @@ def api_admin_keys():
                      "perms": (_sub_perms(r) if r.get("type") == "sub" else None), "tg": r.get("tg"),
                      "key_settings": (r.get("key_settings") or {}) if r.get("type") == "sub" else None})
     rows.sort(key=lambda x: -(x["tao_luc"] or 0))
-    tao_game = (["all"] if _shared_games() else []) + [g for g in BOT_TOOL_GAMES if g not in _shared_games()] + ["autolc"]      # các loại key tạo được: key chung TOOLS- · key riêng game đã bỏ tích · AUTO-
+    sh = _shared_games()
+    tao_game = ["all"] + [g for g in BOT_TOOL_GAMES if g not in sh] + ["autolc"]      # "all" (Mọi game TOOLS-) luôn tạo được; cộng thêm game đã bỏ tích dùng key chung + autolc
     if s["r"] == "sub":                                  # admin phụ bị giới hạn loại key -> chỉ thấy (và tạo được) các loại đã được cấp
         ks = (_sub_rec_of({"keys": keys}, s["n"]) or {}).get("key_settings") or {}
         if ks.get("restrict_games"):
@@ -11642,12 +12185,17 @@ def api_admin_keys_create():
     kind = "sub" if b.get("type") == "sub" else "user"
     if kind == "sub" and s["r"] != "main":
         return _json({"ok": False, "loi": "chi admin chinh moi tao duoc key admin phu"}, 403)
-    game = str(b.get("game") or "").strip().lower()
-    game = "lc79" if game == "tele68" else game
+    raw_game = str(b.get("game") or "").strip().lower()
+    raw_game = "lc79" if raw_game == "tele68" else raw_game
+    game = raw_game
+    scope = None
     if kind == "user":
-        game = _resolve_key_game(game) or ""             # game dùng key chung -> TOOLS-… · game bỏ tích -> key riêng (SUN-/HIT-/LC79-…) · autolc -> AUTO-…
+        sh = _shared_games()
+        game = _resolve_key_game(raw_game) or ""             # "all" -> TOOLS- (đủ 5 game) · game dùng key chung -> TOOLS- · game bỏ tích -> key riêng · autolc -> AUTO-
         if not game:
             return _json({"ok": False, "loi": "chua chon game cho key (hoac chua co game nao dung key chung)"}, 400)
+        if game == "all" and raw_game in BOT_TOOL_GAMES and 0 < len(sh) < len(BOT_TOOL_GAMES):
+            scope = "shared"
     try:
         hours = int(b.get("hours") or 0)                 # key TÍNH THEO GIỜ: {"hours": 1|3|6|12} (days bỏ qua)
     except (TypeError, ValueError):
@@ -11705,6 +12253,8 @@ def api_admin_keys_create():
                 d["keys"][k]["act"] = 0                  # 0 = CHƯA KÍCH HOẠT: hạn (exp) chỉ được tính khi key được dùng thành công lần đầu
             if kind == "user":
                 d["keys"][k]["game"] = game
+                if scope:
+                    d["keys"][k]["scope"] = scope
             made.append(k)
         try:
             _kv_save(d)
@@ -12389,6 +12939,8 @@ def _bot_op_buy(b):
                "exp": (0 if KEY_START_ON_ACTIVATE else now + (hours * 3600 if hours else days * 86400)), "days": days, "note": f"tg:{tg}", "owner": None,
                "max_dev": mdev if mdev in KEY_DEV_OPTIONS else KEY_DEV_DEFAULT, "devs": {}, "game": game,
                "bref": ref, "btg": tg, "bp": paid, "bsrc": src}
+        if game == "all" and raw in BOT_TOOL_GAMES and 0 < len(_shared_games(bd)) < len(BOT_TOOL_GAMES):
+            rec["scope"] = "shared"
         if hours:
             rec["secs"] = hours * 3600                       # key tặng theo giờ: thời lượng thật nằm ở "secs" (days = 0)
         if KEY_START_ON_ACTIVATE:
@@ -13370,7 +13922,7 @@ function vOv(){const live=KEYS.filter(r=>stt(r)[0]!=='ex').length,soon=KEYS.filt
  ${can('revenue')&&RV?`<div class="cd"><h2>Doanh thu bot Tele</h2><div class="gd" style="margin:0">${[['ngay','Hôm nay'],['tuan','Tuần này'],['thang','30 ngày']].map(([k,t])=>`<div class="st"><b style="font-size:21px">${vnd(RV.doanh_thu[k].tong)}</b><span>${t} · ${RV.doanh_thu[k].so_key} key</span></div>`).join('')}</div></div>`:''}`}
 function vMk(){const m=isM(),pb=(id,arr,cur,lab)=>`<div class="pl" id="${id}">${arr.map(v=>`<button data-c="${id}" data-v="${esc(v)}" class="${v==cur?'on':''}">${esc(lab(v))}</button>`).join('')}</div>`;
  return `<div class="cd"><h2>Tạo key mới</h2>${m?`<div class="lb">Loại key</div>${pb('type',['user','sub'],CF.type,v=>v==='user'?'Key người dùng':'Key admin phụ')}`:''}
- ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” (đầu <b>TOOLS-</b>) dùng chung ${CS.length?CS.map(x=>esc(GL[x]||x)).join(' · '):'(chưa game nào tích “Dùng key chung”)'} · Auto cược LC là key riêng (đầu <b>AUTO-</b>)${CG.some(x=>x!=='all'&&x!=='autolc')?' · game đã bỏ tích dùng key chung có key riêng (đầu tên game)':''}</span></div>${pb('game',CG,CF.game,v=>v==='all'?'Mọi game':(GL[v]||v))}`:''}
+ ${CF.type==='user'?`<div class="lb">Loại key <span class="mu s">— “Mọi game” (đầu <b>TOOLS-</b>) dùng được tất cả 5 game (Sun · Hit · LC79 · BetVip · Max789) · Auto cược LC là key riêng (đầu <b>AUTO-</b>)${CG.some(x=>x!=='all'&&x!=='autolc')?' · game đã bỏ tích dùng key chung có key riêng (đầu tên game)':''}</span></div>${pb('game',CG,CF.game,v=>v==='all'?'Mọi game':(GL[v]||v))}`:''}
  <div class="lb">Thời hạn <span class="mu s">— tính từ lần dùng đầu tiên</span></div>${pb('days',HRS.map(h=>'h'+h).concat(DAYS),CF.days,v=>String(v)[0]==='h'?String(v).slice(1)+' giờ':(DL[v]||v+' ngày'))}
  <div class="lb">Tặng thêm thời gian <span class="mu s">— cộng vào hạn khi key được kích hoạt</span></div><div class="tb" style="margin:0"><input class="in" id="cba" type="number" min="0" max="99999" value="${CF.ba}" style="width:110px"><select class="in" id="cbu">${Object.keys(UL).map(u=>`<option value="${u}"${CF.bu===u?' selected':''}>${UL[u]}</option>`).join('')}</select><span class="s mu" id="cbp" style="align-self:center">${CF.ba>0?'= '+norm(CF.ba*UN[CF.bu]):'Không tặng thêm'}</span></div>
  <div class="lb">Số thiết bị tối đa</div>${pb('dev',DEVO,CF.dev,v=>v+' máy')}
@@ -14028,7 +14580,7 @@ def api_history_clear():
     want = _hist_scope(g)
     if want is None:
         return _json({"ok": False, "loi": _HIST_BAD_GAME}, 400)
-    allow = _key_tables(getattr(flask_g, "key_game", "all"))      # key game Sun -> chỉ {"sun"} · key game Hit -> 2 bàn Hit · KEY_GATE_API tắt -> tất cả
+    allow = _key_tables(getattr(flask_g, "key_game", "all"), getattr(flask_g, "key_scope", None))      # key game Sun -> chỉ {"sun"} · key game Hit -> 2 bàn Hit · KEY_GATE_API tắt -> tất cả
     if not (want & allow):
         return _json({"ok": False, "sai_game": True, "loi": "key cua ban khong thuoc game nay, khong xoa duoc lich su game do"}, 403)
     want &= allow                                                 # "all" / "hitclub" với key 1 game -> chỉ xóa phần game của key
@@ -14067,7 +14619,7 @@ def api_history_regrade():
     want = _hist_scope(g)
     if want is None:
         return _json({"ok": False, "loi": _HIST_BAD_GAME}, 400)
-    allow = _key_tables(getattr(flask_g, "key_game", "all"))
+    allow = _key_tables(getattr(flask_g, "key_game", "all"), getattr(flask_g, "key_scope", None))
     if not (want & allow):
         return _json({"ok": False, "sai_game": True, "loi": "key cua ban khong thuoc game nay"}, 403)
     want &= allow
@@ -14105,7 +14657,7 @@ def api_history_wipe():
     want = _hist_scope(g)
     if want is None:
         return _json({"ok": False, "loi": _HIST_BAD_GAME}, 400)
-    allow = _key_tables(getattr(flask_g, "key_game", "all"))
+    allow = _key_tables(getattr(flask_g, "key_game", "all"), getattr(flask_g, "key_scope", None))
     if not (want & allow):
         return _json({"ok": False, "sai_game": True, "loi": "key cua ban khong thuoc game nay"}, 403)
     want &= allow
@@ -16570,7 +17122,7 @@ def _ab_gate():
         return _too_many()
     if offsrv_table_off("autolc"):                      # OFF SERVER "Auto cược LC": chặn TRƯỚC khi kiểm key -> không kích hoạt key / không gắn thiết bị / không tính lần dùng
         return _offsrv_block("autolc")
-    rec, err, exists, kg = _check_user_key(k, hw, ip, request.headers.get("User-Agent", ""), alts, hfresh, "autolc", bind=AB_KEY_BIND_DEVICE)
+    rec, err, exists, kg = _check_user_key(k, hw, ip, request.headers.get("User-Agent", ""), alts, hfresh, "autolc", bind=AB_KEY_BIND_DEVICE, allow_rebind=True)
     if not rec:
         if k and not exists:
             _rl_fail(ip)
